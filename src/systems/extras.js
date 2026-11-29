@@ -115,7 +115,7 @@ function updateMinimap(dt, force = false) {
   } else if (loc === "terminal") {
     minX = -40; maxX = 24; minZ = -28; maxZ = 25;
   } else if (loc === "etec") {
-    minX = -35; maxX = 35; minZ = -30; maxZ = 38;
+    minX = -47; maxX = 95; minZ = -30; maxZ = 79;
   } else if (loc === "etec_inside") {
     minX = -21; maxX = 21; minZ = -37; maxZ = 67;
   }
@@ -184,12 +184,19 @@ function updateMinimap(dt, force = false) {
     if (state.maluquinho.active && maluquinhoEntity) drawDot(maluquinhoEntity.mesh.position.x, maluquinhoEntity.mesh.position.z, 3.5, "#f97316");
   } else if (loc === "etec") {
     drawRect(0, -4, 22, 24, "#991b1b");
-    drawRect(-23, -2, 16, 26, "#475569");
-    drawRect(23, 2, 18, 22, "#15803d");
-    drawRect(24.5, -21, 15, 11, "#0ea5e9");
-    drawRect(0, 32.6, 20, 5, "#881337");
-    drawDot(ETEC_DOOR_IN_POS.x, ETEC_DOOR_IN_POS.z, 3.5, "#facc15", "#000");
+    drawRect(23, -2, 16, 26, "#475569");
+    drawRect(-23, 2, 18, 22, "#15803d");
+    drawRect(-24.5, -21, 15, 11, "#0ea5e9");
+    drawRect(44, 20, 7, 100, "#0284c7");
+    drawRect(68.2, -3.5, 30, 46, "#22c55e");
+    drawRect(29.5, 42, 6.6, 20, "#94a3b8");
+    drawRect(22.2, 58.0, 24, 5, "#1d4ed8");
+    drawRect(22.2, 70.8, 24, 5, "#1d4ed8");
+    drawRect(8.4, 64.4, 3.8, 24, "#cbd5e1");
+    drawDot(ETEC_DOOR_IN_POS.x, ETEC_DOOR_IN_POS.z, 3.2, "#facc15", "#000");
     drawDot(ETEC_TRAIN_BACK_POS.x, ETEC_TRAIN_BACK_POS.z, 3.5, "#f43f5e", "#fff");
+    if (filipeEntity) drawDot(filipeEntity.mesh.position.x, filipeEntity.mesh.position.z, filipeEntity.bossMode ? 3.8 : 3.0, filipeEntity.bossMode ? "#ef4444" : "#ffffff", "#1e3a8a");
+    if (marceloFightEntity && marceloFightEntity.active) drawDot(marceloFightEntity.mesh.position.x, marceloFightEntity.mesh.position.z, 3.8, "#38bdf8", "#ffffff");
   } else if (loc === "etec_inside") {
     // Corredor principal (9m) + Corredor horizontal (z = 14..19)
     drawRect(0, 15, 9.0, 102, "#94a3b8");
@@ -360,7 +367,7 @@ function bindSettingsControls() {
       gameSettings.shadows = shadowQualitySelect.value;
       saveGameSettings();
       applyGraphicsSettings();
-      showToast("⚙️", "SOMBRAS ATUALIZADAS", `Qualidade de sombras: ${shadowQualitySelect.options[shadowQualitySelect.selectedIndex].text}`);
+      
     });
   }
   if (rainToggle) {
@@ -449,12 +456,88 @@ function executeGameCommand(rawStr) {
     updateHUD();
     saveGame();
     showToast("💰", "SALDO ATUALIZADO", `Caixa: ${formatBRL(state.money)}`);
-  } else if (cmd === "give" || cmd === "item") {
-    const itemId = (arg1 || "").toLowerCase();
+  } else if (cmd === "give" || cmd === "item" || cmd === "give_food" || cmd === "comida" || cmd === "food") {
+    const normStr = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+
+    // Se digitar só `/comida` ou `/give_food` sem argumentos, entrega um kit completo de comidas!
+    if ((cmd === "give_food" || cmd === "comida" || cmd === "food") && !arg1) {
+      const foodPack = [
+        ["pao", 5],
+        ["salada_macho", 3],
+        ["omelete_caipira", 3],
+        ["vitamina_morango", 2],
+        ["risoto_trufa", 2],
+        ["merenda_bolo", 2],
+      ];
+      let addedAny = false;
+      foodPack.forEach(([fid, fqty]) => {
+        if (addItemToInventory(fid, fqty)) addedAny = true;
+      });
+      if (!addedAny) {
+        sfx.play("error");
+        showToast("🎒", "MOCHILA LOTADA", "Libere espaço no inventário primeiro!");
+        return;
+      }
+      sfx.play("upgrade");
+      updateHUD();
+      saveGame();
+      showToast("🍞", "COMIDAS ADICIONADAS", "Kit de comidas (Pão, Salada, Omelete, Vitamina, Risoto e Bolo) na mochila!");
+      return;
+    }
+
+    const rawArg = normStr(arg1);
+    const ITEM_ALIASES = {
+      pao: "pao",
+      pao_caseiro: "pao",
+      bread: "pao",
+      trigo: "trigo",
+      wheat: "trigo",
+      alface: "alface_crespa",
+      crespa: "alface_crespa",
+      americana: "alface_americana",
+      roxa: "alface_roxa",
+      guloso: "alface_guloso",
+      dourado: "alface_dourado",
+      tomate: "tomate",
+      cenoura: "cenoura",
+      morango: "morango",
+      milho: "milho",
+      ovo: "ovo_caipira",
+      ovos: "ovo_caipira",
+      leite: "leite_fresco",
+      la: "la_ovelha",
+      trufa: "trufa_porco",
+      salada: "salada_macho",
+      omelete: "omelete_caipira",
+      vitamina: "vitamina_morango",
+      risoto: "risoto_trufa",
+      bolacha: "merenda_bolacha",
+      leite_choc: "merenda_leite_choc",
+      racao: "merenda_racao",
+      canjica: "merenda_canjica",
+      arroz_doce: "merenda_arroz_doce",
+      bolo: "merenda_bolo",
+      bala: "bala_escopeta",
+      balas: "bala_escopeta",
+      municao: "bala_escopeta",
+      shotgun: "escopeta",
+      adubo: "adubo_npk",
+      bomba: "bomba_caseira",
+      bomba_caseira: "bomba_caseira",
+      bomb: "bomba_caseira",
+    };
+
+    const resolvedId = ITEM_ALIASES[rawArg] || rawArg;
     const qty = Math.max(1, Math.floor(Number(arg2) || 1));
-    const def = getItemDef(itemId);
+    const def = getItemDef(resolvedId);
     if (!def) {
       sfx.play("error");
+      showToast("❓", "ITEM NÃO ENCONTRADO", `Não achei "${arg1}". Ex: /give trigo 23, /give pao 5, /give escopeta`);
       return;
     }
     if (!addItemToInventory(def.id, def.stackable ? qty : 1)) {
@@ -462,10 +545,56 @@ function executeGameCommand(rawStr) {
       showToast("🎒", "MOCHILA LOTADA", "Libere 1 slot no inventário primeiro!");
       return;
     }
+    if (def.id === "escopeta") {
+      state.shotgunMag = SHOTGUN_MAG_SIZE;
+    }
     sfx.play("upgrade");
     updateHUD();
     saveGame();
     showToast(def.emoji, "ITEM ADICIONADO", `${def.stackable ? `${qty}x ` : ""}${def.name}`);
+  } else if (cmd === "give_title" || cmd === "givetitle" || cmd === "title" || cmd === "titulo") {
+    const normTitle = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/_/g, " ")
+        .trim();
+    const rawTitle = normTitle(parts.slice(1).join(" "));
+    if (!rawTitle) {
+      sfx.play("error");
+      showToast("🏆", "USE /give_title", `Títulos: ${ALL_TITLES.join(", ")} (ou /give_title all)`);
+      return;
+    }
+    if (rawTitle === "all" || rawTitle === "todos") {
+      ALL_TITLES.forEach((t) => {
+        if (!state.titles.includes(t)) state.titles.push(t);
+      });
+      sfx.play("upgrade");
+      updateHUD();
+      saveGame();
+      showToast("🏆", "TODOS OS TÍTULOS LIBERADOS!", ALL_TITLES.join(" • "));
+      return;
+    }
+    const matched = ALL_TITLES.find(
+      (t) => normTitle(t) === rawTitle || normTitle(t).includes(rawTitle)
+    );
+    if (!matched) {
+      sfx.play("error");
+      showToast("❓", "TÍTULO NÃO ENCONTRADO", `Disponíveis: ${ALL_TITLES.join(", ")}`);
+      return;
+    }
+    if (typeof awardTitle === "function") {
+      awardTitle(matched);
+    } else {
+      if (!state.titles.includes(matched)) state.titles.push(matched);
+      state.activeTitle = matched;
+      if (typeof syncPlayerTitleSkin === "function") syncPlayerTitleSkin();
+    }
+    sfx.play("upgrade");
+    updateHUD();
+    saveGame();
+    showToast("🏆", "TÍTULO LIBERADO!", `"${matched}" desbloqueado e equipado!`);
   } else if (cmd === "day" || cmd === "dia") {
     const d = Math.max(1, Math.floor(Number(arg1) || 1));
     state.day = d;
@@ -502,6 +631,58 @@ function executeGameCommand(rawStr) {
       sfx.play("error");
       return;
     }
+  } else if (cmd === "fly" || cmd === "voar") {
+    const a1 = (arg1 || "").toLowerCase();
+    if (a1 === "on" || a1 === "1" || a1 === "true") state.flyMode = true;
+    else if (a1 === "off" || a1 === "0" || a1 === "false") state.flyMode = false;
+    else state.flyMode = !state.flyMode;
+
+    if (state.flyMode) {
+      if (state.ridingJaguar && typeof dismountTamedJaguar === "function") dismountTamedJaguar(false);
+      player.vy = 0;
+      player.jumpOffset = Math.max(player.jumpOffset, 1.35);
+      sfx.play("upgrade");
+      spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0x38bdf8, 18);
+      showToast(
+        "🪽",
+        "MODO VOAR ATIVADO!",
+        IS_MOBILE_DEVICE
+          ? "Segure 🪽 SUBIR e ⬇️ DESCER na tela para voar (ou toque em 🪽 Pousar)!"
+          : "Segure Espaço p/ subir e Shift (ou C) p/ descer • Digite /fly de novo p/ pousar!"
+      );
+    } else {
+      player.vy = 0;
+      if (typeof touchFlyUpHeld !== "undefined") touchFlyUpHeld = false;
+      if (typeof touchFlyDownHeld !== "undefined") touchFlyDownHeld = false;
+      sfx.play("plant");
+      showToast("🪽", "MODO VOAR DESATIVADO", "Você voltou para a gravidade normal!");
+    }
+    updateHUD();
+  } else if (cmd === "putasso" || cmd === "filipe_putasso" || cmd === "boss_filipe") {
+    if (typeof filipeEntity === "undefined" || !filipeEntity) {
+      sfx.play("error");
+      showToast("❓", "FILIPE NÃO ENCONTRADO", "O NPC Filipe não está carregado!");
+      return;
+    }
+    filipeEntity.kickCount = 50;
+    if (filipeEntity.bossMode) {
+      filipeEntity.hp = filipeEntity.maxHp || 500;
+      sfx.play("roar");
+      updateHUD();
+      showToast("🔥😡", "FILIPE JÁ TA PUTASSO!", "Vida restaurada para 500/500 HP lá na Praça da ETEC!");
+    } else if (typeof activateFilipeBoss === "function") {
+      activateFilipeBoss();
+      if (state.location !== "etec") {
+        showToast("🔥😡", "FILIPE FICOU PUTASSO!", "Ele levantou voo com 500 HP lá fora na ETEC Botujuru!");
+      }
+    }
+  } else if (cmd === "give_pdf" || cmd === "pdf_ultimate" || cmd === "pdf") {
+    state.hasPdfUltimate = true;
+    state.pdfUltimateCd = 0;
+    sfx.play("pdf_ultimate");
+    updateHUD();
+    saveGame();
+    showToast("💥", "PDF ULTIMATE LIBERADA!", "Aperte U ou clique no botão na tela para disparar!");
   } else if (cmd === "heal" || cmd === "vida") {
     state.playerHp = state.maxHp;
     state.tamedJaguarHp = state.tamedJaguarMaxHp || 120;

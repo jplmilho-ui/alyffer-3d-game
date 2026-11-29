@@ -626,6 +626,8 @@ const interiorObstacles = []; // House AABB colliders
 const basementObstacles = []; // Secret Basement AABB colliders
 const terminalObstacles = []; // Terminal + Station AABB colliders
 const etecObstacles = []; // ETEC courtyard AABB colliders
+const etecCarPlatforms = []; // Superfícies puláveis (capô/teto) dos carros na ETEC
+const etecDriveways = []; // Entradas pavimentadas das casas sul da ETEC (evita flutuar na grama!)
 const etecInsideObstacles = []; // ETEC large indoor school AABB colliders
 const etecNpcs = [];
 const basementClones = [];
@@ -646,12 +648,177 @@ let marceloYardEntity;
 let jessyEntity;
 let alligatorEntity = null;
 let maluquinhoEntity;
+let filipeEntity = null;
+const filipeFireballs = [];
+let marceloFightEntity = null;
+const marceloKiBlasts = [];
+let marceloBeamMesh = null;
+const thrownBombs = [];
+const shockwaveEffects = [];
+let pdfFightEntity = null;
+const pdfProjectiles = [];
 const LAKE_CENTER_X = 63.0;
 const LAKE_CENTER_Z = -10.0;
 const LAKE_WATER_RADIUS = 7.4;
 const LAKE_DEEP_RADIUS = 4.2;
 const LAKE_MAX_DEPTH = 1.68;
 const LAKE_WATER_Y = -0.1;
+const ETEC_CREEK_WATER_Y = -1.12;
+const ETEC_CREEK_MAX_DEPTH = 2.45;
+let etecCreekWaterTex = null;
+let termRiverWaterTex = null;
+
+function getEtecCreekCenterX(z) {
+  return 44.0 + Math.sin(z * 0.088) * 2.5 + Math.cos(z * 0.045 + 0.7) * 1.2;
+}
+
+function getEtecCreekHalfWidth(z) {
+  return 3.1 + Math.sin(z * 0.14 + 1.2) * 0.55;
+}
+
+function getEtecCreekFloorY(x, z) {
+  if (z < -125 || z > 125) return 0;
+  const cx = getEtecCreekCenterX(z);
+  const hw = getEtecCreekHalfWidth(z);
+  const outer = hw + 2.3;
+  const d = Math.abs(x - cx);
+  if (d >= outer) return 0;
+  const inner = hw * 0.55;
+  if (d <= inner) return -ETEC_CREEK_MAX_DEPTH;
+  const t = (d - inner) / (outer - inner);
+  const smooth = t * t * (3 - 2 * t);
+  return -ETEC_CREEK_MAX_DEPTH * (1 - smooth);
+}
+
+
+function createPhJacketBackTexture() {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 600;
+  const ctx = c.getContext("2d");
+
+  // Fundo corta-vento preto fosco com leve textura de tecido
+  ctx.fillStyle = "#111214";
+  ctx.fillRect(0, 0, 512, 600);
+  ctx.fillStyle = "rgba(255,255,255,0.025)";
+  for (let y = 0; y < 600; y += 6) ctx.fillRect(0, y, 512, 2);
+
+  // === METADE ESQUERDA: CAVEIRA BRANCA ESTILIZADA (EXATAMENTE COMO NA FOTO!) ===
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(28, 70, 210, 465);
+  ctx.clip();
+
+  ctx.fillStyle = "#f1f5f9";
+  // Crânio
+  ctx.beginPath();
+  ctx.ellipse(230, 215, 162, 138, 0, Math.PI * 0.5, Math.PI * 1.55);
+  ctx.lineTo(240, 350);
+  ctx.closePath();
+  ctx.fill();
+
+  // Maçã do rosto e maxilar superior
+  ctx.beginPath();
+  ctx.moveTo(88, 250);
+  ctx.quadraticCurveTo(64, 345, 128, 398);
+  ctx.lineTo(132, 472);
+  ctx.quadraticCurveTo(175, 512, 238, 516);
+  ctx.lineTo(238, 315);
+  ctx.closePath();
+  ctx.fill();
+
+  // Órbita ocular preta grande
+  ctx.fillStyle = "#111214";
+  ctx.beginPath();
+  ctx.ellipse(166, 272, 48, 42, -0.18, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cavidade nasal
+  ctx.beginPath();
+  ctx.moveTo(234, 315);
+  ctx.lineTo(202, 368);
+  ctx.lineTo(238, 372);
+  ctx.closePath();
+  ctx.fill();
+
+  // Dentes desenhados (linhas verticais e fenda da boca)
+  ctx.fillStyle = "#111214";
+  ctx.fillRect(142, 426, 98, 7);
+  for (let tx = 148; tx <= 232; tx += 19) {
+    ctx.fillRect(tx, 398, 5, 76);
+  }
+  // Rachadura/sombra lateral do rosto
+  ctx.strokeStyle = "#111214";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(108, 326);
+  ctx.lineTo(144, 360);
+  ctx.lineTo(132, 412);
+  ctx.stroke();
+  ctx.restore();
+
+  // === METADE DIREITA: LETRAS ESTÊNCIL EMPILHADAS "ES / MA / GA" + "Growth SUPPLEMENTS" ===
+  ctx.fillStyle = "#f1f5f9";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.font = "900 124px 'Space Grotesk', Impact, sans-serif";
+  ctx.fillText("ES", 258, 78, 224);
+  ctx.fillText("MA", 258, 206, 224);
+  ctx.fillText("GA", 258, 334, 224);
+
+  // Logo "Growth SUPPLEMENTS" embaixo à direita
+  ctx.font = "italic 900 50px 'Space Grotesk', sans-serif";
+  ctx.fillText("Growth", 258, 468, 224);
+  ctx.font = "800 18px 'Inter', sans-serif";
+  ctx.fillText("S U P P L E M E N T S", 260, 524, 222);
+
+  // Efeito desgastado/grunge (pontinhos pretos sobre a estampa branca)
+  let s = 31337;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  ctx.fillStyle = "#111214";
+  for (let i = 0; i < 320; i++) {
+    const gx = 55 + rnd() * 425;
+    const gy = 75 + rnd() * 465;
+    ctx.fillRect(gx, gy, 2 + rnd() * 5, 2 + rnd() * 4);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+  return tex;
+}
+
+function createCreekWaterTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  const grad = ctx.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0, "#155e75");
+  grad.addColorStop(0.25, "#0e7490");
+  grad.addColorStop(0.5, "#0891b2");
+  grad.addColorStop(0.75, "#0e7490");
+  grad.addColorStop(1, "#155e75");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Correnteza suave e espumas orgânicas
+  let s = 9091;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < 95; i++) {
+    const x = 18 + rnd() * 220;
+    const y = rnd() * 256;
+    const h = 14 + rnd() * 44;
+    const w = 1.5 + rnd() * 3.5;
+    ctx.fillStyle = rnd() > 0.35 ? "rgba(186,230,253,0.22)" : "rgba(255,255,255,0.28)";
+    ctx.fillRect(x, y, w, h);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 22);
+  if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+  return tex;
+}
 let yardChestLidPivot = null;
 const thrownEggs = [];
 const shotgunPellets = [];

@@ -377,18 +377,58 @@ function createGenericHeldItemRig(isFirstPerson = false) {
   shellGroup.rotation.z = 0.25;
   shellGroup.visible = false;
 
+
+  // Pão Caseiro 3D (forneado dourado com cortes na crosta!)
+  const breadGroup = new THREE.Group();
+  const breadCrust = new THREE.MeshStandardMaterial({ color: 0xc97b2b, roughness: 0.78 });
+  const breadScore = new THREE.MeshStandardMaterial({ color: 0xf4d092, roughness: 0.85 });
+  const bLoaf = new THREE.Mesh(new THREE.BoxGeometry(0.18 * s, 0.13 * s, 0.34 * s), breadCrust);
+  bLoaf.castShadow = true;
+  const bTop = new THREE.Mesh(new THREE.CylinderGeometry(0.088 * s, 0.088 * s, 0.33 * s, 10), breadCrust);
+  bTop.rotation.x = Math.PI / 2;
+  bTop.scale.set(1.0, 1.0, 0.65);
+  bTop.position.y = 0.055 * s;
+  breadGroup.add(bLoaf, bTop);
+  [-0.08, 0, 0.08].forEach((sz) => {
+    const sl = new THREE.Mesh(new THREE.BoxGeometry(0.12 * s, 0.015 * s, 0.025 * s), breadScore);
+    sl.position.set(0, 0.115 * s, sz * s);
+    sl.rotation.y = 0.35;
+    breadGroup.add(sl);
+  });
+  breadGroup.visible = false;
+
+  // Bomba Caseira 3D do Kaio (esfera preta com fita isolante, pavio e faísca acesa!)
+  const bombGroup = new THREE.Group();
+  const bombBodyMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.45, metalness: 0.45 });
+  const bombTapeMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.7 });
+  const bombFuseMat = new THREE.MeshStandardMaterial({ color: 0xd6b588, roughness: 0.9 });
+  const bombSparkMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const bSphere = new THREE.Mesh(new THREE.SphereGeometry(0.14 * s, 12, 10), bombBodyMat);
+  bSphere.castShadow = true;
+  const bTape = new THREE.Mesh(new THREE.TorusGeometry(0.138 * s, 0.018 * s, 6, 16), bombTapeMat);
+  bTape.rotation.x = Math.PI / 2;
+  const bCap = new THREE.Mesh(new THREE.CylinderGeometry(0.045 * s, 0.055 * s, 0.05 * s, 8), bombBodyMat);
+  bCap.position.y = 0.14 * s;
+  const bFuse = new THREE.Mesh(new THREE.CylinderGeometry(0.012 * s, 0.012 * s, 0.1 * s, 6), bombFuseMat);
+  bFuse.position.set(0.02 * s, 0.2 * s, 0);
+  bFuse.rotation.z = -0.35;
+  const bSpark = new THREE.Mesh(new THREE.SphereGeometry(0.032 * s, 8, 8), bombSparkMat);
+  bSpark.position.set(0.04 * s, 0.25 * s, 0);
+  bombGroup.add(bSphere, bTape, bCap, bFuse, bSpark);
+  bombGroup.visible = false;
+
   root.add(
     bucketGroup, shearsGroup, flaskGroup, jarGroup, pouchGroup,
     leafyGroup, roundGroup, carrotGroup, cornGroup, wheatGroup,
     eggGroup, dishGroup, phoneGroup,
     woodCrackerGroup, chocoCupGroup, smallBowlGroup, carrotCakeGroup,
-    shotgunGroup, shellGroup
+    shotgunGroup, shellGroup, breadGroup, bombGroup
   );
   root.userData = {
     bucketGroup, bMilk, shearsGroup, flaskGroup, flaskLiquidMat, jarGroup, pouchGroup, pouchTagMat,
     leafyGroup, roundGroup, carrotGroup, cornGroup, wheatGroup, eggGroup, dishGroup, phoneGroup,
     woodCrackerGroup, chocoCupGroup, smallBowlGroup, sbFillMat, sbCerealGroup, carrotCakeGroup,
-    shotgunGroup, shellGroup,
+    shotgunGroup, shellGroup, breadGroup, bombGroup,
     prodMainMat, prodLeafMat,
   };
   return root;
@@ -401,7 +441,7 @@ function updateGenericHeldItemRig(rig, itemDef) {
     u.bucketGroup, u.shearsGroup, u.flaskGroup, u.jarGroup, u.pouchGroup,
     u.leafyGroup, u.roundGroup, u.carrotGroup, u.cornGroup, u.wheatGroup, u.eggGroup, u.dishGroup, u.phoneGroup,
     u.woodCrackerGroup, u.chocoCupGroup, u.smallBowlGroup, u.carrotCakeGroup,
-    u.shotgunGroup, u.shellGroup,
+    u.shotgunGroup, u.shellGroup, u.breadGroup, u.bombGroup,
   ].forEach((p) => { if (p) p.visible = false; });
 
   if (!itemDef || itemDef.id === "regador" || itemDef.hoeId) {
@@ -429,6 +469,8 @@ function updateGenericHeldItemRig(rig, itemDef) {
     u.shotgunGroup.visible = false;
   } else if (itemDef.id === "bala_escopeta") {
     u.shellGroup.visible = true;
+  } else if (itemDef.id === "bomba_caseira") {
+    u.bombGroup.visible = true;
   } else if (itemDef.id === "merenda_bolacha") {
     u.woodCrackerGroup.visible = true;
   } else if (itemDef.id === "merenda_leite_choc") {
@@ -453,6 +495,7 @@ function updateGenericHeldItemRig(rig, itemDef) {
     else if (style === "corn") u.cornGroup.visible = true;
     else if (style === "wheat") u.wheatGroup.visible = true;
     else if (style === "egg") u.eggGroup.visible = true;
+    else if (style === "bread") u.breadGroup.visible = true;
     else if (style === "dish") u.dishGroup.visible = true;
     else u.roundGroup.visible = true;
   }

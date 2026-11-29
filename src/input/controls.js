@@ -1,6 +1,8 @@
 // Input & Controls
 const keys = {};
 let touchActionHeld = false;
+let touchFlyUpHeld = false;
+let touchFlyDownHeld = false;
 const holdActionState = { timer: 0, lockedMode: null };
 
 function cycleSelectedSeed(dir) {
@@ -188,8 +190,14 @@ window.addEventListener("keydown", (e) => {
         kickOrelha();
       } else if (state.location === "terminal" && state.maluquinho.active && maluquinhoEntity) {
         kickMaluquinho();
+      } else if (state.location === "etec" && filipeEntity && distXZ(player.pos, filipeEntity.mesh.position) < 3.8) {
+        kickFilipe();
       }
     // 1ª/3ª pessoa agora na tecla F4
+    } else if (e.code === "KeyU") {
+      if (state.hasPdfUltimate && typeof triggerPdfUltimate === "function") {
+        triggerPdfUltimate();
+      }
     } else if (e.code === "KeyM") {
       toggleMute();
     } else if (e.code === "KeyN") {
@@ -340,6 +348,10 @@ renderer.domElement.addEventListener("pointerdown", (e) => {
         throwHeldEgg();
         return;
       }
+      if (heldL && heldL.id === "bomba_caseira") {
+        throwHomemadeBomb();
+        return;
+      }
       if (heldL && heldL.id === "celular") {
         openPhoneModal("home");
         return;
@@ -402,7 +414,8 @@ window.addEventListener("pointermove", (e) => {
   if (e.pointerId === orbitPointerId) {
     const dx = e.clientX - lastMouseX;
     const dy = e.clientY - lastMouseY;
-    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) {
+    const tapMoveThresh = e.pointerType === "touch" ? 13 : 6;
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) > tapMoveThresh) {
       orbitMoved = true;
     }
     lastMouseX = e.clientX;
@@ -454,22 +467,52 @@ function handleCanvasPointerEnd(e, isCancel) {
     lastPinchDist = 0;
   }
 
+  const isTouchTap = e.pointerType !== "mouse";
   if (wasRightTap) {
     const heldR = typeof getHeldItem === "function" ? getHeldItem() : null;
+    const aimR = !state.firstPerson && typeof resolveAimPointFromScreen === "function"
+      ? resolveAimPointFromScreen(e.clientX, e.clientY, false)
+      : null;
     if (heldR && heldR.id === "ovo_caipira") {
-      throwHeldEgg();
+      if (aimR && typeof spawnTapAimReticle === "function") spawnTapAimReticle(e.clientX, e.clientY);
+      throwHeldEgg(aimR);
+      return;
+    }
+    if (heldR && heldR.id === "bomba_caseira") {
+      if (aimR && typeof spawnTapAimReticle === "function") spawnTapAimReticle(e.clientX, e.clientY);
+      throwHomemadeBomb(aimR);
       return;
     }
     if (heldR && heldR.id === "escopeta") {
-      fireShotgun();
+      if (aimR && typeof spawnTapAimReticle === "function") spawnTapAimReticle(e.clientX, e.clientY);
+      fireShotgun(aimR);
       return;
     }
   }
 
   if (wasLeftTapAny) {
     const heldAny = typeof getHeldItem === "function" ? getHeldItem() : null;
+    const aimPt = !state.firstPerson && typeof resolveAimPointFromScreen === "function"
+      ? resolveAimPointFromScreen(e.clientX, e.clientY, isTouchTap)
+      : null;
     if (heldAny && heldAny.id === "escopeta") {
-      fireShotgun();
+      if (aimPt && typeof spawnTapAimReticle === "function") spawnTapAimReticle(e.clientX, e.clientY);
+      fireShotgun(aimPt);
+      return;
+    }
+    if (heldAny && heldAny.id === "bomba_caseira") {
+      if (aimPt && typeof spawnTapAimReticle === "function") spawnTapAimReticle(e.clientX, e.clientY);
+      throwHomemadeBomb(aimPt);
+      return;
+    }
+    if (heldAny && heldAny.id === "ovo_caipira") {
+      if (aimPt && typeof spawnTapAimReticle === "function") spawnTapAimReticle(e.clientX, e.clientY);
+      throwHeldEgg(aimPt);
+      return;
+    }
+    // Em 1ª pessoa no celular, um toque rápido na tela aciona o contexto/ataque na mira central!
+    if (state.firstPerson && isTouchTap) {
+      triggerContextAction();
       return;
     }
   }
@@ -608,7 +651,50 @@ if (touchJumpBtn) {
   touchJumpBtn.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (state.mode === "playing") triggerJump();
+    if (state.mode !== "playing") return;
+    if (state.flyMode) {
+      touchFlyUpHeld = true;
+    } else {
+      triggerJump();
+    }
+  });
+  const endTouchFlyUp = () => { touchFlyUpHeld = false; };
+  touchJumpBtn.addEventListener("pointerup", endTouchFlyUp);
+  touchJumpBtn.addEventListener("pointercancel", endTouchFlyUp);
+  touchJumpBtn.addEventListener("pointerleave", endTouchFlyUp);
+}
+
+if (typeof touchFlyDownBtn !== "undefined" && touchFlyDownBtn) {
+  touchFlyDownBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.mode === "playing" && state.flyMode) {
+      touchFlyDownHeld = true;
+    }
+  });
+  const endTouchFlyDown = () => { touchFlyDownHeld = false; };
+  touchFlyDownBtn.addEventListener("pointerup", endTouchFlyDown);
+  touchFlyDownBtn.addEventListener("pointercancel", endTouchFlyDown);
+  touchFlyDownBtn.addEventListener("pointerleave", endTouchFlyDown);
+}
+
+if (typeof touchFlyOffBtn !== "undefined" && touchFlyOffBtn) {
+  touchFlyOffBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.mode === "playing" && state.flyMode && typeof executeGameCommand === "function") {
+      executeGameCommand("/fly off");
+    }
+  });
+}
+
+if (typeof touchCmdBtn !== "undefined" && touchCmdBtn) {
+  touchCmdBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.mode === "playing" && !state.isSleeping && typeof openCommandBar === "function") {
+      openCommandBar();
+    }
   });
 }
 
@@ -617,6 +703,8 @@ function clearActiveInputs() {
   orbitPointerId = null;
   lastPinchDist = 0;
   touchActionHeld = false;
+  touchFlyUpHeld = false;
+  touchFlyDownHeld = false;
   holdActionState.lockedMode = null;
   holdActionState.timer = 0;
   resetJoystick();
@@ -689,9 +777,15 @@ pauseBtn.addEventListener("click", togglePause);
 muteBtn.addEventListener("click", toggleMute);
 // Troca de ferramentas é feita exclusivamente pelos slots da Hotbar (1–9)
 if (vaselinaHudBtn) vaselinaHudBtn.addEventListener("click", drinkVaselina);
+if (typeof pdfUltimateBtn !== "undefined" && pdfUltimateBtn) {
+  pdfUltimateBtn.addEventListener("click", () => {
+    if (typeof triggerPdfUltimate === "function") triggerPdfUltimate();
+  });
+}
 if (kickDogBtn) {
   kickDogBtn.addEventListener("click", () => {
     if (state.location === "terminal" && state.maluquinho.active) kickMaluquinho();
+    else if (state.location === "etec" && filipeEntity) kickFilipe();
     else kickOrelha();
   });
 }
@@ -705,7 +799,88 @@ if (quickBuySeedBtn) {
   });
 }
 if (respawnBtn) respawnBtn.addEventListener("click", respawnPlayer);
-// Alternância de 1ª pessoa controlada pela tecla F4
+// Alternância de 1ª/3ª pessoa (Tecla F4 + Botões HUD & Mobile)
+
+if (typeof cameraHudBtn !== "undefined" && cameraHudBtn) {
+  cameraHudBtn.addEventListener("click", () => {
+    if (state.mode === "playing" && !state.isSleeping && typeof toggleFirstPerson === "function") {
+      toggleFirstPerson();
+    }
+  });
+}
+if (typeof touchCamBtn !== "undefined" && touchCamBtn) {
+  touchCamBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.mode === "playing" && !state.isSleeping && typeof toggleFirstPerson === "function") {
+      toggleFirstPerson();
+    }
+  });
+}
+if (typeof touchBagBtn !== "undefined" && touchBagBtn) {
+  touchBagBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.mode === "playing" && !state.isSleeping) openInventoryModal();
+  });
+}
+if (typeof touchReloadBtn !== "undefined" && touchReloadBtn) {
+  touchReloadBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.mode === "playing" && typeof startShotgunReload === "function") startShotgunReload();
+  });
+}
+if (typeof touchMountBtn !== "undefined" && touchMountBtn) {
+  touchMountBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.mode !== "playing") return;
+    if (state.ridingJaguar) dismountTamedJaguar(true);
+    else if (canMountTamedJaguar()) mountTamedJaguar();
+  });
+}
+if (typeof touchSpecialFBtn !== "undefined" && touchSpecialFBtn) {
+  touchSpecialFBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.mode !== "playing") return;
+    if (state.ridingJaguar) {
+      fastTravelWithTamedJaguar();
+      return;
+    }
+    const ctx = findCurrentContext();
+    if (state.isLambiHomem && state.location === "etec_inside" && ctx && ctx.type === "npc" && ctx.npc) {
+      lickEtecNpc(ctx.npc);
+    } else if (ctx && ctx.plot) {
+      applyKaioFertilizer(ctx.plot);
+    }
+  });
+}
+if (typeof touchBreedBtn !== "undefined" && touchBreedBtn) {
+  touchBreedBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.mode !== "playing") return;
+    const ctx = findCurrentContext();
+    if (ctx && ctx.type === "animal" && ctx.ent) breedLivestock(ctx.ent);
+    else if (ctx && ctx.type === "coop") breedChicken();
+  });
+}
+if (typeof touchPhoneBtn !== "undefined" && touchPhoneBtn) {
+  touchPhoneBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state.mode === "playing" && !state.isSleeping) openPhoneModal("home");
+  });
+}
+if (typeof openCmdPauseBtn !== "undefined" && openCmdPauseBtn) {
+  openCmdPauseBtn.addEventListener("click", () => {
+    if (typeof togglePause === "function" && state.mode === "paused") togglePause();
+    if (typeof openCommandBar === "function") openCommandBar();
+  });
+}
+
 if (calendarHudBtn) calendarHudBtn.addEventListener("click", openCalendarModal);
 if (calendarPill) calendarPill.addEventListener("click", openCalendarModal);
 if (closeCalendarBtn) closeCalendarBtn.addEventListener("click", closeCalendarModal);

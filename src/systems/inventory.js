@@ -77,7 +77,7 @@ function buildItemCatalog() {
     stackable: false,
     color: 0x1e293b,
     accentColor: 0x6b3e1e,
-    desc: "Escopeta pump-action comprada na Estação CLP! Segure na mão e aperte E (ou clique) para atirar usando Balas de Escopeta!",
+    desc: "Escopeta pump-action vendida pelo PH nos fundos da ETECAMP! Segure e aperte E (ou clique) para atirar!",
   };
 
   ITEM_CATALOG.bala_escopeta = {
@@ -89,7 +89,7 @@ function buildItemCatalog() {
     stackable: true,
     color: 0xdc2626,
     accentColor: 0xfacc15,
-    desc: "Munição calibre 12 usada automaticamente pela Escopeta! Compre caixas extras na Loja da Estação CLP.",
+    desc: "Munição calibre 12 para a Escopeta! Compre quantas balas quiser com o PH nos fundos da ETECAMP.",
   };
 
   ITEM_CATALOG.balde = {
@@ -126,6 +126,18 @@ function buildItemCatalog() {
     color: 0xfacc15,
     accentColor: 0xeab308,
     desc: "Segure na mão e aperte E (ou F) num canteiro crescendo: amadurece 100% na hora!",
+  };
+
+  ITEM_CATALOG.bomba_caseira = {
+    id: "bomba_caseira",
+    name: "Bomba Caseira do Kaio",
+    shortName: "Bomba Caseira",
+    emoji: "💣",
+    category: "supply",
+    stackable: true,
+    color: 0x18181b,
+    accentColor: 0xf97316,
+    desc: "Explosivo artesanal do cientista louco Kaio Wendell! Segure e aperte E (ou clique) para jogar contra mobs (65 de dano em área)!",
   };
 
   ITEM_CATALOG.vaselina = {
@@ -251,7 +263,7 @@ function buildItemCatalog() {
       name: c.name,
       shortName: c.name.length > 11 ? c.name.split(" ")[0] : c.name,
       emoji: c.emoji,
-      category: c.style === "dish" ? "dish" : c.plantable ? "crop" : "animal",
+      category: c.style === "dish" || c.style === "bread" ? "dish" : c.plantable ? "crop" : "animal",
       stackable: true,
       color: c.color,
       accentColor: c.leafColor,
@@ -563,7 +575,7 @@ function buySeedPack(cropId, amount = 1) {
   state.money -= totalCost;
   addItemToInventory(`seed_${cropId}`, amount);
   sfx.play("sell");
-  showToast("🌱", "SEMENTES NO INVENTÁRIO!", `+${amount}x Semente de ${crop.name} (${crop.emoji}) adicionada à mochila!`);
+  
   updateHUD();
   saveGame();
   return true;
@@ -581,6 +593,9 @@ function useHeldConsumable() {
   }
   if (held.id === "ovo_caipira" && typeof throwHeldEgg === "function") {
     return throwHeldEgg();
+  }
+  if (held.id === "bomba_caseira" && typeof throwHomemadeBomb === "function") {
+    return throwHomemadeBomb();
   }
   if (held.id === "vaselina") {
     drinkVaselina();
@@ -606,7 +621,7 @@ function useHeldConsumable() {
       eff.insanityDelta > 0 ? 0xec4899 : 0x4ade80,
       14
     );
-    showToast(held.emoji, held.shortName.toUpperCase(), eff.msg);
+    
     updateHUD();
     saveGame();
     return true;
@@ -995,7 +1010,7 @@ function renderMcInventoryGrid() {
             }
           }
           sfx.play(eff.insanityDelta > 0 ? "chuckle" : "upgrade");
-          showToast(inspectDef.emoji, inspectDef.shortName.toUpperCase(), eff.msg);
+          
           updateHUD();
           saveGame();
         }

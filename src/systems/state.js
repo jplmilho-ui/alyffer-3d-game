@@ -47,6 +47,10 @@ const state = {
   chickenLove: 0,
   felixStep: 0,
   paoStep: 0,
+  pdfWins: 0,
+  hasPdfUltimate: false,
+  pdfUltimateCd: 0,
+  flyMode: false,
   titles: ["Estudante ETEC"],
   activeTitle: "Estudante ETEC",
   selectedCrop: "alface_crespa",
@@ -347,6 +351,8 @@ function saveGame() {
       merendaTakenToday: state.merendaTakenToday,
       felixStep: state.felixStep,
       paoStep: state.paoStep,
+      pdfWins: state.pdfWins,
+      hasPdfUltimate: state.hasPdfUltimate,
       titles: state.titles,
       activeTitle: state.activeTitle,
       kaioAdubo: state.kaioAdubo,
@@ -416,6 +422,8 @@ function loadSavedGame() {
     if (typeof data.merendaTakenToday === "number") state.merendaTakenToday = Math.max(0, Math.floor(data.merendaTakenToday));
     if (typeof data.felixStep === "number") state.felixStep = data.felixStep;
     if (typeof data.paoStep === "number") state.paoStep = data.paoStep;
+    if (typeof data.pdfWins === "number") state.pdfWins = THREE.MathUtils.clamp(Math.floor(data.pdfWins), 0, 5);
+    if (typeof data.hasPdfUltimate === "boolean") state.hasPdfUltimate = data.hasPdfUltimate;
     if (Array.isArray(data.titles) && data.titles.length) state.titles = data.titles;
     if (typeof data.activeTitle === "string") state.activeTitle = data.activeTitle;
     if (typeof data.kaioAdubo === "number") state.kaioAdubo = data.kaioAdubo;
@@ -575,6 +583,14 @@ function setActiveSceneVisibility() {
   if (marceloYardEntity) {
     marceloYardEntity.mesh.visible = state.location === "yard" && state.marceloHired;
   }
+  if (typeof etecNpcs !== "undefined" && Array.isArray(etecNpcs)) {
+    const mBusy = typeof marceloFightEntity !== "undefined" && marceloFightEntity && marceloFightEntity.active;
+    const mNpc = etecNpcs.find((n) => n.id === "marcelo");
+    if (mNpc && mNpc.mesh) mNpc.mesh.visible = !mBusy;
+    const pBusy = typeof pdfFightEntity !== "undefined" && pdfFightEntity && pdfFightEntity.active;
+    const pNpc = etecNpcs.find((n) => n.id === "pdf");
+    if (pNpc && pNpc.mesh) pNpc.mesh.visible = !pBusy;
+  }
   applyMachoSkin(state.machoSkin);
   syncPlayerTitleSkin();
   syncLandExpansion();
@@ -623,6 +639,10 @@ function resetToNewFarm() {
   syncChickensToCount(3);
   state.felixStep = 0;
   state.paoStep = 0;
+  state.pdfWins = 0;
+  state.hasPdfUltimate = false;
+  state.pdfUltimateCd = 0;
+  state.flyMode = false;
   state.titles = ["Estudante ETEC"];
   state.activeTitle = "Estudante ETEC";
   state.selectedCrop = "alface_crespa";
@@ -752,11 +772,25 @@ function updateHUD() {
   insanityBar.style.width = `${Math.min(100, state.insanity)}%`;
   insanityPill.classList.toggle("crazy", state.isCrazy);
 
-  // Modo 1ª/3ª pessoa alternado exclusivamente pela tecla F4; troca de itens feita na Hotbar (1–9)
+  // Atualiza botões de alternância de câmera (1ª / 3ª Pessoa) no HUD e no Mobile
+  if (typeof cameraHudBtn !== "undefined" && cameraHudBtn) {
+    cameraHudBtn.classList.toggle("active-mode", !!state.firstPerson);
+  }
+  if (typeof cameraHudLabel !== "undefined" && cameraHudLabel) {
+    cameraHudLabel.textContent = state.firstPerson ? "1ª" : "3ª";
+  }
+  if (typeof touchCamBtn !== "undefined" && touchCamBtn) {
+    touchCamBtn.classList.toggle("active-mode", !!state.firstPerson);
+  }
+  if (typeof touchCamLabel !== "undefined" && touchCamLabel) {
+    touchCamLabel.textContent = state.firstPerson ? "1ª" : "3ª";
+  }
   if (typeof renderHotbarUI === "function") renderHotbarUI();
   if (typeof updateTrackerHUD === "function") updateTrackerHUD();
+  const filipeBossActive = state.location === "etec" && typeof filipeEntity !== "undefined" && filipeEntity && filipeEntity.bossMode;
+  const pdfBossActive = state.location === "etec" && typeof pdfFightEntity !== "undefined" && pdfFightEntity && pdfFightEntity.active;
   if (hpPill && hpBar && hpText) {
-    const showHp = state.jaguar.active || state.playerHp < state.maxHp;
+    const showHp = state.jaguar.active || filipeBossActive || pdfBossActive || state.playerHp < state.maxHp;
     hpPill.classList.toggle("hidden", !showHp);
     hpText.textContent = `${Math.max(0, Math.round(state.playerHp))}`;
     hpBar.style.width = `${Math.max(0, Math.min(100, (state.playerHp / state.maxHp) * 100))}%`;
@@ -780,10 +814,60 @@ function updateHUD() {
   }
   if (jaguarHudBar && jaguarHpFill && jaguarHpText) {
     const showJag = state.location === "yard" && state.jaguar.active && state.mode === "playing";
-    jaguarHudBar.classList.toggle("hidden", !showJag);
-    if (showJag) {
+    const showFilipeBoss = filipeBossActive && state.mode === "playing";
+    const showPdfBoss = pdfBossActive && !showFilipeBoss && state.mode === "playing";
+    jaguarHudBar.classList.toggle("hidden", !(showJag || showFilipeBoss || showPdfBoss));
+    if (showPdfBoss) {
+      if (typeof jaguarHudTitle !== "undefined" && jaguarHudTitle) {
+        jaguarHudTitle.textContent = `⚔️ PDF • LUTA ${pdfFightEntity.round}/5`;
+      }
+      if (typeof jaguarHudHint !== "undefined" && jaguarHudHint) {
+        jaguarHudHint.classList.add("hidden");
+      }
+      if (typeof marceloBossHud !== "undefined" && marceloBossHud) {
+        marceloBossHud.classList.add("hidden");
+      }
+      jaguarHpText.textContent = `${Math.max(0, Math.round(pdfFightEntity.hp))} / ${pdfFightEntity.maxHp} HP`;
+      jaguarHpFill.style.width = `${Math.max(0, (pdfFightEntity.hp / pdfFightEntity.maxHp) * 100)}%`;
+    } else if (showFilipeBoss) {
+      if (typeof jaguarHudTitle !== "undefined" && jaguarHudTitle) {
+        jaguarHudTitle.textContent = "FILIPE TA PUTASSO!!!";
+      }
+      if (typeof jaguarHudHint !== "undefined" && jaguarHudHint) {
+        jaguarHudHint.classList.add("hidden");
+      }
+      jaguarHpText.textContent = `${Math.max(0, Math.round(filipeEntity.hp))} / ${filipeEntity.maxHp} HP`;
+      jaguarHpFill.style.width = `${Math.max(0, (filipeEntity.hp / filipeEntity.maxHp) * 100)}%`;
+      const showMarceloBar =
+        typeof marceloBossHud !== "undefined" &&
+        marceloBossHud &&
+        typeof marceloFightEntity !== "undefined" &&
+        marceloFightEntity &&
+        marceloFightEntity.active &&
+        marceloFightEntity.phase !== "victory";
+      if (typeof marceloBossHud !== "undefined" && marceloBossHud) {
+        marceloBossHud.classList.toggle("hidden", !showMarceloBar);
+        if (showMarceloBar && marceloBossHpText && marceloBossHpFill) {
+          marceloBossHpText.textContent = `${Math.max(0, Math.round(marceloFightEntity.hp))} / ${marceloFightEntity.maxHp} HP`;
+          marceloBossHpFill.style.width = `${Math.max(0, (marceloFightEntity.hp / marceloFightEntity.maxHp) * 100)}%`;
+        }
+      }
+    } else if (showJag) {
+      if (typeof jaguarHudTitle !== "undefined" && jaguarHudTitle) {
+        jaguarHudTitle.textContent = "🐆 ONÇA PINTADA INVADIU O SÍTIO!";
+      }
+      if (typeof jaguarHudHint !== "undefined" && jaguarHudHint) {
+        jaguarHudHint.classList.remove("hidden");
+        jaguarHudHint.innerHTML =
+          "Selecione a <strong>ENXADA (1–9)</strong> na Hotbar e aperte <strong>E</strong> (ou clique) para golpear • <strong>Espaço</strong> para pular!";
+      }
+      if (typeof marceloBossHud !== "undefined" && marceloBossHud) {
+        marceloBossHud.classList.add("hidden");
+      }
       jaguarHpText.textContent = `${Math.max(0, Math.round(state.jaguar.hp))} / ${state.jaguar.maxHp} HP`;
       jaguarHpFill.style.width = `${Math.max(0, (state.jaguar.hp / state.jaguar.maxHp) * 100)}%`;
+    } else if (typeof marceloBossHud !== "undefined" && marceloBossHud) {
+      marceloBossHud.classList.add("hidden");
     }
   }
   if (maluquinhoBubble && !(state.location === "terminal" && state.maluquinho.active && state.mode === "playing")) {
@@ -814,7 +898,10 @@ function updateHUD() {
     vaselinaHudLabel.textContent = `Vaselina (${state.vaselina})`;
   }
 
-  if (state.vaselinaTimer > 0) {
+  if (state.flyMode) {
+    buffBadge.classList.remove("hidden");
+    buffText.textContent = `🪽 Voando (/fly)`;
+  } else if (state.vaselinaTimer > 0) {
     buffBadge.classList.remove("hidden");
     buffText.textContent = `🧴 Vaselina (${Math.ceil(state.vaselinaTimer)}s)`;
   } else if (state.energyTimer > 0) {
@@ -825,6 +912,18 @@ function updateHUD() {
     buffText.textContent = `🌙 Após 19h (Sem trabalho)`;
   } else {
     buffBadge.classList.add("hidden");
+  }
+  if (typeof touchFlyDownBtn !== "undefined" && touchFlyDownBtn) {
+    touchFlyDownBtn.classList.toggle("hidden", !(state.flyMode && state.mode === "playing"));
+  }
+  if (typeof touchFlyOffBtn !== "undefined" && touchFlyOffBtn) {
+    touchFlyOffBtn.classList.toggle("hidden", !(state.flyMode && state.mode === "playing"));
+  }
+  if (typeof touchJumpLabel !== "undefined" && touchJumpLabel) {
+    touchJumpLabel.textContent = state.flyMode ? "SUBIR" : "PULAR";
+  }
+  if (typeof touchJumpEmoji !== "undefined" && touchJumpEmoji) {
+    touchJumpEmoji.textContent = state.flyMode ? "🪽" : "⬆️";
   }
 
   if (lambiPill && lambiText) {
@@ -863,7 +962,7 @@ function drinkVaselina() {
   state.vaselinaTimer = 95;
   sfx.play("upgrade");
   spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0x38bdf8, 22);
-  showToast("🧴", "TOMOU VASELINA DO MARCELO!", "+65% Velocidade turbinada por 95 segundos! Deslizando pela roça!");
+  
   updateHUD();
   saveGame();
 }
@@ -880,7 +979,7 @@ function cycleEquippedTitle() {
   if (state.activeTitle === "Airfryer") {
     showToast("🍟", "TÍTULO AIRFRYER EQUIPADO!", "Você virou uma Airfryer parada! Clique no título ou aperte G para trocar.");
   } else {
-    showToast("🏆", "TÍTULO & SKIN EQUIPADOS", `Agora você está com "${state.activeTitle}"!`);
+    
   }
   updateHUD();
   saveGame();

@@ -7,10 +7,16 @@ function buildBedroomInterior() {
   const kitchenFloorMat = new THREE.MeshStandardMaterial({
     map: createTileFloorTexture("#f1f5f9", "#cbd5e1", 10),
     roughness: 0.58,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const bathFloorMat = new THREE.MeshStandardMaterial({
     map: createTileFloorTexture("#e0f2fe", "#bae6fd", 8),
     roughness: 0.48,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const wallMat = new THREE.MeshStandardMaterial({
     map: createStuccoWallTexture("#efe8d8", "#d6ccb8", 4, 2),
@@ -559,11 +565,26 @@ function buildBedroomInterior() {
   // ===================== SALA DE ESTAR (SO / CENTRO) — SOFÁ C/ ALMOFADAS, MESINHA, RACK, TV & PLANTA =====================
   const livingRug = new THREE.Mesh(
     new THREE.PlaneGeometry(5.2, 3.8),
-    new THREE.MeshStandardMaterial({ map: createTileFloorTexture("#166534", "#14532d", 6), roughness: 0.95 })
+    new THREE.MeshStandardMaterial({
+      map: createTileFloorTexture("#166534", "#14532d", 6),
+      roughness: 0.95,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
   );
   livingRug.rotation.x = -Math.PI / 2;
-  livingRug.position.set(-4.2, 0.015, 4.5);
-  const rugBorder = new THREE.Mesh(new THREE.PlaneGeometry(5.45, 4.05), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.95 }));
+  livingRug.position.set(-4.2, 0.018, 4.5);
+  const rugBorder = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.45, 4.05),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      roughness: 0.95,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+  );
   rugBorder.rotation.x = -Math.PI / 2;
   rugBorder.position.set(-4.2, 0.013, 4.5);
   interiorGroup.add(rugBorder, livingRug);
@@ -838,7 +859,8 @@ function buildSecretBasement() {
     map: createTileFloorTexture("#1e1b2e", "#13111f", 12),
     roughness: 0.7,
   });
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x1c1926, roughness: 0.9 });
+  const basementWallTex = createStuccoWallTexture("#1c1926", "#110f1a", 5, 2);
+  const wallMat = new THREE.MeshStandardMaterial({ map: basementWallTex, roughness: 0.9 });
   const pipeMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.35 });
 
   // Iluminação neon misteriosa do Multiverso
@@ -874,7 +896,7 @@ function buildSecretBasement() {
   rightW.position.set(11.1, 2.4, 0);
   const frontW = new THREE.Mesh(
     new THREE.PlaneGeometry(22.4, 4.8),
-    new THREE.MeshStandardMaterial({ color: 0x1c1926, roughness: 0.9, side: THREE.FrontSide })
+    new THREE.MeshStandardMaterial({ map: basementWallTex, roughness: 0.9, side: THREE.FrontSide })
   );
   frontW.rotation.y = Math.PI;
   frontW.position.set(0, 2.4, 9.1);

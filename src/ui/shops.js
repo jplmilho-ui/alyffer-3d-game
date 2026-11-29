@@ -62,7 +62,7 @@ function renderCookModal() {
       if (typeof trackGoalProgress === "function") trackGoalProgress("cook", 1);
       sfx.play("cook");
       spawnFloatingText(STOVE_POS, `+1 ${rec.emoji}`, "#facc15");
-      showToast(rec.emoji, "PRATO PREPARADO!", `${rec.name} pronto! Venda no Terminal ou coma agora.`);
+      
       updateHUD();
       renderCookModal();
       saveGame();
@@ -77,7 +77,7 @@ function renderCookModal() {
         state.isCrazy = state.insanity >= 100;
       }
       sfx.play("upgrade");
-      showToast(rec.emoji, "DELÍCIA DA ROÇA!", rec.eatEffect.msg);
+      
       updateHUD();
       renderCookModal();
       saveGame();
@@ -240,7 +240,7 @@ function renderShopModal() {
       if (buyAnimal(an.type)) {
         state.money -= an.cost;
         sfx.play("sell");
-        showToast(an.emoji, "NOVO ANIMAL ADQUIRIDO!", `${an.title} foi para o pasto! Compre um par p/ reproduzir.`);
+        
         updateHUD();
         renderShopModal();
         saveGame();
@@ -259,7 +259,7 @@ function renderShopModal() {
       <span class="row-emoji">🚉</span>
       <div>
         <div class="row-title">Loja da Estação Ferroviária CLP (Atual: ${curHoe.emoji} ${curHoe.name})</div>
-        <div class="row-sub">Pegue o Ônibus 402 até o Terminal CLP e suba na plataforma da Estação p/ comprar Escopeta Cal. 12 🔫, Celular 📱, Enxadas Especiais ⛏️, Baldes 🪣 e Tesoura ✂️!</div>
+        <div class="row-sub">Pegue o Ônibus 402 até o Terminal CLP e suba na plataforma da Estação p/ comprar Celular 📱, Enxadas Especiais ⛏️, Baldes 🪣 e Tesoura ✂️! (Escopeta e balas: fale com o PH nos fundos da ETECAMP!)</div>
       </div>
     </div>
   `;
@@ -403,7 +403,7 @@ function renderShopModal() {
       state.money -= it.cost;
       it.buy();
       sfx.play("upgrade");
-      showToast(it.emoji, "MELHORIA COMPRADA!", it.title);
+      
       updateHUD();
       renderShopModal();
       saveGame();
@@ -497,7 +497,7 @@ function renderStationShopModal() {
         equipItemToHotbar("celular");
         sfx.play("phone_notif");
         showDayBanner("📱 CELULAR DO MACHO COMPRADO NO TERMINAL! SEGURE NA MÃO E APERTE E!");
-        showToast("📱", "CELULAR NA MÃO!", "Segure o Celular na Hotbar e aperte E (ou T) para abrir os apps!");
+        
       },
     },
     {
@@ -516,7 +516,7 @@ function renderStationShopModal() {
         state.money -= baldeInfo.cost;
         addItemToInventory("balde", 1);
         sfx.play("sell");
-        showToast("🪣", "BALDE NO INVENTÁRIO!", `Agora você tem ${state.inventory.balde} balde(s) vazio(s) no Inventário (I)!`);
+        
       },
     },
     {
@@ -536,7 +536,7 @@ function renderStationShopModal() {
         addItemToInventory("tesoura", 1);
         sfx.play("upgrade");
         showDayBanner("✂️ TESOURA DE TOSA COMPRADA! AGORA VOCÊ PODE TOSQUIAR AS OVELHAS!");
-        showToast("✂️", "TESOURA DE TOSA!", "Vá até as ovelhas com lã e aperte E para cortar lã!");
+        
       },
     },
   ];
@@ -564,96 +564,7 @@ function renderStationShopModal() {
     stationShopItemsList.appendChild(row);
   });
 
-  addStHeader("🔫 ARMAS & MUNIÇÃO CALIBRE 12 (ESTAÇÃO CLP)");
-  const ownedShotgun = getItemCount("escopeta") > 0;
-  const ownedAmmo = getItemCount("bala_escopeta");
-  const shotgunEntries = [
-    {
-      emoji: "🔫",
-      title: `Escopeta Calibre 12 ${ownedShotgun ? "✓" : "(Carregada + 4 extras!)"}`,
-      sub: ownedShotgun
-        ? `Carregada: ${state.shotgunMag}/${SHOTGUN_MAG_SIZE} • Reserva: ${ownedAmmo} bala(s). Aperte R para recarregar!`
-        : "Escopeta pump-action de longo alcance! Vem carregada (6/6) + 4 cartuchos extras (R recarrega).",
-      cost: 1150,
-      disabled: ownedShotgun || state.money < 1150,
-      btnText: ownedShotgun ? "Comprada ✓" : `Comprar ${formatBRL(1150)}`,
-      onBuy: () => {
-        if (!canAddItemToInventory("escopeta", 1)) {
-          sfx.play("error");
-          showToast("🎒", "MOCHILA LOTADA!", "Libere espaço no Inventário (I) antes de comprar a Escopeta!");
-          return;
-        }
-        state.money -= 1150;
-        addItemToInventory("escopeta", 1);
-        state.shotgunMag = SHOTGUN_MAG_SIZE;
-        addItemToInventory("bala_escopeta", 4);
-        equipItemToHotbar("escopeta");
-        sfx.play("pump_rack");
-        showDayBanner("🔫 ESCOPETA CALIBRE 12 ADQUIRIDA! SEGURE NA MÃO • R RECARREGA!");
-        showToast("🔫", "ESCOPETA PRONTA!", "Carregada (6/6) + 4 balas reservas! Clique/E atira • R recarrega.");
-      },
-    },
-    {
-      emoji: "🔴",
-      title: `Caixa de Balas de Escopeta — +8 Balas (Você tem: ${ownedAmmo})`,
-      sub: "Cartuchos calibre 12 para a Escopeta (stack ilimitado no inventário).",
-      cost: 65,
-      disabled: state.money < 65,
-      btnText: `Comprar ${formatBRL(65)}`,
-      onBuy: () => {
-        if (!canAddItemToInventory("bala_escopeta", 8)) {
-          sfx.play("error");
-          showToast("🎒", "MOCHILA LOTADA!", "Libere 1 slot no Inventário (I) para guardar as balas!");
-          return;
-        }
-        state.money -= 65;
-        addItemToInventory("bala_escopeta", 8);
-        sfx.play("sell");
-        showToast("🔴", "+8 BALAS CAL. 12!", `Total de munição: ${getItemCount("bala_escopeta")} balas.`);
-      },
-    },
-    {
-      emoji: "🔴",
-      title: `Pacotão de Balas de Escopeta — +24 Balas (Você tem: ${ownedAmmo})`,
-      sub: "Pacote econômico com 24 cartuchos calibre 12 para caçadas em Pau Arcado.",
-      cost: 175,
-      disabled: state.money < 175,
-      btnText: `Comprar ${formatBRL(175)}`,
-      onBuy: () => {
-        if (!canAddItemToInventory("bala_escopeta", 24)) {
-          sfx.play("error");
-          showToast("🎒", "MOCHILA LOTADA!", "Libere 1 slot no Inventário (I) para guardar as balas!");
-          return;
-        }
-        state.money -= 175;
-        addItemToInventory("bala_escopeta", 24);
-        sfx.play("sell");
-        showToast("🔴", "+24 BALAS CAL. 12!", `Total de munição: ${getItemCount("bala_escopeta")} balas.`);
-      },
-    },
-  ];
-  shotgunEntries.forEach((it) => {
-    const row = document.createElement("div");
-    row.className = "row-card";
-    row.innerHTML = `
-      <div class="row-info">
-        <span class="row-emoji">${it.emoji}</span>
-        <div>
-          <div class="row-title">${it.title}</div>
-          <div class="row-sub">${it.sub}</div>
-        </div>
-      </div>
-      <button class="mini-btn green" ${it.disabled ? "disabled" : ""}>${it.btnText}</button>
-    `;
-    row.querySelector("button").addEventListener("click", () => {
-      if (it.disabled) return;
-      it.onBuy();
-      updateHUD();
-      renderStationShopModal();
-      saveGame();
-    });
-    stationShopItemsList.appendChild(row);
-  });
+  // Armas e munição agora são vendidas exclusivamente pelo PH nos fundos da ETECAMP!
 
   addStHeader("⛏️ ENXADAS ESPECIAIS DE COMBATE & PLANTIO");
   HOE_KEYS.forEach((hoeKey) => {
@@ -680,7 +591,7 @@ function renderStationShopModal() {
       if (isOwned) {
         equipItemToHotbar(`hoe_${hoe.id}`);
         sfx.play("upgrade");
-        showToast(hoe.emoji, "ENXADA NA HOTBAR!", `${hoe.name} colocada na sua mão!`);
+        
       } else if (state.money >= hoe.cost) {
         if (!canAddItemToInventory(`hoe_${hoe.id}`, 1)) {
           sfx.play("error");
@@ -692,7 +603,7 @@ function renderStationShopModal() {
         equipItemToHotbar(`hoe_${hoe.id}`);
         sfx.play("upgrade");
         showDayBanner(`⚔️ ${hoe.name.toUpperCase()} ADQUIRIDA NA ESTAÇÃO! ${hoe.effectDesc}`);
-        showToast(hoe.emoji, "ENXADA COMPRADA!", `${hoe.name} adicionada ao Inventário e equipada!`);
+        
       }
       updateHUD();
       renderStationShopModal();

@@ -466,3 +466,477 @@
     display: none;
   }
 }
+
+/* ============================================================================
+   MELHORIAS MOBILE v45 — ACESSIBILIDADE COMPLETA (RETRATO & PAISAGEM DEITADO)
+   ============================================================================ */
+.touch-right-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.touch-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 240px;
+  pointer-events: auto;
+}
+
+.t-btn.mini-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 36px;
+  min-width: 38px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-family: "Arvo", serif;
+  background: linear-gradient(180deg, #774d2d 0%, #5b381e 100%);
+  border: 2px solid #f0e6cc;
+  outline: 2px solid #2b170a;
+  color: #fcf7e8;
+  box-shadow: 0 3px 0 #2b170a;
+  touch-action: manipulation;
+}
+
+.t-btn.mini-pill-btn.active-mode {
+  background: linear-gradient(180deg, #245139 0%, #173826 100%);
+  border-color: #f4d06f;
+  color: #fef08a;
+}
+
+.t-btn.mini-pill-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #2b170a;
+}
+
+.hud-btn.active-mode {
+  background: linear-gradient(180deg, #245139 0%, #173826 100%) !important;
+  border-color: #f4d06f !important;
+  color: #fef08a !important;
+}
+
+/* Garante controles touch em QUALQUER celular/tablet (em pé ou deitado!) */
+@media (hover: none) and (pointer: coarse), (max-width: 920px), (max-height: 540px) and (pointer: coarse) {
+  .touch-controls {
+    display: flex;
+  }
+  .hud-hint {
+    display: none;
+  }
+  .hud-bottom-wrap {
+    width: 100%;
+    position: relative;
+  }
+  .context-prompt-row {
+    margin-bottom: 2px;
+  }
+}
+
+/* ==================== MODO RETRATO (CELULAR EM PÉ / NORMAL) ==================== */
+@media (max-width: 768px) and (orientation: portrait) {
+  .hud {
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+  .hud-top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .hud-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+  }
+  .hud-pill {
+    padding: 3px 7px !important;
+    outline-width: 1.5px;
+  }
+  .hud-label {
+    font-size: 0.5rem !important;
+    letter-spacing: 0.04em;
+  }
+  .hud-pill strong {
+    font-size: 0.72rem !important;
+  }
+  .hud-avatar {
+    width: 24px;
+    height: 24px;
+  }
+  .hud-btn {
+    height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+    font-size: 0.88rem;
+  }
+  .hud-btn .btn-label {
+    display: none;
+  }
+  #cameraHudBtn #cameraHudLabel {
+    display: inline;
+    font-size: 0.72rem;
+    margin-left: 2px;
+  }
+  .minimap-wrap {
+    top: auto;
+    bottom: 224px;
+    right: max(8px, env(safe-area-inset-right));
+    width: 106px;
+    gap: 4px;
+  }
+  .minimap-box {
+    padding: 4px;
+  }
+  .minimap-box canvas {
+    width: 94px !important;
+    height: 94px !important;
+  }
+  .goals-mini-card {
+    display: none;
+  }
+  .jaguar-hud-bar {
+    top: 96px;
+    width: min(92vw, 360px);
+    padding: 7px 10px;
+  }
+  .hud-bottom.mc-hud-bottom {
+    width: 100%;
+    gap: 4px;
+  }
+  .hotbar-held-name {
+    font-size: 0.76rem;
+    padding: 2px 10px;
+  }
+  .mc-hotbar {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr)) !important;
+    gap: 3px !important;
+    padding: 4px !important;
+    overflow: hidden;
+  }
+  .mc-slot {
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 1 / 1;
+    min-height: 34px;
+    border-radius: 6px;
+  }
+  .mc-slot-num {
+    display: none;
+  }
+  .mc-slot-icon {
+    font-size: 1.08rem;
+  }
+  .mc-slot-qty {
+    font-size: 0.6rem;
+    right: 2px;
+    bottom: 1px;
+  }
+  .joystick-base {
+    width: 104px;
+    height: 104px;
+  }
+  .joystick-knob {
+    width: 42px;
+    height: 42px;
+  }
+  .t-btn.action.primary {
+    width: 78px;
+    height: 78px;
+    font-size: 0.74rem;
+  }
+  .t-btn.action.jump {
+    width: 64px;
+    height: 64px;
+    font-size: 0.66rem;
+  }
+  .touch-quick-row {
+    max-width: 215px;
+    gap: 5px;
+  }
+  .t-btn.mini-pill-btn {
+    min-height: 34px;
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+  .panel,
+  .panel.wide {
+    max-height: 92dvh;
+    width: min(96vw, 560px);
+  }
+  .inv-grid {
+    grid-template-columns: repeat(9, minmax(0, 1fr)) !important;
+    gap: 3px;
+  }
+  .inv-grid-slot {
+    height: auto;
+    aspect-ratio: 1 / 1;
+    min-height: 32px;
+  }
+  .phone-chassis {
+    width: min(94vw, 370px);
+    height: min(88dvh, 660px);
+  }
+}
+
+/* ==================== MODO PAISAGEM (CELULAR DEITADO) ==================== */
+@media (max-height: 540px) and (orientation: landscape), (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-width: 1024px) {
+  .hud {
+    padding: max(5px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+  .hud-top {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 5px;
+    padding-bottom: 2px;
+  }
+  .hud-top::-webkit-scrollbar {
+    display: none;
+  }
+  .hud-group {
+    flex-wrap: nowrap;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .hud-pill {
+    padding: 2px 7px !important;
+    min-width: auto !important;
+    white-space: nowrap;
+    outline-width: 1.5px;
+  }
+  .hud-label {
+    font-size: 0.46rem !important;
+  }
+  .hud-pill strong {
+    font-size: 0.68rem !important;
+  }
+  .hud-avatar {
+    width: 22px;
+    height: 22px;
+  }
+  .hud-btn {
+    height: 30px;
+    min-width: 30px;
+    padding: 0 7px;
+    font-size: 0.82rem;
+  }
+  .hud-btn .btn-label {
+    display: none;
+  }
+  #cameraHudBtn #cameraHudLabel {
+    display: inline;
+    font-size: 0.68rem;
+    margin-left: 2px;
+  }
+  .minimap-wrap {
+    top: 44px;
+    right: max(10px, env(safe-area-inset-right));
+    width: 92px;
+    gap: 3px;
+  }
+  .minimap-box {
+    padding: 3px;
+  }
+  .minimap-box canvas {
+    width: 82px !important;
+    height: 82px !important;
+  }
+  .goals-mini-card {
+    display: none;
+  }
+  .jaguar-hud-bar {
+    top: 44px;
+    width: min(56vw, 350px);
+    padding: 5px 10px;
+  }
+  .jaguar-hud-top {
+    font-size: 0.76rem;
+    margin-bottom: 3px;
+  }
+  .toast-box {
+    top: 44px;
+    padding: 5px 10px;
+    font-size: 0.76rem;
+  }
+
+  .hud-bottom-wrap {
+    position: relative;
+    width: 100%;
+    gap: 3px;
+    align-items: center;
+  }
+  .context-prompt-row {
+    max-width: 58vw;
+    gap: 5px;
+    margin-bottom: 2px;
+  }
+  .context-prompt {
+    padding: 4px 10px;
+    font-size: 0.72rem;
+    gap: 5px;
+  }
+  .touch-controls {
+    display: flex;
+    position: fixed;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: auto;
+    z-index: 16;
+    padding: 0;
+    align-items: flex-end;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .joystick-base {
+    width: 92px;
+    height: 92px;
+  }
+  .joystick-knob {
+    width: 38px;
+    height: 38px;
+  }
+  .touch-right-cluster {
+    gap: 5px;
+  }
+  .touch-quick-row {
+    max-width: 210px;
+    gap: 4px;
+  }
+  .t-btn.mini-pill-btn {
+    min-height: 30px;
+    min-width: 32px;
+    padding: 3px 7px;
+    font-size: 0.68rem;
+  }
+  .t-btn.mini-pill-btn .t-mini-lbl {
+    display: none;
+  }
+  #touchCamBtn .t-mini-lbl {
+    display: inline;
+  }
+  .action-pads {
+    gap: 8px;
+  }
+  .t-btn.action.primary {
+    width: 68px;
+    height: 68px;
+    font-size: 0.68rem;
+  }
+  .t-btn.action.jump {
+    width: 56px;
+    height: 56px;
+    font-size: 0.62rem;
+  }
+  .touch-action-emoji {
+    font-size: 1.15rem;
+  }
+
+  .hud-bottom.mc-hud-bottom {
+    width: auto;
+    max-width: calc(100vw - 260px);
+    gap: 3px;
+    z-index: 17;
+  }
+  .hotbar-held-name {
+    font-size: 0.7rem;
+    padding: 1px 9px;
+  }
+  .mc-hotbar {
+    grid-template-columns: repeat(9, minmax(30px, 38px)) !important;
+    gap: 3px !important;
+    padding: 4px !important;
+  }
+  .mc-slot {
+    width: 100% !important;
+    height: 36px !important;
+    border-radius: 6px;
+  }
+  .mc-slot-num {
+    display: none;
+  }
+  .mc-slot-icon {
+    font-size: 1.05rem;
+  }
+  .mc-slot-qty {
+    font-size: 0.58rem;
+  }
+
+  .overlay {
+    padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+  }
+  .panel,
+  .panel.wide {
+    max-height: 94dvh;
+    width: min(92vw, 720px);
+  }
+  .panel-linen {
+    padding: 10px 12px !important;
+    max-height: 88dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .modal-header {
+    padding: 7px 10px !important;
+    margin-bottom: 8px;
+  }
+  .modal-header h2 {
+    font-size: 1.1rem !important;
+  }
+  .inv-grid {
+    grid-template-columns: repeat(9, minmax(32px, 1fr)) !important;
+    gap: 3px;
+  }
+  .inv-grid-slot {
+    height: 36px;
+  }
+  .phone-chassis {
+    width: min(64vw, 390px);
+    height: 92dvh;
+  }
+}
+
+/* Botão Mobile DESCER do modo /fly (Retrato e Paisagem) */
+.t-btn.action.fly-down {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-size: 0.64rem;
+  letter-spacing: 0.03em;
+  background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+  border: 2px solid #f0e6cc;
+  outline: 2px solid #082f49;
+  color: #fcf7e8;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+  touch-action: none;
+}
+
+.t-btn.action.fly-down:active {
+  transform: scale(0.92);
+}
+
+@media (max-height: 540px) and (orientation: landscape), (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-width: 1024px) {
+  .t-btn.action.fly-down {
+    width: 54px;
+    height: 54px;
+    font-size: 0.58rem;
+  }
+}

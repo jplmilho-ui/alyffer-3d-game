@@ -27,21 +27,22 @@ const TERM_PASTEL_POS = new THREE.Vector3(-13.8, 0.26, 7.1);
 const TERM_STATION_SHOP_POS = new THREE.Vector3(14.2, 0.95, -7.6);
 const TERM_TRAIN_POS = new THREE.Vector3(19.6, 0.95, 0);
 
-const ETEC_TRAIN_BACK_POS = new THREE.Vector3(0, 0, 29.6);
+const ETEC_TRAIN_BACK_POS = new THREE.Vector3(23.0, 4.2, 69.5);
+const ETEC_MORATO_TRAIN_POS = new THREE.Vector3(23.0, 4.2, 59.2);
 const ETEC_DOOR_IN_POS = new THREE.Vector3(0, 0, 9.2);
-const ETEC_PARKING_DOOR_POS = new THREE.Vector3(-12.2, 0, 1.0);
+const ETEC_PARKING_DOOR_POS = new THREE.Vector3(12.2, 0, 1.0);
 const ETEC_BACK_DOOR_POS = new THREE.Vector3(0, 0, -17.6);
-const ETEC_AUTOMATION_POS = new THREE.Vector3(24.5, 0, -21.0);
+const ETEC_AUTOMATION_POS = new THREE.Vector3(-24.5, 0, -21.0);
 
 const ETEC_EXIT_POS = new THREE.Vector3(0, 0, 64.4);
 const ETEC_EXIT_BACK_POS = new THREE.Vector3(0, 0, -34.4);
-const ETEC_EXIT_PARKING_POS = new THREE.Vector3(-3.6, 0, 62.2);
+const ETEC_EXIT_PARKING_POS = new THREE.Vector3(3.6, 0, 62.2);
 const CHEM_BENCH_POS = new THREE.Vector3(-15.2, 0, 3.0);
 const NURSE_BED_POS = new THREE.Vector3(-11.2, 0, 27.4);
 const ETEC_FOUNTAIN_L_POS = new THREE.Vector3(11.8, 0, 5.2);
 const ETEC_FOUNTAIN_R_POS = new THREE.Vector3(11.8, 0, 8.8);
 const ETEC_REFEITORIO_POS = new THREE.Vector3(-13.65, 0, 58.6);
-const ETEC_HOOP_RIM = new THREE.Vector3(11.38, 3.24, 1.6);
+const ETEC_HOOP_RIM = new THREE.Vector3(-11.38, 3.24, 1.6);
 
 let refeitorioGrabCd = 0;
 
@@ -107,8 +108,24 @@ function distXZ(a, b) {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
+function getStandableObstacleTop(x, z, obsList) {
+  if (!obsList || !obsList.length) return -999;
+  let top = -999;
+  for (let i = 0; i < obsList.length; i++) {
+    const o = obsList[i];
+    if (typeof o.standableTopY !== "number") continue;
+    if (o.isActive && !o.isActive()) continue;
+    if (x >= o.minX - 0.14 && x <= o.maxX + 0.14 && z >= o.minZ - 0.14 && z <= o.maxZ + 0.14) {
+      if (o.standableTopY > top) top = o.standableTopY;
+    }
+  }
+  return top;
+}
+
 function getFloorYAt(x, z) {
   if (state.location === "yard") {
+    const rockTop = getStandableObstacleTop(x, z, obstacles);
+    if (rockTop > 0) return rockTop;
     const ld = Math.hypot(x - LAKE_CENTER_X, z - LAKE_CENTER_Z);
     if (ld < LAKE_WATER_RADIUS + 0.08) {
       if (ld <= LAKE_DEEP_RADIUS) return -LAKE_MAX_DEPTH;
@@ -127,17 +144,91 @@ function getFloorYAt(x, z) {
     return 0;
   }
   if (state.location === "etec") {
-    if (x >= 16.5 && x <= 32.5 && z >= -27.0 && z <= -14.5) return 0.22;
+    // 1. Passarela Elevada ("pontezinha" sobre os trilhos) & patamares superiores (y = 8.40)
+    if (x >= 6.5 && x <= 10.2 && z >= 52.3 && z <= 76.5) return 8.4;
+    // 2. Escada Norte da Passarela (x = 18.2 -> 10.2, z = 52.3..55.6): sobe de 4.20 p/ 8.40
+    if (x > 10.2 && x <= 18.2 && z >= 52.3 && z <= 55.6) {
+      return 4.2 + ((18.2 - x) / 8.0) * 4.2;
+    }
+    // 3. Escada Sul da Passarela (x = 10.2 -> 18.2, z = 73.2..76.5): desce de 8.40 p/ 4.20
+    if (x > 10.2 && x <= 18.2 && z >= 73.2 && z <= 76.5) {
+      return 4.2 + ((18.2 - x) / 8.0) * 4.2;
+    }
+    // 4. Saguão de Entrada, Plataforma 1 (Morato/Barra Funda), Plataforma 2 (Campo Limpo/Jundiaí) e Patamar Sul (y = 4.20)
+    if (x >= 18.2 && x <= 34.4 && z >= 51.8 && z <= 55.6) return 4.2;
+    if (x >= 10.2 && x <= 34.4 && z >= 55.6 && z <= 60.5) return 4.2;
+    if (x >= 10.2 && x <= 34.4 && z >= 68.3 && z <= 73.2) return 4.2;
+    if (x >= 18.2 && x <= 21.6 && z >= 73.2 && z <= 76.5) return 4.2;
+    // 5. Escadaria de Concreto + Rampa de Cadeirante (x = 26.2..32.8, z = 32.0..51.8): sobe de 0.14 p/ 4.20!
+    if (x >= 26.2 && x <= 32.8 && z >= 32.0 && z <= 51.8) {
+      return 0.14 + ((z - 32.0) / 19.8) * 4.06;
+    }
+    // 5.5. Carros estacionados (estacionamento, rua principal e rua leste — puláveis em cima!)
+    if (typeof etecCarPlatforms !== "undefined" && etecCarPlatforms.length) {
+      let carTop = -1;
+      for (let ci = 0; ci < etecCarPlatforms.length; ci++) {
+        const cp = etecCarPlatforms[ci];
+        if (x >= cp.minX - 0.12 && x <= cp.maxX + 0.12 && z >= cp.minZ - 0.12 && z <= cp.maxZ + 0.12) {
+          if (cp.topY > carTop) carTop = cp.topY;
+        }
+      }
+      if (carTop > 0) return carTop;
+    }
+    // 6. Campus da ETECAMP, Rua João Julião Moreira e Calçadas (Norte, Sul-Oeste, Sul-Leste e Rua Direita!)
+    if (x >= -32.5 && x <= -16.5 && z >= -27.0 && z <= -14.5) return 0.22;
     if (x >= -33.6 && x <= 33.6 && z >= -28.6 && z <= 19.6) return 0.12;
-    if (z > 19.6 && z <= 23.2) return 0.14;
-    if (x >= -2.8 && x <= 2.8 && z >= 28.3 && z <= 31.3) return ((z - 28.3) / 3.0) * 0.85;
-    if (z > 31.3) return 0.85;
+    // Calçada Norte (com aberturas nos cruzamentos x=-42 e x=88.6)
+    if (z > 19.6 && z <= 23.2 && !(x > -45.1 && x < -38.9) && !(x > 85.0 && x < 92.2)) return 0.14;
+    // Calçadas laterais da Rua Direita (x=83.4..85.0 e x=92.2..94.4)
+    if (((x >= 83.4 && x <= 85.0) || (x >= 92.2 && x <= 94.4)) && z >= -48.2 && z <= 19.8) return 0.14;
+    // Calçada Sul contínua (incluindo travessia sobre a ponte do riozinho!)
+    if (z >= 29.9 && z <= 32.85) return 0.14;
+    // Entradas pavimentadas exatas das casas sul (sem flutuar na grama entre casas!)
+    if (typeof etecDriveways !== "undefined" && etecDriveways.length && z > 32.6 && z <= 37.5) {
+      for (let di = 0; di < etecDriveways.length; di++) {
+        const dw = etecDriveways[di];
+        if (x >= dw.minX && x <= dw.maxX && z >= dw.minZ && z <= dw.maxZ) return 0.12;
+      }
+    }
+    if (z > 23.2 && z < 30.0) return 0.05;
+    // 7. Passarela de madeira em arco cruzando o riozinho em z = 0.65..3.35
+    if (z >= 0.65 && z <= 3.35) {
+      const fCx = getEtecCreekCenterX(2.0);
+      if (x >= fCx - 6.3 && x <= fCx + 6.3) {
+        const ft = (x - (fCx - 6.3)) / 12.6;
+        return 0.14 + Math.sin(ft * Math.PI) * 0.46;
+      }
+    }
+    // 8. Leito escavado do riozinho fundo ao lado da escola
+    const creekY = getEtecCreekFloorY(x, z);
+    if (creekY < -0.02) return creekY;
+    // 8.5. Coreto/Gazebo caminhável (74.8, -6.0) + Escorregador subível (67.8, 12.4) + Objetos subíveis do parque!
+    if (Math.hypot(x - 74.8, z - -6.0) <= 3.15) return 0.46;
+    if (z >= 11.7 && z <= 13.1) {
+      // Escada traseira do escorregador (66.1 -> 67.15): sobe de 0.20 até 2.22!
+      if (x >= 66.1 && x < 67.15) return 0.2 + ((x - 66.1) / 1.05) * 2.02;
+      // Torre superior do escorregador (67.15..68.55)
+      if (x >= 67.15 && x <= 68.55) return 2.22;
+      // Rampa amarela do escorregador (68.55 -> 71.0): desce de 2.22 até 0.20!
+      if (x > 68.55 && x <= 71.0) return 2.22 - ((x - 68.55) / 2.45) * 2.02;
+    }
+    const etecPropTop = getStandableObstacleTop(x, z, etecObstacles);
+    if (etecPropTop > 0) return etecPropTop;
+    // 9. Parquinho de Areia (0.20m) & Praça Botujuru (0.16m)
+    if (x >= 56.0 && x <= 72.2 && z >= 2.0 && z <= 16.2) return 0.2;
+    if (x >= 53.0 && x <= 83.5 && z >= -26.5 && z <= 19.6) return 0.16;
     return 0.04;
+  }
+  if (state.location === "etec_inside") {
+    const insideTop = getStandableObstacleTop(x, z, etecInsideObstacles);
+    if (insideTop > 0) return insideTop;
+    return 0;
   }
   return 0;
 }
 
 function switchLocation(loc, x, z, facingYaw, camYaw, camPitch, camDist, keepJaguarMount = false) {
+  if (typeof clearFilipeFireballs === "function") clearFilipeFireballs();
   state.location = loc;
   if (!keepJaguarMount && state.ridingJaguar) {
     state.ridingJaguar = false;
@@ -177,7 +268,7 @@ function syncPointerLockUI() {
 }
 
 function requestFirstPersonPointerLock() {
-  if (!state.firstPerson || state.mode !== "playing") return;
+  if (!state.firstPerson || state.mode !== "playing" || IS_MOBILE_DEVICE) return;
   try {
     const el = renderer && renderer.domElement;
     if (el && document.pointerLockElement !== el && el.requestPointerLock) {
@@ -227,6 +318,7 @@ function triggerPlayerDeath(reason) {
   clearActiveInputs();
   closeAllModals();
   state.ridingJaguar = false;
+  state.flyMode = false;
   state.mode = "dead";
   state.isSleeping = false;
   if (sleepOverlay) {
@@ -253,6 +345,16 @@ function triggerPlayerDeath(reason) {
     deathTitle.textContent = "MORDIDO PELO JACARÉ DO LAGO!";
     deathMsg.textContent =
       "O Jacaré do Lago de Pau Arcado não perdoou! Use uma ENXADA (1–9) para espantá-lo antes de entrar na água!";
+  } else if (reason === "filipe") {
+    deathIcon.textContent = "🔥😡💀";
+    deathTitle.textContent = "TORRADO PELO BOSS FILIPE!";
+    deathMsg.textContent =
+      "Você chutou o Filipe 50 vezes até ele explodir de raiva, levantar voo e te queimar com bolas de fogo!";
+  } else if (reason === "pdf") {
+    deathIcon.textContent = "💪🍺💀";
+    deathTitle.textContent = "NOCAUTEADO PELO PDF!";
+    deathMsg.textContent =
+      "O PDF te derrubou na mão! Se cure, equipe Escopeta, Bombas Caseiras ou Enxada e desafie ele de novo na Sala 3AI!";
   } else {
     deathIcon.textContent = "💀";
     deathTitle.textContent = "VOCÊ MORREU!";
@@ -279,6 +381,8 @@ function respawnPlayer() {
   if (maluquinhoEntity) maluquinhoEntity.mesh.visible = false;
   resetDogOrelha();
   resetAlligator();
+  if (typeof resetFilipeBoss === "function") resetFilipeBoss(true);
+  if (typeof resetPdfFight === "function") resetPdfFight();
 
   playerMesh.rotation.set(0, 0, 0);
   state.mode = "playing";
@@ -378,6 +482,390 @@ function kickMaluquinho() {
   return true;
 }
 
+
+const _filipeBaseSkinCol = new THREE.Color(0xf1cba8);
+const _filipeRageSkinCol = new THREE.Color(0xdc2626);
+const _filipeBaseShadeCol = new THREE.Color(0xdfb28b);
+const _filipeRageShadeCol = new THREE.Color(0x991b1b);
+const _filipeBaseShirtCol = new THREE.Color(0xf8fafc);
+const _filipeRageShirtCol = new THREE.Color(0xfca5a5);
+
+function clearFilipeFireballs() {
+  for (let i = filipeFireballs.length - 1; i >= 0; i--) {
+    if (filipeFireballs[i].mesh) scene.remove(filipeFireballs[i].mesh);
+    filipeFireballs.splice(i, 1);
+  }
+  if (typeof marceloKiBlasts !== "undefined") {
+    for (let i = marceloKiBlasts.length - 1; i >= 0; i--) {
+      if (marceloKiBlasts[i].mesh) scene.remove(marceloKiBlasts[i].mesh);
+      marceloKiBlasts.splice(i, 1);
+    }
+  }
+  if (typeof marceloBeamMesh !== "undefined" && marceloBeamMesh) {
+    marceloBeamMesh.visible = false;
+  }
+  if (typeof thrownBombs !== "undefined") {
+    for (let i = thrownBombs.length - 1; i >= 0; i--) {
+      if (thrownBombs[i].mesh) scene.remove(thrownBombs[i].mesh);
+      thrownBombs.splice(i, 1);
+    }
+  }
+  if (typeof pdfProjectiles !== "undefined") {
+    for (let i = pdfProjectiles.length - 1; i >= 0; i--) {
+      if (pdfProjectiles[i].mesh) scene.remove(pdfProjectiles[i].mesh);
+      pdfProjectiles.splice(i, 1);
+    }
+  }
+}
+
+function updateFilipeRageVisuals() {
+  if (!filipeEntity) return;
+  const f = filipeEntity;
+  const rage = f.bossMode ? 1.0 : Math.min(1, (f.kickCount || 0) / 50);
+
+  if (f.skinMat) {
+    f.skinMat.color.copy(_filipeBaseSkinCol).lerp(_filipeRageSkinCol, rage);
+    if (f.bossMode) {
+      f.skinMat.emissive.setHex(0xdc2626);
+      f.skinMat.emissiveIntensity = 0.62;
+    } else if (rage > 0.2) {
+      f.skinMat.emissive.setHex(0x991b1b);
+      f.skinMat.emissiveIntensity = (rage - 0.2) * 0.55;
+    } else {
+      f.skinMat.emissive.setHex(0x000000);
+      f.skinMat.emissiveIntensity = 0;
+    }
+  }
+  if (f.skinShadeMat) {
+    f.skinShadeMat.color.copy(_filipeBaseShadeCol).lerp(_filipeRageShadeCol, rage);
+  }
+  if (f.shirtMat) {
+    // Camisa fica levemente avermelhada/incandescente só perto do limite de raiva e no Modo Boss
+    const shirtT = f.bossMode ? 0.55 : Math.max(0, (rage - 0.65) * 1.1);
+    f.shirtMat.color.copy(_filipeBaseShirtCol).lerp(_filipeRageShirtCol, shirtT);
+    f.shirtMat.emissive.setHex(f.bossMode ? 0x7f1d1d : 0x000000);
+    f.shirtMat.emissiveIntensity = f.bossMode ? 0.35 : 0;
+  }
+  if (f.eyePupilMat && f.eyeWhiteMat) {
+    if (f.bossMode) {
+      f.eyePupilMat.color.setHex(0xfef08a);
+      f.eyeWhiteMat.color.setHex(0xef4444);
+    } else {
+      f.eyePupilMat.color.setHex(0x6b3a1e); // Olhos marrons normais
+      f.eyeWhiteMat.color.setHex(rage > 0.72 ? 0xfecaca : 0xf8fafc);
+    }
+  }
+  if (f.brows && f.brows.length) {
+    const browTilt = 0.24 + rage * 0.34;
+    f.brows.forEach((b) => {
+      b.mesh.rotation.z = b.side * browTilt;
+    });
+  }
+  if (f.bossAura) {
+    f.bossAura.visible = !!f.bossMode;
+  }
+  if (f.bodyGroup) {
+    const sc = f.bossMode ? 1.28 : 1.0 + rage * 0.08;
+    f.bodyGroup.scale.set(0.64 * sc, 0.56 * sc, 0.64 * sc);
+  }
+}
+
+function activateFilipeBoss() {
+  if (!filipeEntity || filipeEntity.bossMode) return;
+  const f = filipeEntity;
+  f.bossMode = true;
+  f.hp = 500;
+  f.maxHp = 500;
+  f.ragdoll = false;
+  f.ragdollTimer = 0;
+  f.returning = false;
+  f.vel.set(0, 0, 0);
+  f.angVel.set(0, 0, 0);
+  f.hitFlash = 0;
+  f.slowTimer = 0;
+  f.burnTimer = 0;
+  f.fireballCd = 1.8;
+  f.shotCount = 0;
+  f.swoopClock = 0;
+  f.flyAngle = Math.atan2(f.mesh.position.z - player.pos.z, f.mesh.position.x - player.pos.x);
+  if (f.bodyGroup) f.bodyGroup.rotation.set(0, 0, 0);
+  f.mesh.position.y = Math.max(f.mesh.position.y, getFloorYAt(f.mesh.position.x, f.mesh.position.z) + 2.6);
+
+  updateFilipeRageVisuals();
+  sfx.play("roar");
+  spawnParticles(f.mesh.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xef4444, 34);
+  spawnParticles(f.mesh.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xf97316, 28);
+  spawnFloatingText(f.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0)), "🔥😡 CHEGAAA!! AGORA VOCÊ VAI VER!!", "#ef4444");
+  f.superChargeTimer = 0;
+  f.attackPhase = "ranged";
+  f.phaseTimer = 3.5;
+  f.specialCd = 5.5;
+  if (f.superChargeOrb) f.superChargeOrb.visible = false;
+  showDayBanner("🔥😡 FILIPE TA PUTASSO!!! CHAME O PROFESSOR MARCELO NO TEAMS OU NA ESCOLA!");
+  updateHUD();
+}
+
+function resetFilipeBoss(resetKicks = false) {
+  if (!filipeEntity) return;
+  const f = filipeEntity;
+  clearFilipeFireballs();
+  f.bossMode = false;
+  f.superChargeTimer = 0;
+  if (f.superChargeOrb) f.superChargeOrb.visible = false;
+  if (typeof marceloFightEntity !== "undefined" && marceloFightEntity) {
+    marceloFightEntity.active = false;
+    marceloFightEntity.mesh.visible = false;
+    marceloFightEntity.hp = marceloFightEntity.maxHp;
+    if (marceloFightEntity.chargeOrb) marceloFightEntity.chargeOrb.visible = false;
+  }
+  if (typeof setActiveSceneVisibility === "function") setActiveSceneVisibility();
+  f.hp = 500;
+  f.maxHp = 500;
+  f.hitFlash = 0;
+  f.slowTimer = 0;
+  f.burnTimer = 0;
+  f.ragdoll = false;
+  f.ragdollTimer = 0;
+  f.returning = false;
+  f.vel.set(0, 0, 0);
+  f.angVel.set(0, 0, 0);
+  if (resetKicks) f.kickCount = 0;
+  if (f.bodyGroup) f.bodyGroup.rotation.set(0, 0, 0);
+  if (f.waypoints && f.waypoints.length) {
+    f.mesh.position.set(f.waypoints[0][0], 0.2, f.waypoints[0][1]);
+    f.wpIndex = 1;
+  }
+  updateFilipeRageVisuals();
+  updateHUD();
+}
+
+function summonMarceloVsFilipe(source = "teams") {
+  if (!filipeEntity || !filipeEntity.bossMode || !marceloFightEntity) return false;
+  const m = marceloFightEntity;
+  if (m.active && m.phase !== "victory") {
+    showToast("👨‍🏫", "MARCELO JÁ ESTÁ LUTANDO!", "O Professor Marcelo já está voando lá fora segurando o Filipe!");
+    return false;
+  }
+
+  m.active = true;
+  m.hp = 750;
+  m.maxHp = 750;
+  m.hitFlash = 0;
+  m.phase = "ranged";
+  m.phaseTimer = 3.2;
+  m.kiBurstLeft = 0;
+  m.kiCd = 0.8;
+  m.meleeCd = 0;
+  m.specialCd = 5.5;
+  m.kameTimer = 0;
+  m.kameHitDone = false;
+  m.victoryTimer = 0;
+  m.shoutCd = 1.2;
+  m.orbitAngle = Math.random() * Math.PI * 2;
+  if (m.bodyGroup) m.bodyGroup.rotation.set(0, 0, 0);
+  if (m.chargeOrb) m.chargeOrb.visible = false;
+  if (marceloBeamMesh) marceloBeamMesh.visible = false;
+
+  if (state.location === "etec_inside") {
+    switchLocation("etec", 0, 14.5, 0, 0, 0.36, 20.0);
+  }
+
+  const spawnX = filipeEntity.mesh.position.x > 20 ? filipeEntity.mesh.position.x - 10 : 2.0;
+  const spawnZ = filipeEntity.mesh.position.z > 20 ? filipeEntity.mesh.position.z - 8 : 16.0;
+  m.mesh.position.set(THREE.MathUtils.clamp(spawnX, -30, 86), 4.2, THREE.MathUtils.clamp(spawnZ, -20, 68));
+  m.mesh.visible = true;
+
+  filipeEntity.attackPhase = "ranged";
+  filipeEntity.phaseTimer = 3.2;
+  filipeEntity.specialCd = 6.2;
+
+  setActiveSceneVisibility();
+  sfx.play("kamehameha");
+  spawnParticles(m.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x38bdf8, 32);
+  spawnFloatingText(
+    m.mesh.position.clone().add(new THREE.Vector3(0, 2.5, 0)),
+    "👨‍🏫⚡ OH MEU! FILIPE, PARA COM ISSO!! Ô PESSOAL, EU PARO OS MENINOS!!",
+    "#38bdf8"
+  );
+  showDayBanner(
+    source === "teams"
+      ? "💼 TEAMS RECEBIDO! PROFESSOR MARCELO DECOLOU PRA PARAR O FILIPE!"
+      : "👨‍🏫⚡ PROFESSOR MARCELO SAIU VOANDO PRA PARAR O FILIPE!"
+  );
+  updateHUD();
+  return true;
+}
+
+function damageMarceloBoss(dmg, hitPos = null) {
+  if (!marceloFightEntity || !marceloFightEntity.active || marceloFightEntity.phase === "victory") return;
+  const m = marceloFightEntity;
+  m.hp = Math.max(0, m.hp - dmg);
+  m.hitFlash = 0.2;
+  const p = hitPos || m.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0));
+  spawnParticles(p, 0xef4444, 10);
+  spawnFloatingText(p.clone().add(new THREE.Vector3(0, 0.6, 0)), `-${Math.round(dmg)} HP`, "#fca5a5");
+  if (m.hp <= 0) {
+    m.active = false;
+    m.mesh.visible = false;
+    if (m.chargeOrb) m.chargeOrb.visible = false;
+    if (marceloBeamMesh) marceloBeamMesh.visible = false;
+    sfx.play("hit");
+    spawnParticles(m.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x38bdf8, 24);
+    spawnFloatingText(
+      m.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0)),
+      "😵 Oh meu, esse menino tá agitado demais... Ô pessoal, segura ele aí enquanto eu recupero o fôlego!",
+      "#bae6fd"
+    );
+    showDayBanner("😵 PROFESSOR MARCELO RECUOU PRA RECUPERAR O KI! CHAME DE NOVO OU FINALIZE O FILIPE!");
+    setActiveSceneVisibility();
+  }
+  updateHUD();
+}
+
+function defeatFilipeBoss(byMarcelo = false) {
+  if (!filipeEntity || !filipeEntity.bossMode) return;
+  const f = filipeEntity;
+  const pos = f.mesh.position.clone();
+  f.bossDefeats = (f.bossDefeats || 0) + 1;
+  clearFilipeFireballs();
+  f.bossMode = false;
+  f.superChargeTimer = 0;
+  if (f.superChargeOrb) f.superChargeOrb.visible = false;
+  f.kickCount = 0;
+  f.hp = 500;
+  f.hitFlash = 0;
+  f.slowTimer = 0;
+  f.burnTimer = 0;
+  f.ragdoll = true;
+  f.ragdollTimer = 2.8;
+  f.vel.set((Math.random() - 0.5) * 6, 6.5, (Math.random() - 0.5) * 6);
+  f.angVel.set(9, 12, -9);
+  updateFilipeRageVisuals();
+
+  if (marceloFightEntity && marceloFightEntity.active) {
+    marceloFightEntity.phase = "victory";
+    marceloFightEntity.victoryTimer = 4.8;
+    if (marceloFightEntity.chargeOrb) marceloFightEntity.chargeOrb.visible = false;
+    if (marceloBeamMesh) marceloBeamMesh.visible = false;
+    spawnFloatingText(
+      marceloFightEntity.mesh.position.clone().add(new THREE.Vector3(0, 2.4, 0)),
+      "👨‍🏫 Oh meu, prontinho! Ô pessoal, agora olha o documento que mandei aí no Teams!",
+      "#38bdf8"
+    );
+  }
+
+  state.money += 350;
+  state.reputation += 3;
+  sfx.play("upgrade");
+  sfx.play("goal");
+  spawnParticles(pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xfacc15, 36);
+  spawnParticles(pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xf97316, 26);
+  spawnFloatingText(pos.clone().add(new THREE.Vector3(0, 1.6, 0)), "🏆 FILIPE ACALMOU! +R$ 350", "#facc15");
+  showDayBanner(
+    byMarcelo
+      ? "🏆 PROFESSOR MARCELO PAROU O FILIPE! +R$ 350,00 & +3 ⭐ REPUTAÇÃO!"
+      : "🏆 VOCÊ DERROTOU O FILIPE! +R$ 350,00 & +3 ⭐ REPUTAÇÃO!"
+  );
+  updateHUD();
+  saveGame();
+}
+
+function damageFilipeBoss(dmg, hitPos = null, byMarcelo = false) {
+  if (!filipeEntity || !filipeEntity.bossMode) return false;
+  const f = filipeEntity;
+  f.hp = Math.max(0, f.hp - dmg);
+  f.hitFlash = 0.22;
+  const p = hitPos || f.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0));
+  spawnParticles(p, byMarcelo ? 0x38bdf8 : 0xfacc15, 10);
+  spawnFloatingText(p.clone().add(new THREE.Vector3(0, 0.5, 0)), `-${Math.round(dmg)} HP`, byMarcelo ? "#7dd3fc" : "#facc15");
+  if (f.hp <= 0) {
+    defeatFilipeBoss(byMarcelo);
+  } else {
+    updateHUD();
+  }
+  return true;
+}
+
+function attackFilipeBossWithHoe() {
+  if (state.location !== "etec" || !filipeEntity || !filipeEntity.bossMode) return false;
+  const held = getHeldItem();
+  if (!held || !held.hoeId) return false;
+  const hoe = getActiveHoe();
+  state.swingTimer = 0.3;
+  const f = filipeEntity;
+  const distH = distXZ(player.pos, f.mesh.position);
+  const distY = Math.abs((player.pos.y + 1.2) - (f.mesh.position.y + 0.8));
+  if (distH > 4.6 || distY > 3.6) {
+    sfx.play("dig");
+    spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.0, 0)), "🔥 Muito alto! Use Escopeta ou espere o rasante!", "#facc15");
+    return true;
+  }
+  sfx.play("hit");
+  if (hoe.burnDamage) f.burnTimer = 3.0;
+  if (hoe.slowDuration) f.slowTimer = hoe.slowDuration;
+  damageFilipeBoss(hoe.damage, f.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)));
+  return true;
+}
+
+function kickFilipe(powerMult = 1.0) {
+  if (state.location !== "etec" || !filipeEntity) return false;
+  const f = filipeEntity;
+  if (f.bossMode) {
+    sfx.play("roar");
+    spawnFloatingText(f.mesh.position.clone().add(new THREE.Vector3(0, 1.6, 0)), "🤬 CHUTE NÃO FUNCIONA NO MODO BOSS!", "#ef4444");
+    return false;
+  }
+  const dist = distXZ(player.pos, f.mesh.position);
+  if (dist > 3.8 && powerMult === 1.0) {
+    showToast("👟", "FILIPE NO PARQUINHO", "Chegue mais perto do Filipe para chutar!");
+    return false;
+  }
+  f.kickCount = (f.kickCount || 0) + 1;
+  state.swingTimer = 0.25;
+
+  // NO CHUTE 50: FILIPE EXPLODE DE RAIVA, LEVANTA VOO E VIRA BOSS DE 500 HP!
+  if (f.kickCount >= 50) {
+    activateFilipeBoss();
+    return true;
+  }
+
+  const dx = f.mesh.position.x - player.pos.x;
+  const dz = f.mesh.position.z - player.pos.z;
+  const d = Math.hypot(dx, dz);
+  const dirX = d > 0.1 ? dx / d : Math.sin(player.facingYaw);
+  const dirZ = d > 0.1 ? dz / d : Math.cos(player.facingYaw);
+
+  const power = (15.5 + Math.random() * 3.5) * powerMult;
+  f.vel.set(dirX * power, (8.6 + Math.random() * 2.2) * Math.min(1.25, powerMult), dirZ * power);
+  f.angVel.set(
+    (Math.random() > 0.5 ? 1 : -1) * 11.0,
+    (Math.random() - 0.5) * 14.0,
+    (Math.random() > 0.5 ? 1 : -1) * 9.5
+  );
+  f.ragdoll = true;
+  f.ragdollTimer = 2.0;
+  f.returning = false;
+  f.jumpOffset = 0;
+  f.jumpVy = 0;
+
+  updateFilipeRageVisuals();
+  sfx.play("hit");
+  const sparkCol = f.kickCount >= 35 ? 0xef4444 : f.kickCount >= 18 ? 0xf97316 : 0xf8fafc;
+  spawnParticles(f.mesh.position.clone().add(new THREE.Vector3(0, 0.7, 0)), sparkCol, 14);
+
+  const k = f.kickCount;
+  const msg =
+    k >= 45
+      ? `🔥🤬 (${k}/50) EU VOU EXPLODIR ESSA PORRA TODA, CARALHO!!`
+      : k >= 35
+        ? `😡🔥 (${k}/50) SEU FILHO DA PUTA, TU VAI SE FUDER!!`
+        : k >= 20
+          ? `🤬 (${k}/50) TÔ PUTASSO PRA CARALHO, ARROMBADO!!`
+          : `😠 (${k}/50) PARA DE ME CHUTAR, PORRA!!`;
+  spawnFloatingText(f.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)), msg, k >= 35 ? "#ef4444" : "#f87171");
+  return true;
+}
+
 function spawnJaguar() {
   if (!jaguarEntity || state.jaguar.active || state.jaguarDefeated || state.location !== "yard") return;
   const b = getFarmBounds();
@@ -458,7 +946,7 @@ function defeatJaguar(byWho = "player") {
     sfx.play("upgrade");
     const who = byWho === "marcelo" ? "O Marcelo" : "Sua Onça domada";
     showDayBanner(`🛡️ ${who.toUpperCase()} DERROTOU A ONÇA SELVAGEM! +R$ 40`);
-    showToast("🛡️", "FAZENDA PROTEGIDA!", `${who} expulsou a Onça e protegeu os animais! +R$ 40,00`);
+    
   }
   updateHUD();
   saveGame();
@@ -488,7 +976,7 @@ function tameJaguar() {
     sfx.play("upgrade");
     spawnParticles(new THREE.Vector3(state.jaguarDownPos.x, 1.2, state.jaguarDownPos.z), 0xf472b6, 22);
     showDayBanner("❤️ ONÇA DOMADA! APERTE R PERTO DELA P/ MONTAR E F MONTADA P/ IR À ESTAÇÃO!");
-    showToast("🐆", "ONÇA DOMADA!", "Defende os animais, tem HP própria e te leva à Estação CLP (R monta, F viaja)!");
+    
   }
   updateHUD();
   saveGame();
@@ -550,7 +1038,7 @@ function attackJaguarWithHoe() {
   if (state.jaguar.hp <= 0) {
     defeatJaguar("player");
   } else {
-    showToast(hoe.emoji, `${hoe.shortName.toUpperCase()} NA ONÇA!`, `-${hoe.damage} HP${effectMsg} • Onça: ${state.jaguar.hp}/${state.jaguar.maxHp}`);
+    spawnFloatingText(jaguarEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0)), `-${hoe.damage} HP${effectMsg}`, "#facc15");
   }
   updateHUD();
   return true;
@@ -694,15 +1182,7 @@ function collectAnimalProduct(ent) {
   sfx.play("harvest");
   spawnParticles(ent.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xfacc15, 12);
   const product = CROPS[info.productId];
-  showToast(
-    product.emoji,
-    info.label.toUpperCase(),
-    a.type === "cow"
-      ? `+1 ${product.name} de ${a.name} (usou 1 Balde 🪣)! Venda no Terminal.`
-      : a.type === "sheep"
-        ? `+1 ${product.name} de ${a.name} (tosquiada ✂️)! A lã cresce amanhã.`
-        : `+1 ${product.name} de ${a.name}! Venda no Terminal.`
-  );
+  spawnFloatingText(ent.mesh.position.clone().add(new THREE.Vector3(0, 1.4, 0)), `+1 ${product.emoji}`, "#facc15");
   updateHUD();
   saveGame();
 }
@@ -762,12 +1242,10 @@ function breedLivestock(ent) {
     state.animals.push(baby);
     rebuildLivestockMeshes();
     sfx.play("upgrade");
-    showDayBanner(`💕 NASCEU UM FILHOTE DE ${info.label.toUpperCase()} (${baby.name})!`);
-    showToast("💕", "REPRODUÇÃO CONCLUÍDA!", `+1 ${info.emoji} ${baby.name} com ${crop.emoji} ${crop.name}! Cresce amanhã.`);
+    spawnFloatingText(ent.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), `💕 +1 ${info.emoji}`, "#f472b6");
   } else {
     a.inLove = true;
     sfx.play("plant");
-    showToast("❤️", `${a.name.toUpperCase()} ALIMENTADA(O)!`, `Comeu 1 ${crop.emoji} ${crop.name}! Agora aperte B em outro(a) ${info.label} adulto.`);
   }
   updateHUD();
   saveGame();
@@ -790,7 +1268,6 @@ function breedChicken() {
   if (state.chickenLove <= 0) {
     state.chickenLove = 1;
     sfx.play("plant");
-    showToast("🌽", "GALINHA ALIMENTADA!", "1 galinha comeu Milho! Aperte B com mais 1 🌽 Milho no galinheiro para chocar um pintinho!");
   } else {
     state.chickenLove = 0;
     state.chickenCount = Math.min(12, state.chickenCount + 1);
@@ -798,8 +1275,7 @@ function breedChicken() {
     syncChickensToCount(state.chickenCount, 1);
     syncCoopEggsVisual();
     sfx.play("upgrade");
-    showDayBanner(`🐣 NASCEU UM PINTINHO NO GALINHEIRO! (${state.chickenCount} Galinhas)`);
-    showToast("🐣", "GALINHAS REPRODUZIRAM!", `Agora há ${state.chickenCount} galinhas no quintal botando mais ovos!`);
+    spawnFloatingText(new THREE.Vector3(COOP_POS.x, 1.6, COOP_POS.z), `🐣 +1 Galinha`, "#facc15");
   }
   updateHUD();
   saveGame();
@@ -842,7 +1318,7 @@ function lambiLickNpc(npc) {
   spawnParticles(npc.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xfb7185, 22);
   spawnFloatingText(npc.pos.clone().add(new THREE.Vector3(0, 2.0, 0)), "👅 LAMBIDO! (-1 Dia)", "#fb7185");
   showDayBanner(`👅 LAMBI HOMEM LAMBEU ${npc.name.toUpperCase()}! FICOU DERRUBADO(A) POR 1 DIA!`);
-  showToast("😈", "LAMBIDA CERTEIRA!", `${npc.name} desabou no chão da ETECAMP por 24 horas (1 dia)!`);
+  
   saveGame();
   return true;
 }
@@ -930,7 +1406,7 @@ function startSleepTransition(fromBed = false) {
 
 function enterRoom() {
   switchLocation("room", 0, 5.8, Math.PI, 0, 0.4, 11.5);
-  showToast("🏠", "CASA DO ALYFFER", "Quarto, Sala, Cozinha e Banheiro em Pau Arcado!");
+  
 }
 
 function exitRoom() {
@@ -946,7 +1422,7 @@ function enterBasement() {
 
 function exitBasement() {
   switchLocation("room", -8.95, -5.2, 0, 0, 0.4, 11.5);
-  showToast("🪜", "DE VOLTA AO QUARTO", "Você subiu a escada do porão secreto.");
+  
 }
 
 function getActiveTamedJaguar() {
@@ -997,7 +1473,7 @@ function mountTamedJaguar() {
   playerMesh.position.set(player.pos.x + sOffX, player.pos.y + 0.37, player.pos.z + sOffZ);
   sfx.play("roar");
   spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xfacc15, 14);
-  showToast("🐆", "MONTADO NA ONÇA!", "Aperte F em cima dela p/ Fast Travel até a Estação CLP, ou R para descer!");
+  
   updateHUD();
   return true;
 }
@@ -1025,7 +1501,7 @@ function dismountTamedJaguar(silent = false) {
   player.pos.y = getFloorYAt(player.pos.x, player.pos.z);
   playerMesh.position.copy(player.pos);
   if (!silent) {
-    showToast("🐆", "DESCEU DA ONÇA", "Aperte R perto dela para montar novamente.");
+    
   }
   updateHUD();
   return true;
@@ -1044,7 +1520,7 @@ function fastTravelJaguarToStation() {
     }
     spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xfacc15, 22);
     showDayBanner("🚉 FAST TRAVEL DE ONÇA: ESTAÇÃO CAMPO LIMPO PAULISTA (LINHA 7-RUBI)!");
-    showToast("🐆", "ESTAÇÃO CLP!", "Chegou na Estação! Aperte F montado para voltar ao Pau Arcado ou R para descer.");
+    
   } else if (state.location === "terminal") {
     switchLocation("yard", 12.5, 25.0, Math.PI, 0.2, 0.48, 16.5, true);
     if (tamedJaguarEntity) {
@@ -1054,7 +1530,7 @@ function fastTravelJaguarToStation() {
       tamedJaguarEntity.target.set(12.5, 0, 25.0);
     }
     spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xfacc15, 22);
-    showToast("🐆", "VOLTOU P/ PAU ARCADO!", "A Onça Domada voou baixo na Estrada do Garcia!");
+    
   } else {
     showToast("🐆", "SEM CAMINHO", "Saia do cômodo antes do Fast Travel com a Onça!");
     return false;
@@ -1085,7 +1561,7 @@ function damageTamedJaguar(amount) {
     }
     sfx.play("death");
     showDayBanner("💤 SUA ONÇA APANHOU DEMAIS E CAIU INATIVA NO CHÃO!");
-    showToast("🩹", "ONÇA INATIVA!", "Ela ficou deitada se recuperando (45s ou durma na cama para curar 100%).");
+    
   }
   updateHUD();
 }
@@ -1106,7 +1582,7 @@ function takeBus402ToTerminal() {
     return;
   }
   switchLocation("terminal", -7.5, -1.5, 0, 0.2, 0.24, 15.0);
-  showDayBanner(`TERMINAL DE CAMPO LIMPO PAULISTA • LINHA 402 (${busInfo.activeTime})`);
+  
 }
 
 function takeBus402ToYard() {
@@ -1125,12 +1601,12 @@ function takeBus402ToYard() {
     return;
   }
   switchLocation("yard", 21.8, 42.4, Math.PI, 0.2, 0.48, 16.5);
-  showToast("🚌", "VOLTOU PRA PAU ARCADO", `Desceu do Ônibus 402 (${busInfo.activeTime}) no ponto ao lado da Estrada do Garcia!`);
+  
 }
 
 function takeTrainToEtec() {
-  switchLocation("etec", 0, 27.6, Math.PI, 0, 0.44, 18.5);
-  showDayBanner("ETEC DE CAMPO LIMPO PAULISTA • ENTRADA PRINCIPAL");
+  switchLocation("etec", 24.5, 57.6, Math.PI, 0, 0.44, 17.5);
+  
 }
 
 function takeTrainToTerminal() {
@@ -1149,7 +1625,7 @@ function enterEtecInside(entry = "front") {
   if (entry === "back") {
     switchLocation("etec_inside", 0, -32.0, 0, Math.PI, 0.46, 15.5);
   } else if (entry === "parking") {
-    switchLocation("etec_inside", -2.2, 62.0, Math.PI / 2, 0, 0.46, 15.5);
+    switchLocation("etec_inside", 2.2, 62.0, -Math.PI / 2, 0, 0.46, 15.5);
   } else {
     switchLocation("etec_inside", 0, 62.2, Math.PI, 0, 0.46, 15.5);
   }
@@ -1159,7 +1635,7 @@ function exitEtecInside(exitPoint = "front") {
   if (exitPoint === "back") {
     switchLocation("etec", 0, -19.5, Math.PI, Math.PI, 0.44, 18.0);
   } else if (exitPoint === "parking") {
-    switchLocation("etec", -13.4, 1.0, -Math.PI / 2, -Math.PI / 2, 0.44, 18.0);
+    switchLocation("etec", 13.4, 1.0, Math.PI / 2, Math.PI / 2, 0.44, 18.0);
   } else {
     switchLocation("etec", 0, 10.6, 0, 0, 0.44, 18.5);
   }
@@ -1213,9 +1689,7 @@ function findCurrentContext() {
           type: "macho_clone",
           clone,
           key: "E",
-          text: equipped
-            ? `Falar com ${clone.name} (Roupa Equipada ✓)`
-            : `Falar com ${clone.name} & Vestir Roupa Alternativa`,
+          text: `Conversar com ${clone.name}`,
         };
       }
     }
@@ -1284,8 +1758,11 @@ function findCurrentContext() {
   }
 
   if (state.location === "etec") {
-    if (distXZ(player.pos, ETEC_TRAIN_BACK_POS) < 3.0) {
-      return { type: "train_to_term", key: "E", text: "Pegar Trem Linha 7-Rubi p/ Terminal CLP" };
+    if (distXZ(player.pos, ETEC_TRAIN_BACK_POS) < 3.6 && Math.abs(player.pos.y - 4.2) < 1.5) {
+      return { type: "train_to_term", key: "E", text: "Plataforma 2: Pegar Trem p/ Campo Limpo Paulista (Terminal) 🚆" };
+    }
+    if (distXZ(player.pos, ETEC_MORATO_TRAIN_POS) < 3.6 && Math.abs(player.pos.y - 4.2) < 1.5) {
+      return { type: "train_to_morato", key: "E", text: "Plataforma 1: Trem sentido Fco. Morato / Barra Funda 🚆" };
     }
     const isWknd = getCalendarInfo(state.day).isWeekend;
     if (distXZ(player.pos, ETEC_DOOR_IN_POS) < 2.8) {
@@ -1320,6 +1797,32 @@ function findCurrentContext() {
           ? "Testar Braço Robótico & CLP na Sala de Automação 🤖"
           : "Programar CLP na Sala de Automação 🤖 (+35% Horta & -10% Insanidade)",
       };
+    }
+    if (pdfFightEntity && pdfFightEntity.active) {
+      const heldP = getHeldItem();
+      if (heldP && heldP.id === "escopeta") {
+        return { type: "fight_pdf", key: "E / Clique", text: `🔫 Atirar no PDF (${Math.round(pdfFightEntity.hp)} HP)!` };
+      }
+      if (heldP && heldP.id === "bomba_caseira") {
+        return { type: "fight_pdf", key: "E / Clique", text: `💣 Jogar Bomba no PDF (${Math.round(pdfFightEntity.hp)} HP)!` };
+      }
+      if (distXZ(player.pos, pdfFightEntity.mesh.position) < 4.3) {
+        return { type: "fight_pdf", key: "E", text: `⛏️ Golpear PDF (${Math.round(pdfFightEntity.hp)} HP)!` };
+      }
+    }
+    if (filipeEntity && filipeEntity.bossMode) {
+      const heldFb = getHeldItem();
+      if (heldFb && heldFb.id === "escopeta") {
+        return { type: "fight_filipe_boss", key: "E / Clique", text: `🔫 Atirar no Boss Filipe (${Math.round(filipeEntity.hp)} HP)!` };
+      }
+      if (distXZ(player.pos, filipeEntity.mesh.position) < 4.6) {
+        return { type: "fight_filipe_boss", key: "E", text: `⛏️ Golpear Boss Filipe (${Math.round(filipeEntity.hp)} HP)!` };
+      }
+    }
+    if (filipeEntity && !filipeEntity.bossMode && !filipeEntity.ragdoll && distXZ(player.pos, filipeEntity.mesh.position) < 2.8) {
+      const kicks = filipeEntity.kickCount || 0;
+      const rageTag = kicks > 0 ? ` (${kicks}/50 😡)` : "";
+      return { type: "talk_filipe", key: "E / X", text: `Conversar com Filipe${rageTag} • 🦵 X: Chutar!` };
     }
     if (etecBall && distXZ(player.pos, etecBall.mesh.position) < 2.55) {
       return { type: "shoot_ball", key: "E", text: "Arremessar Bola na Cesta de Basquete! 🏀" };
@@ -1380,6 +1883,8 @@ function findCurrentContext() {
       };
     }
     for (const npc of etecNpcs) {
+      if (npc.id === "marcelo" && marceloFightEntity && marceloFightEntity.active) continue;
+      if (npc.id === "pdf" && pdfFightEntity && pdfFightEntity.active) continue;
       if (distXZ(player.pos, npc.pos) < 2.45) {
         if (isNpcKnockedOut(npc.id)) {
           const hrsLeft = Math.max(1, Math.ceil((state.knockedNpcs[npc.id] - getCurrentAbsMinutes()) / 60));
@@ -1393,10 +1898,8 @@ function findCurrentContext() {
         }
         const talkText =
           npc.id === "kaio"
-            ? "Conversar / Comprar Adubo com Kaio Wendell"
-            : npc.id === "marcelo"
-              ? "Falar com Marcelo (Segurança & Vaselina) 🛡️"
-              : `Conversar com ${npc.name}`;
+            ? "Conversar com Kaio"
+            : `Conversar com ${npc.name}`;
         return {
           type: "npc",
           npcId: npc.id,
@@ -1442,7 +1945,7 @@ function findCurrentContext() {
     return {
       type: "talk_marcelo_yard",
       key: "E",
-      text: `Falar com Marcelo Segurança (${state.marceloDaysLeft} dia(s) de vigia) 🛡️`,
+      text: "Conversar com Marcelo",
     };
   }
 
@@ -1538,7 +2041,7 @@ function findCurrentContext() {
     };
   }
   if (distXZ(player.pos, JESSY_LAKE_POS) < 6.4 || (jessyEntity && distXZ(player.pos, jessyEntity.worldPos) < 6.4)) {
-    return { type: "talk_jessy", key: "E", text: "Falar com Jessy no Lago (Matemática) 🧮" };
+    return { type: "talk_jessy", key: "E", text: "Conversar com Jessy" };
   }
   if (distXZ(player.pos, STAND_POS) < 3.8) {
     return { type: "shop", key: "E", text: "Abrir Cooperativa Rural (Melhorias & Água Auto)" };
@@ -1703,13 +2206,7 @@ function applyKaioFertilizer(plot) {
     state.swingTimer = 0.25;
     sfx.play("upgrade");
     spawnParticles(new THREE.Vector3(plot.x, 0.55, plot.z), 0x84cc16, 16);
-    showToast(
-      "🧪",
-      "ADUBO NPK DO KAIO!",
-      plot.stage === "ready"
-        ? `${crop.name} amadureceu na hora!`
-        : `${crop.name} saltou +50% e agora cresce em 2x velocidade!`
-    );
+
   } else if (state.kaioSuperAdubo > 0) {
     removeItemFromInventory("super_adubo", 1, true);
     plot.fertilized = true;
@@ -1719,7 +2216,7 @@ function applyKaioFertilizer(plot) {
     state.swingTimer = 0.28;
     sfx.play("upgrade");
     spawnParticles(new THREE.Vector3(plot.x, 0.65, plot.z), 0xfacc15, 20);
-    showToast("⚗️", "SUPER-ADUBO DO KAIO!", `${crop.emoji} ${crop.name} amadureceu 100% instantaneamente!`);
+    
   }
   refreshPlotAppearance(plot);
   updateHUD();
@@ -1772,7 +2269,7 @@ function interactWithPlot(plot, opts = {}) {
     }
     spawnFloatingText(new THREE.Vector3(plot.x, 0.3, plot.z), extra > 0 ? `⛏️ Arou +${extra + 1}!` : "⛏️ Arado!", "#eab308");
     if (extra > 0 && !silentToast) {
-      showToast(hoe.emoji, hoe.name.toUpperCase(), `Arou +${extra} canteiro(s) extra com um golpe só!`);
+      
     }
     state.swingTimer = 0.25;
     sfx.play("dig");
@@ -1914,17 +2411,7 @@ function interactWithPlot(plot, opts = {}) {
 
     state.swingTimer = 0.25;
     sfx.play(mainRes.crop.id === "alface_dourado" ? "upgrade" : "harvest");
-    if (!silentToast) {
-      showToast(
-        mainRes.crop.emoji,
-        plotsHarvested > 1
-          ? `COLHEITA RÁPIDA (${plotsHarvested} CANTEIROS)!`
-          : mainRes.crop.id === "alface_dourado"
-            ? "✨ ALFACE DOURADO RARO!"
-            : "COLHEITA FRESCA",
-        `+${totalCount} item(ns) direto na cesta!`
-      );
-    }
+
     if (typeof trackGoalProgress === "function") trackGoalProgress("harvest", plotsHarvested);
     updateHUD();
     saveGame();
@@ -1972,7 +2459,7 @@ function startShotgunReload() {
   const reserve = getItemCount("bala_escopeta");
   if (reserve <= 0) {
     sfx.play("empty_click");
-    showToast("🔴", "SEM BALAS NA MOCHILA!", "Compre Balas de Escopeta na Loja da Estação CLP!");
+    showToast("🔴", "SEM BALAS NA MOCHILA!", "Compre Balas de Escopeta com o PH nos fundos da ETECAMP!");
     return true;
   }
 
@@ -1985,7 +2472,96 @@ function startShotgunReload() {
   return true;
 }
 
-function fireShotgun() {
+
+const _tapAimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const _tapAimHit = new THREE.Vector3();
+const _tapAimTmp = new THREE.Vector3();
+
+function spawnTapAimReticle(clientX, clientY) {
+  if (!floatingFeedbackLayer) return;
+  const el = document.createElement("div");
+  el.className = "tap-aim-reticle";
+  el.style.left = `${clientX}px`;
+  el.style.top = `${clientY}px`;
+  floatingFeedbackLayer.appendChild(el);
+  setTimeout(() => el.remove(), 340);
+}
+
+function resolveAimPointFromScreen(clientX, clientY, isTouch = false) {
+  if (!camera || !raycaster) return null;
+  pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+  pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const ray = raycaster.ray;
+
+  // 1) Auto-snap inteligente p/ qualquer mob/boss/NPC sob o toque ou clique (inclui Boss Filipe voando no ar!)
+  const candidates = [];
+  if (state.location === "yard") {
+    if (state.jaguar.active && jaguarEntity) candidates.push({ pos: jaguarEntity.mesh.position, yOff: 1.0, rad: isTouch ? 1.85 : 1.35 });
+    if (alligatorEntity && alligatorEntity.alive) candidates.push({ pos: alligatorEntity.mesh.position, yOff: 0.55, rad: isTouch ? 1.85 : 1.35 });
+    if (dogOrelha) candidates.push({ pos: dogOrelha.mesh.position, yOff: 0.65, rad: isTouch ? 1.45 : 1.1 });
+    if (jessyEntity && jessyEntity.worldPos) candidates.push({ pos: jessyEntity.worldPos, yOff: 1.4, rad: isTouch ? 1.55 : 1.15 });
+  } else if (state.location === "etec") {
+    if (filipeEntity) {
+      candidates.push({
+        pos: filipeEntity.mesh.position,
+        yOff: filipeEntity.bossMode ? 1.05 : 0.85,
+        rad: filipeEntity.bossMode ? (isTouch ? 2.4 : 1.8) : (isTouch ? 1.55 : 1.15),
+      });
+    }
+    if (pdfFightEntity && pdfFightEntity.active) {
+      candidates.push({ pos: pdfFightEntity.mesh.position, yOff: 1.35, rad: isTouch ? 1.85 : 1.35 });
+    }
+  } else if (state.location === "terminal") {
+    if (state.maluquinho.active && maluquinhoEntity) {
+      candidates.push({ pos: maluquinhoEntity.mesh.position, yOff: 1.1, rad: isTouch ? 1.7 : 1.25 });
+    }
+  } else if (state.location === "etec_inside" && Array.isArray(etecNpcs)) {
+    etecNpcs.forEach((n) => {
+      if (n.mesh && n.mesh.visible) candidates.push({ pos: n.pos, yOff: 1.3, rad: isTouch ? 1.4 : 1.05 });
+    });
+  }
+
+  let bestTarget = null;
+  let bestScore = Infinity;
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i];
+    _tapAimTmp.set(c.pos.x, c.pos.y + c.yOff, c.pos.z);
+    const toPtX = _tapAimTmp.x - ray.origin.x;
+    const toPtY = _tapAimTmp.y - ray.origin.y;
+    const toPtZ = _tapAimTmp.z - ray.origin.z;
+    const proj = toPtX * ray.direction.x + toPtY * ray.direction.y + toPtZ * ray.direction.z;
+    if (proj <= 0.3 || proj > 55) continue;
+    const dSq = ray.distanceSqToPoint(_tapAimTmp);
+    if (dSq <= c.rad * c.rad && dSq < bestScore) {
+      bestScore = dSq;
+      bestTarget = _tapAimTmp.clone();
+    }
+  }
+  if (bestTarget) return bestTarget;
+
+  // 2) Interseção com plano horizontal na altura de disparo do jogador (atira exatamente onde clicou/tocou no mapa!)
+  const planeY = player.pos.y + 1.05;
+  _tapAimPlane.constant = -planeY;
+  const hitPlane = ray.intersectPlane(_tapAimPlane, _tapAimHit);
+  if (hitPlane) {
+    const dx = _tapAimHit.x - player.pos.x;
+    const dz = _tapAimHit.z - player.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 40) {
+      _tapAimHit.x = player.pos.x + (dx / d) * 40;
+      _tapAimHit.z = player.pos.z + (dz / d) * 40;
+    }
+    const groundAtHit = getFloorYAt(_tapAimHit.x, _tapAimHit.z);
+    _tapAimHit.y = Math.max(planeY, groundAtHit + 0.95);
+    return _tapAimHit.clone();
+  }
+
+  // 3) Se tocou/clicou apontando para o céu, atira direto nessa direção no ar!
+  return ray.origin.clone().addScaledVector(ray.direction, 24);
+}
+
+function fireShotgun(aimWorldPoint = null) {
   if (state.mode !== "playing" || state.isSleeping) return false;
   const held = typeof getHeldItem === "function" ? getHeldItem() : null;
   if (!held || held.id !== "escopeta") return false;
@@ -2008,7 +2584,7 @@ function fireShotgun() {
     if (getItemCount("bala_escopeta") > 0) {
       showToast("🔫", "ESCOPETA DESCARREGADA!", "Aperte R para recarregar os cartuchos!");
     } else {
-      showToast("🔴", "SEM BALAS!", "Compre Balas de Escopeta na Loja da Estação CLP!");
+      showToast("🔴", "SEM BALAS!", "Compre Balas de Escopeta com o PH nos fundos da ETECAMP!");
     }
     return true;
   }
@@ -2024,10 +2600,34 @@ function fireShotgun() {
     baseDirX = -Math.sin(state.camYaw) * Math.cos(state.fpPitch);
     baseDirY = Math.sin(state.fpPitch);
     baseDirZ = -Math.cos(state.camYaw) * Math.cos(state.fpPitch);
+  } else if (aimWorldPoint) {
+    // Tiro em 3ª pessoa diretamente onde o dedo/mouse clicou — sem precisar olhar antes!
+    const adx = aimWorldPoint.x - player.pos.x;
+    const adz = aimWorldPoint.z - player.pos.z;
+    const ahd = Math.hypot(adx, adz);
+    if (ahd > 0.12) {
+      player.facingYaw = Math.atan2(adx, adz);
+      if (playerMesh) playerMesh.rotation.y = player.facingYaw;
+    }
+    baseDirX = adx;
+    baseDirY = aimWorldPoint.y - (player.pos.y + 1.48);
+    baseDirZ = adz;
   } else {
     baseDirX = Math.sin(player.facingYaw);
     baseDirY = 0.02;
     baseDirZ = Math.cos(player.facingYaw);
+    // Mira vertical assistida em 3ª pessoa para acertar o Boss Filipe voando no ar!
+    if (state.location === "etec" && filipeEntity && filipeEntity.bossMode) {
+      const fdx = filipeEntity.mesh.position.x - player.pos.x;
+      const fdz = filipeEntity.mesh.position.z - player.pos.z;
+      const fhd = Math.hypot(fdx, fdz) || 1;
+      if ((fdx / fhd) * baseDirX + (fdz / fhd) * baseDirZ > 0.35) {
+        const fdy = (filipeEntity.mesh.position.y + 0.95) - (player.pos.y + 1.48);
+        baseDirX = fdx;
+        baseDirY = fdy;
+        baseDirZ = fdz;
+      }
+    }
   }
   const bLen = Math.hypot(baseDirX, baseDirY, baseDirZ) || 1;
   baseDirX /= bLen;
@@ -2083,7 +2683,7 @@ function fireShotgun() {
   return true;
 }
 
-function throwHeldEgg() {
+function throwHeldEgg(aimWorldPoint = null) {
   if (state.mode !== "playing" || state.isSleeping) return false;
   const held = typeof getHeldItem === "function" ? getHeldItem() : null;
   if (!held || held.id !== "ovo_caipira") return false;
@@ -2099,10 +2699,30 @@ function throwHeldEgg() {
     dirX = -Math.sin(state.camYaw) * Math.cos(pitch);
     dirY = Math.sin(pitch);
     dirZ = -Math.cos(state.camYaw) * Math.cos(pitch);
+  } else if (aimWorldPoint) {
+    const adx = aimWorldPoint.x - player.pos.x;
+    const adz = aimWorldPoint.z - player.pos.z;
+    const ahd = Math.hypot(adx, adz) || 1;
+    player.facingYaw = Math.atan2(adx, adz);
+    if (playerMesh) playerMesh.rotation.y = player.facingYaw;
+    dirX = adx;
+    dirY = (aimWorldPoint.y - (player.pos.y + 1.55)) + Math.min(4.5, ahd * 0.16);
+    dirZ = adz;
   } else {
     dirX = Math.sin(player.facingYaw);
     dirY = 0.28;
     dirZ = Math.cos(player.facingYaw);
+    if (state.location === "etec" && filipeEntity && filipeEntity.bossMode) {
+      const fdx = filipeEntity.mesh.position.x - player.pos.x;
+      const fdz = filipeEntity.mesh.position.z - player.pos.z;
+      const fhd = Math.hypot(fdx, fdz) || 1;
+      if ((fdx / fhd) * dirX + (fdz / fhd) * dirZ > 0.35) {
+        const fdy = (filipeEntity.mesh.position.y + 1.1) - (player.pos.y + 1.55);
+        dirX = fdx;
+        dirY = fdy + fhd * 0.14;
+        dirZ = fdz;
+      }
+    }
   }
   const len = Math.hypot(dirX, dirY, dirZ) || 1;
   dirX /= len;
@@ -2128,6 +2748,452 @@ function throwHeldEgg() {
   return true;
 }
 
+
+function spawnShockwaveRing(pos, colorHex = 0xf97316, maxScale = 5.5, duration = 0.45) {
+  const grp = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.45, 0.95, 28),
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.6, 14, 10),
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.42 })
+  );
+  grp.add(ring, dome);
+  grp.position.copy(pos);
+  grp.position.y = Math.max(pos.y, getFloorYAt(pos.x, pos.z) + 0.15);
+  scene.add(grp);
+  shockwaveEffects.push({
+    mesh: grp,
+    ringMat: ring.material,
+    domeMat: dome.material,
+    age: 0,
+    duration,
+    maxScale,
+  });
+}
+
+function throwHomemadeBomb(aimWorldPoint = null) {
+  if (state.isSleeping || state.mode !== "playing") return false;
+  const held = getHeldItem();
+  if (!held || held.id !== "bomba_caseira") return false;
+  if (!removeItemFromInventory("bomba_caseira", 1, true)) return false;
+
+  const mesh = new THREE.Group();
+  const bBody = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.45, metalness: 0.45 })
+  );
+  const bBand = new THREE.Mesh(
+    new THREE.TorusGeometry(0.175, 0.024, 6, 14),
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.7 })
+  );
+  bBand.rotation.x = Math.PI / 2;
+  const bSpark = new THREE.Mesh(
+    new THREE.SphereGeometry(0.055, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a })
+  );
+  bSpark.position.y = 0.24;
+  mesh.add(bBody, bBand, bSpark);
+
+  let dirX, dirY, dirZ;
+  if (state.firstPerson) {
+    const pitch = state.fpPitch + 0.14;
+    dirX = -Math.sin(state.camYaw) * Math.cos(pitch);
+    dirY = Math.sin(pitch);
+    dirZ = -Math.cos(state.camYaw) * Math.cos(pitch);
+  } else if (aimWorldPoint) {
+    const adx = aimWorldPoint.x - player.pos.x;
+    const adz = aimWorldPoint.z - player.pos.z;
+    const ahd = Math.hypot(adx, adz) || 1;
+    player.facingYaw = Math.atan2(adx, adz);
+    if (playerMesh) playerMesh.rotation.y = player.facingYaw;
+    dirX = adx;
+    dirY = (aimWorldPoint.y - (player.pos.y + 1.55)) + Math.min(5.0, ahd * 0.18);
+    dirZ = adz;
+  } else {
+    dirX = Math.sin(player.facingYaw);
+    dirY = 0.34;
+    dirZ = Math.cos(player.facingYaw);
+    if (state.location === "etec" && filipeEntity && filipeEntity.bossMode) {
+      const fdx = filipeEntity.mesh.position.x - player.pos.x;
+      const fdz = filipeEntity.mesh.position.z - player.pos.z;
+      const fhd = Math.hypot(fdx, fdz) || 1;
+      if ((fdx / fhd) * dirX + (fdz / fhd) * dirZ > 0.35) {
+        const fdy = (filipeEntity.mesh.position.y + 1.0) - (player.pos.y + 1.55);
+        dirX = fdx;
+        dirY = fdy + fhd * 0.16;
+        dirZ = fdz;
+      }
+    }
+  }
+  const len = Math.hypot(dirX, dirY, dirZ) || 1;
+  dirX /= len;
+  dirY /= len;
+  dirZ /= len;
+
+  const startY = player.pos.y + (state.firstPerson ? 1.95 : 1.5);
+  mesh.position.set(player.pos.x + dirX * 0.42, startY, player.pos.z + dirZ * 0.42);
+  scene.add(mesh);
+
+  const speed = 18.5;
+  thrownBombs.push({
+    mesh,
+    vel: new THREE.Vector3(dirX * speed, dirY * speed + (state.firstPerson ? 2.0 : 2.8), dirZ * speed),
+    life: 2.2,
+    location: state.location,
+  });
+
+  state.swingTimer = 0.25;
+  sfx.play("throw");
+  updateHUD();
+  saveGame();
+  return true;
+}
+
+function launchMobFromBlast(entity, mobPos, blastPos, horizSpeed, upSpeed, stunTime = 1.35) {
+  if (!entity || !mobPos) return;
+  let dx = mobPos.x - blastPos.x;
+  let dz = mobPos.z - blastPos.z;
+  let d = Math.hypot(dx, dz);
+  if (d < 0.15) {
+    const a = Math.random() * Math.PI * 2;
+    dx = Math.cos(a);
+    dz = Math.sin(a);
+    d = 1;
+  }
+  const distFactor = THREE.MathUtils.clamp(1.18 - d * 0.06, 0.58, 1.18);
+  const hSpd = horizSpeed * distFactor;
+  const vSpd = upSpeed * distFactor;
+  if (!entity.blastVel) entity.blastVel = new THREE.Vector3();
+  entity.blastVel.set((dx / d) * hSpd, vSpd, (dz / d) * hSpd);
+  entity.blastTimer = stunTime;
+  entity.blastSpinX = (Math.random() > 0.5 ? 1 : -1) * (8 + Math.random() * 6);
+  entity.blastSpinZ = (Math.random() > 0.5 ? 1 : -1) * (8 + Math.random() * 6);
+}
+
+function detonateHomemadeBomb(pos, loc) {
+  sfx.play("explosion");
+  spawnShockwaveRing(pos, 0xf97316, 6.4, 0.48);
+  spawnParticles(pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xef4444, 34);
+  spawnParticles(pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 0xfacc15, 26);
+  spawnParticles(pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 0x475569, 16);
+  spawnFloatingText(pos.clone().add(new THREE.Vector3(0, 1.4, 0)), "💣 KABOOM!!", "#f97316");
+  if (typeof camShakeTimer === "number") {
+    camShakeTimer = Math.max(camShakeTimer, 0.28);
+    camShakeIntensity = Math.max(camShakeIntensity || 0, 0.45);
+  }
+
+  const blastR = 6.5;
+  const blastDmg = 65;
+
+  if (loc === "yard") {
+    if (state.jaguar.active && jaguarEntity && distXZ(pos, jaguarEntity.mesh.position) <= blastR) {
+      damageJaguar(blastDmg, pos, 1.8);
+      launchMobFromBlast(jaguarEntity, jaguarEntity.mesh.position, pos, 23.0, 10.5, 1.45);
+      spawnFloatingText(jaguarEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.4, 0)), `💣 -${blastDmg} HP`, "#facc15");
+      if (state.jaguar.hp <= 0) defeatJaguar("player");
+    }
+    if (alligatorEntity && alligatorEntity.alive && distXZ(pos, alligatorEntity.mesh.position) <= blastR) {
+      damageAlligator(blastDmg, pos, 1.6);
+      if (alligatorEntity.alive) {
+        launchMobFromBlast(alligatorEntity, alligatorEntity.mesh.position, pos, 21.0, 9.8, 1.35);
+      }
+      spawnFloatingText(alligatorEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)), `💣 -${blastDmg} HP 🐊`, "#facc15");
+    }
+    if (dogOrelha && distXZ(pos, dogOrelha.mesh.position) <= blastR) {
+      const dx = dogOrelha.mesh.position.x - pos.x;
+      const dz = dogOrelha.mesh.position.z - pos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      dogOrelha.vel.set((dx / d) * 25.0, 12.5, (dz / d) * 25.0);
+      dogOrelha.angVel.set(13, 15, -11);
+      dogOrelha.ragdoll = true;
+      dogOrelha.ragdollTimer = 2.8;
+      sfx.play("bark");
+    }
+    // Joga animais da fazenda e galinhas longe no ar (sem machucar seus bichos!)
+    if (typeof livestockEntities !== "undefined" && Array.isArray(livestockEntities)) {
+      livestockEntities.forEach((ent) => {
+        if (ent && ent.mesh && distXZ(pos, ent.mesh.position) <= blastR) {
+          launchMobFromBlast(ent, ent.mesh.position, pos, 17.5, 9.2, 1.3);
+        }
+      });
+    }
+    if (typeof chickens !== "undefined" && Array.isArray(chickens)) {
+      chickens.forEach((ch) => {
+        if (ch && ch.mesh && distXZ(pos, ch.mesh.position) <= blastR) {
+          launchMobFromBlast(ch, ch.mesh.position, pos, 19.5, 10.2, 1.35);
+        }
+      });
+    }
+  } else if (loc === "terminal") {
+    if (state.maluquinho.active && maluquinhoEntity && distXZ(pos, maluquinhoEntity.mesh.position) <= blastR) {
+      const dx = maluquinhoEntity.mesh.position.x - pos.x;
+      const dz = maluquinhoEntity.mesh.position.z - pos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      maluquinhoEntity.vel.set((dx / d) * 25.0, 12.5, (dz / d) * 25.0);
+      maluquinhoEntity.angVel.set(13, 13, -11);
+      maluquinhoEntity.ragdoll = true;
+      maluquinhoEntity.ragdollTimer = 3.0;
+      state.maluquinho.tormentCd = 6.5;
+      sfx.play("maluquinho");
+    }
+  } else if (loc === "etec") {
+    if (pdfFightEntity && pdfFightEntity.active && distXZ(pos, pdfFightEntity.mesh.position) <= blastR + 0.8) {
+      launchMobFromBlast(pdfFightEntity, pdfFightEntity.mesh.position, pos, 23.0, 10.5, 1.35);
+      damagePdfFight(blastDmg, pdfFightEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0)));
+    }
+    if (filipeEntity) {
+      const fPos = filipeEntity.mesh.position;
+      if (distXZ(pos, fPos) <= blastR + 1.0 && Math.abs(pos.y - (fPos.y + 0.8)) <= 5.5) {
+        if (filipeEntity.bossMode) {
+          // Arremessa até o Boss Filipe voando longe pelo céu!
+          launchMobFromBlast(filipeEntity, fPos, pos, 24.0, 5.5, 0.85);
+          damageFilipeBoss(blastDmg, fPos.clone().add(new THREE.Vector3(0, 1.0, 0)), false);
+        } else {
+          // Arremessa o Filipe normal bem longe a partir do centro da explosão!
+          const fdx = fPos.x - pos.x;
+          const fdz = fPos.z - pos.z;
+          const fd = Math.hypot(fdx, fdz) || 1;
+          filipeEntity.kickCount = (filipeEntity.kickCount || 0) + 1;
+          if (filipeEntity.kickCount >= 50) {
+            activateFilipeBoss();
+          } else {
+            filipeEntity.vel.set((fdx / fd) * 26.0, 13.0, (fdz / fd) * 26.0);
+            filipeEntity.angVel.set(13, 15, -11);
+            filipeEntity.ragdoll = true;
+            filipeEntity.ragdollTimer = 2.8;
+            filipeEntity.returning = false;
+            filipeEntity.jumpOffset = 0;
+            filipeEntity.jumpVy = 0;
+            updateFilipeRageVisuals();
+            spawnFloatingText(fPos.clone().add(new THREE.Vector3(0, 1.2, 0)), `💣🤬 (${filipeEntity.kickCount}/50) CARALHO!!`, "#ef4444");
+          }
+        }
+      }
+    }
+    if (etecBall && etecBall.mesh && distXZ(pos, etecBall.mesh.position) <= blastR) {
+      const bdx = etecBall.mesh.position.x - pos.x;
+      const bdz = etecBall.mesh.position.z - pos.z;
+      const bd = Math.hypot(bdx, bdz) || 1;
+      etecBall.vx = (bdx / bd) * 22.0;
+      etecBall.vz = (bdz / bd) * 22.0;
+      etecBall.vy = 11.5;
+    }
+  } else if (loc === "etec_inside" && Array.isArray(etecNpcs)) {
+    etecNpcs.forEach((npc) => {
+      if (npc && npc.mesh && npc.mesh.visible && distXZ(pos, npc.mesh.position) <= blastR) {
+        launchMobFromBlast(npc, npc.mesh.position, pos, 16.5, 8.2, 1.45);
+      }
+    });
+  }
+  updateHUD();
+}
+
+
+const PDF_FIGHT_TIERS = [
+  { round: 1, hp: 160, speed: 4.1, punchDmg: 12, bottleDmg: 10, slamDmg: 0,  bottles: 1, throwCd: 2.7, reward: 70 },
+  { round: 2, hp: 260, speed: 4.7, punchDmg: 15, bottleDmg: 13, slamDmg: 0,  bottles: 1, throwCd: 2.2, reward: 110 },
+  { round: 3, hp: 380, speed: 5.3, punchDmg: 17, bottleDmg: 15, slamDmg: 16, bottles: 2, throwCd: 1.95, reward: 160 },
+  { round: 4, hp: 520, speed: 5.9, punchDmg: 20, bottleDmg: 17, slamDmg: 19, bottles: 3, throwCd: 1.75, reward: 230 },
+  { round: 5, hp: 700, speed: 6.5, punchDmg: 22, bottleDmg: 19, slamDmg: 22, bottles: 3, throwCd: 1.5, reward: 400 },
+];
+
+function getPdfFightTier(roundNum) {
+  const idx = THREE.MathUtils.clamp((roundNum || 1) - 1, 0, PDF_FIGHT_TIERS.length - 1);
+  return PDF_FIGHT_TIERS[idx];
+}
+
+function resetPdfFight() {
+  if (typeof pdfProjectiles !== "undefined") {
+    for (let i = pdfProjectiles.length - 1; i >= 0; i--) {
+      if (pdfProjectiles[i].mesh) scene.remove(pdfProjectiles[i].mesh);
+      pdfProjectiles.splice(i, 1);
+    }
+  }
+  if (!pdfFightEntity) return;
+  pdfFightEntity.active = false;
+  pdfFightEntity.mesh.visible = false;
+  if (pdfFightEntity.aura) pdfFightEntity.aura.visible = false;
+  if (typeof setActiveSceneVisibility === "function") setActiveSceneVisibility();
+}
+
+function startPdfFight(roundNum) {
+  if (!pdfFightEntity) return false;
+  const tier = getPdfFightTier(roundNum);
+  const p = pdfFightEntity;
+  clearFilipeFireballs();
+  p.active = true;
+  p.round = tier.round;
+  p.hp = tier.hp;
+  p.maxHp = tier.hp;
+  p.hitFlash = 0;
+  p.attackCd = 0.8;
+  p.throwCd = tier.throwCd;
+  p.slamCd = 4.2;
+  p.punchAnim = 0;
+  p.slowTimer = 0;
+  p.burnTimer = 0;
+  p.shoutCd = 1.6;
+  p.mesh.position.set(-23.0, 0.145, 0.5);
+  p.mesh.rotation.set(0, 0, 0);
+  p.mesh.visible = true;
+  if (p.aura) p.aura.visible = tier.round >= 4;
+
+  // Move jogador e PDF para a quadra aberta da ETECAMP para a luta!
+  switchLocation("etec", -23.0, 11.5, Math.PI, Math.PI, 0.42, 17.5);
+  setActiveSceneVisibility();
+  sfx.play("roar");
+  spawnParticles(p.mesh.position.clone().add(new THREE.Vector3(0, 1.4, 0)), 0xef4444, 24);
+  spawnFloatingText(
+    p.mesh.position.clone().add(new THREE.Vector3(0, 2.5, 0)),
+    `⚔️ LUTA ${tier.round}/5! VEM PRO PAU, ALYFFER!!`,
+    "#f97316"
+  );
+  showDayBanner(`⚔️ DESAFIO DO PDF — LUTA ${tier.round}/5 (${tier.hp} HP)!`);
+  updateHUD();
+  return true;
+}
+
+function defeatPdfFight() {
+  if (!pdfFightEntity || !pdfFightEntity.active) return;
+  const p = pdfFightEntity;
+  const tier = getPdfFightTier(p.round);
+  const pos = p.mesh.position.clone();
+  resetPdfFight();
+
+  if (p.round > (state.pdfWins || 0)) {
+    state.pdfWins = Math.min(5, p.round);
+  }
+  state.money += tier.reward;
+  sfx.play("upgrade");
+  sfx.play("goal");
+  spawnParticles(pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xfacc15, 32);
+
+  if (state.pdfWins >= 5 && !state.hasPdfUltimate) {
+    state.hasPdfUltimate = true;
+    state.pdfUltimateCd = 0;
+    sfx.play("pdf_ultimate");
+    showDayBanner(`🏆 VENCEU AS 5 LUTAS DO PDF! +${formatBRL(tier.reward)} • HABILIDADE "PDF ULTIMATE" DESBLOQUEADA (TECLA U)!`);
+  } else {
+    showDayBanner(
+      state.pdfWins < 5
+        ? `🏆 LUTA ${tier.round}/5 VENCIDA! +${formatBRL(tier.reward)} • FALE COM O PDF NA SALA 3AI P/ LUTA ${state.pdfWins + 1}/5!`
+        : `🏆 REVANCHE CONTRA O PDF VENCIDA! +${formatBRL(tier.reward)}!`
+    );
+  }
+  updateHUD();
+  saveGame();
+}
+
+function damagePdfFight(dmg, hitPos = null) {
+  if (!pdfFightEntity || !pdfFightEntity.active) return false;
+  const p = pdfFightEntity;
+  p.hp = Math.max(0, p.hp - dmg);
+  p.hitFlash = 0.2;
+  const pt = hitPos || p.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0));
+  spawnParticles(pt, 0xfacc15, 10);
+  spawnFloatingText(pt.clone().add(new THREE.Vector3(0, 0.5, 0)), `-${Math.round(dmg)} HP`, "#facc15");
+  if (p.hp <= 0) {
+    defeatPdfFight();
+  } else {
+    updateHUD();
+  }
+  return true;
+}
+
+function attackPdfWithHoe() {
+  if (state.location !== "etec" || !pdfFightEntity || !pdfFightEntity.active) return false;
+  const held = getHeldItem();
+  if (!held || !held.hoeId) return false;
+  const hoe = getActiveHoe();
+  state.swingTimer = 0.3;
+  const p = pdfFightEntity;
+  if (distXZ(player.pos, p.mesh.position) > 4.2) {
+    sfx.play("dig");
+    return true;
+  }
+  sfx.play("hit");
+  if (hoe.burnDamage) p.burnTimer = 3.0;
+  if (hoe.slowDuration) p.slowTimer = hoe.slowDuration;
+  const dx = p.mesh.position.x - player.pos.x;
+  const dz = p.mesh.position.z - player.pos.z;
+  const d = Math.hypot(dx, dz) || 1;
+  p.mesh.position.x = THREE.MathUtils.clamp(p.mesh.position.x + (dx / d) * (hoe.knockback || 2.5) * 0.45, -32.8, 32.8);
+  p.mesh.position.z = THREE.MathUtils.clamp(p.mesh.position.z + (dz / d) * (hoe.knockback || 2.5) * 0.45, -27.5, 19.0);
+  damagePdfFight(hoe.damage, p.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0)));
+  return true;
+}
+
+function triggerPdfUltimate() {
+  if (state.isSleeping || state.mode !== "playing") return false;
+  if (!state.hasPdfUltimate) {
+    sfx.play("error");
+    showToast("💥", "PDF ULTIMATE BLOQUEADA", "Fale com o NPC PDF na Sala 3AI (ao lado do Pão) para aprender essa habilidade!");
+    return false;
+  }
+  if ((state.pdfUltimateCd || 0) > 0) {
+    sfx.play("error");
+    return false;
+  }
+
+  state.pdfUltimateCd = 7.0;
+  state.swingTimer = 0.42;
+  sfx.play("pdf_ultimate");
+
+  const origin = player.pos.clone().add(new THREE.Vector3(0, 1.0, 0));
+  spawnShockwaveRing(origin, 0xef4444, 7.0, 0.6);
+  spawnShockwaveRing(origin, 0xfacc15, 5.2, 0.48);
+  spawnParticles(origin, 0xfacc15, 34);
+  spawnParticles(origin, 0xef4444, 28);
+  spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.3, 0)), "💥 PDF ULTIMATE!!", "#facc15");
+
+  const ultR = 7.0;
+  const ultDmg = 85; // Dano balanceado (NÃO é hitkill!)
+
+  window.lastPdfUltimateEvent = {
+    time: performance.now(),
+    location: state.location,
+    pos: origin.clone(),
+    radius: ultR,
+    damage: ultDmg,
+    damageType: "pdf_ultimate",
+  };
+  if (typeof applyPdfUltimateToSpecialBosses === "function") {
+    applyPdfUltimateToSpecialBosses(origin, ultR, ultDmg);
+  }
+  if (state.location === "etec" && pdfFightEntity && pdfFightEntity.active && distXZ(player.pos, pdfFightEntity.mesh.position) <= ultR) {
+    damagePdfFight(ultDmg, pdfFightEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0)));
+  }
+
+  // Também causa dano massivo e empurrão em mobs ativos no mapa atual!
+  if (state.location === "yard") {
+    if (state.jaguar.active && jaguarEntity && distXZ(player.pos, jaguarEntity.mesh.position) <= ultR) {
+      damageJaguar(ultDmg, player.pos, 6.0);
+      if (state.jaguar.hp <= 0) defeatJaguar("player");
+    }
+    if (alligatorEntity && alligatorEntity.alive && distXZ(player.pos, alligatorEntity.mesh.position) <= ultR) {
+      damageAlligator(ultDmg, player.pos, 5.5);
+    }
+  } else if (state.location === "etec") {
+    if (filipeEntity && distXZ(player.pos, filipeEntity.mesh.position) <= ultR) {
+      if (filipeEntity.bossMode) {
+        damageFilipeBoss(ultDmg, filipeEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)), false);
+      } else if (!filipeEntity.ragdoll) {
+        kickFilipe(1.5);
+      }
+    }
+  } else if (state.location === "terminal") {
+    if (state.maluquinho.active && maluquinhoEntity && distXZ(player.pos, maluquinhoEntity.mesh.position) <= ultR) {
+      kickMaluquinho();
+    }
+  }
+
+  updateHUD();
+  return true;
+}
+
 function triggerContextAction() {
   if (state.isSleeping || state.mode !== "playing") return;
   const heldCtx = typeof getHeldItem === "function" ? getHeldItem() : null;
@@ -2137,10 +3203,18 @@ function triggerContextAction() {
       fireShotgun();
       return;
     }
+    if (heldCtx && heldCtx.id === "bomba_caseira") {
+      throwHomemadeBomb();
+      return;
+    }
     if (state.location === "yard" && state.jaguar.active) {
       attackJaguarWithHoe();
     } else if (state.location === "yard" && alligatorEntity && alligatorEntity.alive && distXZ(player.pos, alligatorEntity.mesh.position) < 4.4) {
       attackAlligatorWithHoe();
+    } else if (state.location === "etec" && pdfFightEntity && pdfFightEntity.active) {
+      attackPdfWithHoe();
+    } else if (state.location === "etec" && filipeEntity && filipeEntity.bossMode) {
+      attackFilipeBossWithHoe();
     } else if (useHeldConsumable()) {
       return;
     } else if (state.equippedTool === "hoe") {
@@ -2155,20 +3229,36 @@ function triggerContextAction() {
     ctx.plot &&
     ctx.plot.stage !== "ready" &&
     heldCtx &&
-    (heldCtx.id === "escopeta" || heldCtx.id === "celular" || heldCtx.id === "ovo_caipira" || heldCtx.id === "vaselina" || heldCtx.foodEffect)
+    (heldCtx.id === "escopeta" || heldCtx.id === "bomba_caseira" || heldCtx.id === "celular" || heldCtx.id === "ovo_caipira" || heldCtx.id === "vaselina" || heldCtx.foodEffect)
   ) {
     if (useHeldConsumable()) return;
   }
   if (ctx.type === "fight_jaguar") {
     const hJag = typeof getHeldItem === "function" ? getHeldItem() : null;
     if (hJag && hJag.id === "escopeta") fireShotgun();
+    else if (hJag && hJag.id === "bomba_caseira") throwHomemadeBomb();
     else attackJaguarWithHoe();
     return;
   }
   if (ctx.type === "fight_alligator") {
     const hGat = typeof getHeldItem === "function" ? getHeldItem() : null;
     if (hGat && hGat.id === "escopeta") fireShotgun();
+    else if (hGat && hGat.id === "bomba_caseira") throwHomemadeBomb();
     else attackAlligatorWithHoe();
+    return;
+  }
+  if (ctx.type === "fight_pdf") {
+    const hPdf = typeof getHeldItem === "function" ? getHeldItem() : null;
+    if (hPdf && hPdf.id === "escopeta") fireShotgun();
+    else if (hPdf && hPdf.id === "bomba_caseira") throwHomemadeBomb();
+    else attackPdfWithHoe();
+    return;
+  }
+  if (ctx.type === "fight_filipe_boss") {
+    const hFil = typeof getHeldItem === "function" ? getHeldItem() : null;
+    if (hFil && hFil.id === "escopeta") fireShotgun();
+    else if (hFil && hFil.id === "bomba_caseira") throwHomemadeBomb();
+    else attackFilipeBossWithHoe();
     return;
   }
   if (ctx.type === "well") {
@@ -2177,7 +3267,7 @@ function triggerContextAction() {
     state.swingTimer = 0.25;
     sfx.play("refill");
     spawnParticles(new THREE.Vector3(WELL_POS.x, 1.3, WELL_POS.z), 0x38bdf8, 16);
-    showToast("💧", "REGADOR CHEIO", `Água recarregada (${state.water}/${getMaxWater()}).`);
+    
     updateHUD();
   } else if (ctx.type === "coop") {
     if (blockAfterWorkHours()) return;
@@ -2200,7 +3290,7 @@ function triggerContextAction() {
     syncCoopEggsVisual();
     sfx.play("harvest");
     spawnParticles(new THREE.Vector3(COOP_POS.x, 0.8, COOP_POS.z), 0xfacc15, 14);
-    showToast("🥚", "OVOS CAIPIRAS", `Recolheu +${eggs} Ovo(s) Caipira(s) no galinheiro!`);
+    
     updateHUD();
     saveGame();
   } else if (ctx.type === "chest") {
@@ -2224,7 +3314,7 @@ function triggerContextAction() {
       updateHUD();
       showToast("❤️", "CARINHO NA ONÇA!", `Onça ronronou e recuperou +15 HP (${Math.round(state.tamedJaguarHp)}/${state.tamedJaguarMaxHp || 120})! Aperte R p/ montar.`);
     } else {
-      showToast("🐆", "ONÇA DOMADA!", "Aperte R para montar na Onça e F em cima dela p/ ir à Estação!");
+      
     }
   } else if (ctx.type === "tamed_jaguar_down") {
     state.tamedJaguarRecoverTimer = Math.max(0, state.tamedJaguarRecoverTimer - 5);
@@ -2233,14 +3323,22 @@ function triggerContextAction() {
       spawnParticles(tamedJaguarEntity.mesh.position.clone().add(new THREE.Vector3(0, 0.7, 0)), 0x4ade80, 10);
     }
     updateHUD();
-    showToast("🩹", "CUIDANDO DA ONÇA", `Ela se mexeu devagar (-5s p/ levantar: ${Math.ceil(state.tamedJaguarRecoverTimer)}s).`);
+    
   } else if (ctx.type === "mounted_jaguar") {
     fastTravelJaguarToStation();
   } else if (ctx.type === "talk_jessy") {
     openNpcModal("jessy");
   } else if (ctx.type === "talk_marcelo_yard") {
     sfx.play("plant");
-    showToast("👨‍🏫", "PROFESSOR MARCELO", `De plantão em Pau Arcado! Restam ${state.marceloDaysLeft} dia(s). Se a onça aparecer, eu dou jeito nela!`);
+    const yardMarceloLines = [
+      `Oh meu, tô de plantão aqui no sítio! Restam ${state.marceloDaysLeft} dia(s). Qualquer coisa olha o documento que mandei aí no Teams!`,
+      `Ô pessoal, fiquem tranquilos que a Onça não passa por mim não! Ainda tenho ${state.marceloDaysLeft} dia(s) de vigia aqui em Pau Arcado.`,
+      `Oh meu, tudo certinho na horta? Já conferiu o documento que mandei aí no Teams hoje? Restam ${state.marceloDaysLeft} dia(s) de contrato!`,
+      `Ô pessoal! Enquanto eu vigio as vacas e ovelhas (${state.marceloDaysLeft}d), lembra de entregar as atividades da ETECAMP no prazo, viu!`,
+      `Oh meu, tô de olho na mata aqui! Se a Onça aparecer eu paro ela rapidinho — afinal de contas eu paro os meninos e as onças também!`,
+      `Ô pessoal, aproveita o tempo bom em Pau Arcado! Faltam ${state.marceloDaysLeft} dia(s) do meu plantão e já subi o documento novo lá no Teams.`,
+    ];
+    showToast("👨‍🏫", "PROFESSOR MARCELO", yardMarceloLines[Math.floor(Math.random() * yardMarceloLines.length)]);
   } else if (ctx.type === "collect_animal") {
     const heldA = getHeldItem();
     const aInfo = ANIMAL_TYPES[ctx.ent.animal.type];
@@ -2259,7 +3357,7 @@ function triggerContextAction() {
     sfx.play("bark");
     spawnParticles(ctx.ent.mesh.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xfacc15, 10);
     const info = ANIMAL_TYPES[ctx.ent.animal.type];
-    showToast(info.emoji, `${ctx.ent.animal.name.toUpperCase()} FELIZ!`, `${ctx.ent.animal.name} está bem alimentada e protegida no pasto!`);
+    
   } else if (ctx.type === "shop") {
     openShopModal();
   } else if (ctx.type === "bus_to_term") {
@@ -2270,18 +3368,27 @@ function triggerContextAction() {
     takeTrainToEtec();
   } else if (ctx.type === "train_to_term") {
     takeTrainToTerminal();
+  } else if (ctx.type === "talk_filipe") {
+    openNpcModal("filipe");
+  } else if (ctx.type === "train_to_morato") {
+    sfx.play("phone_tap");
+    showToast(
+      "🚆",
+      "SENTIDO MORATO / BARRA FUNDA",
+      "Este lado vai para Francisco Morato e Barra Funda! Suba a passarela sobre os trilhos até a Plataforma 2 para ir a Campo Limpo Paulista."
+    );
   } else if (ctx.type === "enter_etec") {
     enterEtecInside(ctx.entry || "front");
   } else if (ctx.type === "exit_etec") {
     exitEtecInside(ctx.exitPoint || "front");
   } else if (ctx.type === "use_automation") {
     sfx.play("automation");
-    spawnParticles(new THREE.Vector3(25.2, 1.9, -20.75), 0x38bdf8, 18);
+    spawnParticles(new THREE.Vector3(-25.2, 1.9, -20.75), 0x38bdf8, 18);
     if (!state.automationDoneToday) {
       state.automationDoneToday = true;
       const boosted = boostAllGrowingPlots(0.35);
       state.insanity = Math.max(0, state.insanity - 10);
-      spawnFloatingText(new THREE.Vector3(25.2, 1.8, -20.75), "🤖 CLP +35% HORTA!", "#38bdf8");
+      spawnFloatingText(new THREE.Vector3(-25.2, 1.8, -20.75), "🤖 CLP +35% HORTA!", "#38bdf8");
       showToast(
         "🤖",
         "SALA DE AUTOMAÇÃO ATIVADA!",
@@ -2386,7 +3493,7 @@ function triggerContextAction() {
     state.money -= 24;
     state.energyTimer = 90;
     sfx.play("upgrade");
-    showToast("🥟", "PASTEL COM CALDO DE CANA!", "+35% Velocidade de caminhada por 90s!");
+    
     updateHUD();
     saveGame();
   } else if (ctx.type === "station_shop") {
@@ -2418,16 +3525,16 @@ function triggerContextAction() {
     saveGame();
   } else if (ctx.type === "etec") {
     sfx.play("plant");
-    showToast("🎒", "ETEC CAMPO LIMPO PAULISTA", "Cadernos em dia! Pegue o 402 (ou a Onça domada!) e o trem 7-Rubi até Botujuru.");
+    
   } else if (ctx.type === "coffee") {
     state.energyTimer = Math.max(state.energyTimer, 35);
     sfx.play("upgrade");
     spawnParticles(new THREE.Vector3(COFFEE_POS.x, 1.25, COFFEE_POS.z), 0xd97706, 12);
-    showToast("☕", "CAFÉ COADO DE PAU ARCADO!", "Quentinho na cozinha! +32% Velocidade por 35s!");
+    
     updateHUD();
   } else if (ctx.type === "toilet") {
     sfx.play("water");
-    showToast("🚽", "BANHEIRO DA CASA", "Alívio garantido! Tudo limpinho no banheiro do sítio.");
+    
   } else if (ctx.type === "secret_sw1") {
     state.basementStep = 1;
     sfx.play("dig");
@@ -2598,21 +3705,7 @@ function advanceToNextDay() {
     showDayBanner(`BOM DIA, MACHO! ${dateLabel} ☀️ • ${hotCrop.emoji} ${hotCrop.name} EM ALTA!`);
   }
 
-  if (prevInsanity > 0) {
-    if (!wasAtEtecToday) {
-      showToast(
-        "🧘",
-        "1 DIA LONGE DA ETEC (-25%)",
-        `Você ficou sem ir na ETEC! A barra desceu de ${prevInsanity}% para ${state.insanity}%!`
-      );
-    } else {
-      showToast(
-        "🏫",
-        "FOI NA ETEC ONTEM!",
-        `A barra continua em ${state.insanity}%! Fique 1 dia sem ir na ETEC para reduzir 25%.`
-      );
-    }
-  }
+
   if (state.isCrazy) {
     triggerCoringaBurst(false);
   }

@@ -52,7 +52,7 @@ function renderSellModal() {
       removeItemFromInventory(id, qty, false);
       if (typeof trackGoalProgress === "function") trackGoalProgress("sell", Math.round(subtotal));
       sfx.play("sell");
-      showToast("💰", "VENDA NO TERMINAL", `+${formatBRL(subtotal)} vendendo ${crop.name}!`);
+      
       updateHUD();
       renderSellModal();
       saveGame();
@@ -86,7 +86,7 @@ function renderSellModal() {
       equipItemToHotbar("celular");
       sfx.play("phone_notif");
       showDayBanner("📱 CELULAR DO MACHO COMPRADO NO TERMINAL!");
-      showToast("📱", "CELULAR NA MÃO!", "Segure na Hotbar e aperte E para abrir!");
+      
       updateHUD();
       renderSellModal();
       saveGame();
@@ -150,68 +150,161 @@ sellAllBtn.addEventListener("click", () => {
   state.money += earned;
   if (typeof trackGoalProgress === "function") trackGoalProgress("sell", Math.round(earned));
   sfx.play("sell");
-  showToast("💰", "TUDO VENDIDO!", `Macho faturou ${formatBRL(earned)} no Terminal CLP!`);
+  
   updateHUD();
   renderSellModal();
   saveGame();
 });
 
-// NPC Modal & Title Quests (Muzzonline, Kaio Wendell, Félix, Pão)
+// NPC Modal & Title Quests (Muzzonline, Kaio Wendell, Félix, Pão, PH)
 const FELIX_QUESTS = [
   {
-    title: "Missão 1 do Félix: Lanche na ETEC",
-    req: { alface_crespa: 3 },
-    reqLabel: "3x Alface Crespa 🥬",
-    rewardMoney: 160,
+    title: "Missão 1 do Félix: Lanche pro Homi Lindo",
+    req: { alface_crespa: 6, cenoura: 3 },
+    reqLabel: "6x Alface Crespa 🥬 + 3x Cenoura 🥕",
+    rewardMoney: 260,
     rewardTitle: "PAC",
-    quote: "E aí Macho! Tô varado de fome aqui no refeitório da ETEC, traz 3 Alfaces Crespas pra eu virar fã número 1!",
+    quote: "Eita, chegou meu homi lindo! Ô Alyffer, se tu não trouxer 6 Alfaces Crespas e 3 Cenouras logo eu vou acabar é te comendo aqui mesmo na Sala 1AI, seu homi guloso!",
   },
   {
-    title: "Missão 2 do Félix: Banquete do Félix",
-    req: { alface_roxa: 3, tomate: 2 },
-    reqLabel: "3x Alface Roxa 🟣 + 2x Tomate Cereja 🍅",
-    rewardMoney: 420,
+    title: "Missão 2 do Félix: Banquete do Homi Guloso",
+    req: { alface_roxa: 6, tomate: 5, salada_macho: 2 },
+    reqLabel: "6x Alface Roxa 🟣 + 5x Tomate 🍅 + 2x Salada Gourmet 🥗",
+    rewardMoney: 680,
     rewardTitle: "Homem Guloso",
-    quote: "Agora quero o combo gourmet de Pau Arcado! Traz 3 Alfaces Roxas e 2 Tomates Cereja!",
+    quote: "Ai ai, Alyffer... cada dia tu fica um homi mais lindo, viu! Traz 6 Alfaces Roxas, 5 Tomates e 2 Saladas Gourmet pro teu Félix — e cuidado pra eu não te comer junto, seu homi guloso!",
   },
 ];
 
+const FELIX_FLIRT_LINES = [
+  "Félix: 'Ô Alyffer, meu homi lindo! Fica dando mole aqui na Sala 1AI não que eu vou te comer, viu seu homi guloso!'",
+  "Félix: 'Nossa, olha o naipe desse homi lindo chegando... Alyffer, tu é muito homi guloso, dá vontade de te comer todinho!'",
+  "Félix: 'Psiu, Alyffer... vem mais perto do Félix, seu homi lindo! Hoje eu tô com fome e acho que vou te comer de sobremesa!'",
+  "Félix: 'Valeu pelos rangos, meu homi guloso! Mas fala a verdade: tu só vem na minha sala porque sabe que o Félix te acha um homi lindo demais!'",
+  "Félix: 'Eita, que cheiro de roça gostoso, Alyffer! Meu homi lindo, se eu te pego no corredor sem o Marcelo ver eu te como vivo!'",
+  "Félix: 'Aí sim hein, meu homi guloso! Esse chapéu de palha te deixa tão lindo que o Félix nem consegue prestar atenção na aula!'",
+  "Félix: 'Ô Alyffer, esquece o refeitório hoje... o único prato que eu quero comer é esse homi lindo parado na minha frente!'",
+  "Félix: 'Meu Deus do céu, que homi lindo! Vem cá, Alyffer, dá um abraço apertado no Félix antes que eu perca o controle, seu homi guloso!'",
+  "Félix: 'Sabe por que eu te dei o título de Homem Guloso? Porque eu olho pra você e fico com água na boca, meu homi lindo!'",
+  "Félix: 'Fica se fazendo de difícil não, Alyffer... todo mundo na ETECAMP já sabe que o Félix é doidinho pra te comer, seu homi guloso!'",
+  "Félix: 'Ô meu homi lindo, tu plantou alface ou plantou charme em Pau Arcado? Porque tá impossível resistir a você hoje!'",
+  "Félix: 'Se a luz da Sala 1AI acabar agora, eu não respondo por mim não, Alyffer... vou agarrar esse homi lindo e guloso na hora!'",
+  "Félix: 'Pode trazer cenoura, tomate, o que quiser... mas o melhor lanche de Botujuru continua sendo você, meu homi lindo!'",
+  "Félix: 'Ai Alyffer, para de me olhar com essa carinha de Macho da roça que o Félix fica todo bobo e doido pra te comer!'",
+];
+
+const MARCELO_GENERAL_LINES = [
+  `Marcelo: "Oh meu, fala Alyffer! Olha o documento que mandei aí no Teams antes do sinal, viu! Se precisar de vigia contra a Onça ou Vaselina, tô por aqui!"`,
+  `Marcelo: "Ô pessoal, vamos prestar atenção! Oh meu, se quiser contratar minha vigia pro sítio ou levar uma Vaselina, é só escolher aqui. E olha o documento que mandei aí no Teams!"`,
+  `Marcelo: "Oh meu, o pessoal do 3AI tá agitado hoje! Olha o documento que mandei aí no Teams, e se a Onça aparecer na roça pode me contratar!"`,
+  `Marcelo: "Ô pessoal! Já falei na sala e vou repetir aqui no corredor: olha o documento que mandei aí no Teams que tá tudo explicadinho lá!"`,
+  `Marcelo: "Oh meu, eu passo o dia inteiro tentando parar os meninos nessa escola! Ainda bem que você tá focado na horta lá em Pau Arcado, Alyffer."`,
+  `Marcelo: "Ô pessoal, nada de correr no corredor da ETECAMP! Só pode correr se tomar a minha Vaselina lá fora na roça, hein Alyffer!"`,
+  `Marcelo: "Oh meu, a T******* acabou de me mandar mensagem no Teams pedindo pra eu dar uma olhada no pessoal do Lab 24. A gente não para um minuto!"`,
+  `Marcelo: "Ô pessoal, faltam poucos dias pra entrega do trabalho! Oh meu, abre o celular e olha o documento que mandei aí no Teams pra não perder o prazo!"`,
+  `Marcelo: "Oh meu, se aquele menino do Filipe começar a perder a paciência lá no parquinho, me chama no Teams ou vem aqui que eu paro ele rapidinho!"`,
+  `Marcelo: "Ô pessoal, educação e respeito sempre! Oh meu, se precisar proteger as vacas e ovelhas contra a Onça Pintada, meu contrato tá num preço ótimo!"`,
+  `Marcelo: "Oh meu, hoje eu trouxe meu café na garrafa térmica e já organizei a pauta da aula. Ô pessoal, olha o documento que mandei aí no Teams!"`,
+  `Marcelo: "Ô pessoal do 3AI, o Muzzonline e o Kaio já aprontaram alguma hoje? Oh meu, eu sempre fico de olho nos meninos aqui do corredor!"`,
+];
+
+const MARCELO_HIRED_LINES = [
+  (d) => `Marcelo: "Oh meu, tudo certo? Faltam ${d} dia(s) de vigia lá no seu sítio! Ô pessoal, olha o documento que mandei aí no Teams também, viu!"`,
+  (d) => `Marcelo: "Ô pessoal! Alyffer, ainda faltam ${d} dia(s) do meu plantão em Pau Arcado. E olha o documento que mandei aí no Teams sobre a aula de hoje!"`,
+  (d) => `Marcelo: "Oh meu, pode ficar tranquilo com seus animais que eu tô vigiando firme (${d} dia(s) restantes)! E não esquece de ler o documento no Teams!"`,
+  (d) => `Marcelo: "Ô pessoal, eu dou aula na ETECAMP e ainda faço patrulha em Pau Arcado! Faltam ${d} dia(s) de contrato, oh meu — qualquer Onça eu resolvo!"`,
+  (d) => `Marcelo: "Oh meu, seu sítio tá super protegido por mais ${d} dia(s)! Aproveita pra revisar o documento que mandei aí no Teams enquanto a alface cresce!"`,
+];
+
+const MARCELO_FILIPE_ALERT_LINES = [
+  `Marcelo: "Oh meu, que barulheira é essa lá fora?! Ô pessoal, não me digam que o Filipe perdeu o controle de novo! Depois olha o documento que mandei aí no Teams, porque agora eu vou lá parar esse menino!"`,
+  `Marcelo: "Ô pessoal, fiquem dentro das salas! Oh meu, o Filipe tá soltando fogo lá no parquinho — deixa comigo que eu sou professor dele e vou lá parar ele agora!"`,
+  `Marcelo: "Oh meu, eu avisei no documento que mandei aí no Teams pra não mexerem com o Filipe! Pode deixar comigo, Alyffer, que eu já vou lá acalmar esse menino!"`,
+];
+
+function pickNonRepeatingLine(pool, lastKey) {
+  if (!pool || !pool.length) return "";
+  const prev = window[lastKey] || "";
+  const filtered = pool.length > 1 ? pool.filter((l) => l !== prev) : pool;
+  const chosen = filtered[Math.floor(Math.random() * filtered.length)];
+  window[lastKey] = chosen;
+  return chosen;
+}
+
 const PAO_QUESTS = [
   {
-    title: "Missão 1 do Pão: Salada Crocante",
-    req: { alface_americana: 3 },
-    reqLabel: "3x Alface Americana 🥗",
-    rewardMoney: 190,
+    title: "Missão 1 do Pão: Pão Fresco pro Pão",
+    req: { pao: 3, alface_americana: 5 },
+    reqLabel: "3x Pão Caseiro 🍞 (3 Trigos cada no fogão) + 5x Alface Americana 🥗",
+    rewardMoney: 340,
     rewardTitle: "Airfryer",
-    quote: "Fala Alyffer! Traz 3 Alfaces Americanas crocantes aqui pra galera da ETEC!",
+    quote: "Posso perguntar? ...Como caralhos eu me chamo Pão e não tem pão nessa porra?! Assa 3 Pães Caseiros com Trigo no fogão e traz junto com 5 Alfaces Americanas!",
   },
   {
-    title: "Missão 2 do Pão: Desafio Raiz do Quintal",
-    req: { alface_crespa: 4, cenoura: 3 },
-    reqLabel: "4x Alface Crespa 🥬 + 3x Cenoura 🥕",
-    rewardMoney: 520,
+    title: "Missão 2 do Pão: Fornada Raiz do Macho",
+    req: { pao: 6, alface_crespa: 5, tomate: 4, leite_fresco: 2 },
+    reqLabel: "6x Pão Caseiro 🍞 + 5x Alface Crespa 🥬 + 4x Tomate 🍅 + 2x Leite Fresco 🥛",
+    rewardMoney: 950,
     rewardTitle: "Macho",
-    quote: "Último desafio pra provar que você domina a roça de Pau Arcado: 4 Alfaces Crespas e 3 Cenouras!",
+    quote: "Desafio brabo agora, porra! Quero 6 Pães Caseiros quentinhos, 5 Alfaces Crespas, 4 Tomates e 2 baldes de Leite Fresco pra provar que tu é Macho mesmo!",
   },
 ];
 
 const MUZZ_LINES = [
-  "Muzzonline: 'Mano, se você fritar uma batata no sol de Pau Arcado ela vira um pendrive de 64GB, confia!'",
-  "Muzzonline: 'Ontem um pombo me olhou torto na estação Botujuru e eu devolvi uma piscadela em código Morse!'",
-  "Muzzonline: 'Meu tênis vermelho roda a 144 FPS no corredor da ETEC se eu tomar Toddynho vencido!'",
-  "Muzzonline: 'Sabia que se você colocar gelo no microondas e cantar parabéns, ele vira água gelada quente?!'",
-  "Muzzonline: 'Tô tentando ensinar meu cachorro a calcular regra de três pra ele passar em matemática por mim!'",
-  "Muzzonline: 'Se o ônibus 402 tivesse asas, o motorista ia cobrar passagem de helicóptero ou de alface?'",
-  "Muzzonline: 'Acabei de instalar o Windows 95 na calculadora científica e agora ela tá pedindo alface!'",
+  "Muzzonline: 'Eita porra, caralho! Se tu fritar uma batata no sol de Pau Arcado essa merda vira um pendrive de 64GB, confia!'",
+  "Muzzonline: 'Posso perguntar? ...Se o ônibus 402 tivesse asas, o motorista arrombado ia cobrar passagem de helicóptero ou de alface?'",
+  "Muzzonline: 'Complicado isso aí cara... ontem um pombo filha da bulma me olhou torto na estação Botujuru e eu mandei ele se fuder em código Morse!'",
+  "Muzzonline: 'Eita porra, mano! Meu tênis vermelho roda a 144 FPS nessa porra de corredor se eu virar um Toddynho vencido!'",
+  "Muzzonline: 'Posso perguntar? ...Por que a enxada do Alyffer fica tão dura quando ele segura o cabo com as duas mãos? KKKKKKK caralho, lá ele!'",
+  "Muzzonline: 'Complicado isso aí cara... tô tentando ensinar meu cachorro a fazer regra de três pra eu não me fuder nessa porra de matemática!'",
+  "Muzzonline: 'Filha da bulma, tu sabia que se botar gelo no microondas e cantar parabéns essa desgraça vira água gelada quente?!'",
+  "Muzzonline: 'Ô cuzão, falaram que o Kaio tá programando física quântica no Unalmas e eu ainda não sei centralizar uma div, vai se fuder!'",
+  "Muzzonline: 'Eita porra! O cara pediu leite quentinho na boca do balde e eu já pensei em merda... KKKKKKK mente poluída do caralho!'",
+  "Muzzonline: 'Complicado isso aí cara... o Félix comeu tanto no refeitório que entupiu o esgoto da ETEC inteira, o arrombado!'",
+  "Muzzonline: 'Posso perguntar? ...Se o Pão comer um pão caseiro, isso é canibalismo ou é só larica de cuzão mesmo?!'",
+  "Muzzonline: 'Puta que pariu, acabei de instalar Windows 95 na calculadora científica e essa porra tá pedindo alface crespa!'",
+  "Muzzonline: 'Filha da bulma! Ontem o Filipe passou correndo no parquinho xingando até a mãe dele, o bicho tá maluco pra caralho!'",
+  "Muzzonline: 'Mano, tua cenoura tá grossa demais pro canteiro, tá entrando apertado... KKKKKK eita porra, lá ele mil vezes!'",
+  "Muzzonline: 'Vai se fuder, mano! Cheguei atrasado porque o trem da Linha 7-Rubi parou no meio do nada. Complicado isso aí cara.'",
+  "Muzzonline: 'Caralho, o PH fica ali atrás com a jaqueta ES MA GA dando umas risadas de psicopata do nada, que arrombado maluco!'",
+  "Muzzonline: 'Posso perguntar? ...Tu já reparou que o regador fica pingando igual coisa boa quando tu aperta demais? KKKKKK filha da bulma!'",
+  "Muzzonline: 'Ô cuzão, se eu dormir de cabeça pra baixo o cérebro carrega mais rápido ou eu só passo vergonha mesmo? Complicado isso aí cara.'",
+  "Muzzonline: 'Falei pra sentar na cenoura gigante de Pau Arcado... PUTA MERDA, que piada escrota do caralho! Me arrependi na hora mano, foi mal mesmo, esquece essa porra...'",
+  "Muzzonline: 'Mandei uma piada pesada pra cacete sobre o tamanho do pepino na roça... CARALHO, bateu o arrependimento pesado agora, apaga isso da tua cabeça porra, foi mal!'",
 ];
 
 const KAIO_LINES = [
-  "Kaio Wendell: 'Pela estequiometria da reação, se o pH do seu solo ficar abaixo de 6,0 a alface não absorve o Nitrato (NO₃⁻)!'",
-  "Kaio Wendell: 'Acabei de fazer uma titulação ácido-base no lab da ETEC! Com fenolftaleína a solução ficou rosa choque!'",
-  "Kaio Wendell: 'A fotossíntese é pura Química: 6 CO₂ + 6 H₂O + luz → C₆H₁₂O₆ + 6 O₂! Sua alface é uma fábrica de glicose!'",
-  "Kaio Wendell: 'Cuidado com as ligações covalentes do adubo NPK: Nitrogênio faz as folhas verdes, Fósforo dá raiz forte!'",
-  "Kaio Wendell: 'Misturei sulfato de cobre (CuSO₄) com hidróxido de sódio no béquer e precipitou um azul absurdo!'",
-  "Kaio Wendell: 'Se equilibrarmos os íons Potássio (K⁺) na solução aquosa do seu regador, a pressão osmótica da alface triplica!'",
+  "Kaio Wendell: 'Caralho mano, foi complicado pra porra usar física quântica pra fazer o sistema de mana do Unalmas! Cada magia agora depende do estado quântico da mana, deu um trampo absurdo!'",
+  "Kaio Wendell: 'No Unalmas eu tive que usar biologia de verdade nas criaturas do jogo, porra! Metabolismo, adaptação e cadeia alimentar — os bichos reagem igual organismo vivo!'",
+  "Kaio Wendell: 'Mano, tive que meter matemática pesada pra outras coisas no Unalmas — cálculo vetorial, matrizes e probabilidade pra dano e física. Minha cabeça quase fritou, caralho!'",
+  "Kaio Wendell: 'Juntar física quântica pra mana, biologia nas criaturas e matemática pro resto do Unalmas tá me deixando maluco, mas o jogo vai ficar foda pra cacete!'",
+  "Kaio Wendell: 'Fiz umas Bombas Caseiras aqui no lab de química, caralho! Se aparecer Onça, Jacaré ou aquele doido do Filipe, taca essa porra neles!'",
+  "Kaio Wendell: 'Pela estequiometria da reação, se o pH dessa merda de solo baixar de 6,0 a alface não absorve porra nenhuma de Nitrato (NO₃⁻)!'",
+  "Kaio Wendell: 'Misturei nitrato de potássio com enxofre no béquer e nasceu essa Bomba Caseira linda, puta que pariu! E relaxa que às vezes eu te dou uns bagulho de graça!'",
+];
+
+const PDF_LINES = [
+  "PDF: 'Cheguei em casa chapado ontem e a janta tava fria... ô Alyffer, quase perdi a linha e fui bater na esposa ali mesmo, ninguém merece!'",
+  "PDF: 'Tô com uma ressaca pesada hoje... mulher fica falando na orelha quando eu só quero tomar uma gelada em paz, dá vontade de resolver na mão!'",
+  "PDF: 'Beber umas 6 latas e chegar em casa ouvindo reclamação da esposa é foda... qualquer hora eu chego já dando bronca!'",
+  "PDF: 'Hoje tô de boa na escola, mano. Acordei cedo, fiz o treino antes da aula e tô só esperando o intervalo pra comer alguma coisa.'",
+  "PDF: 'Tô estudando pro ENEM essa semana — se cair uma redação boa eu mando bem, só preciso revisar mais matemática e física.'",
+  "PDF: 'Semana cansativa da porra, trabalho de tarde e aula na ETEC... quando chego em casa bêbado e a esposa começa a reclamar eu perco a paciência!'",
+  "PDF: 'E aí Alyffer, tudo tranquilo na roça? Se quiser aprender a minha PDF Ultimate vai ter que me vencer 5 vezes na porrada lá fora!'",
+];
+
+const PH_NORMAL_LINES = [
+  "PH: 'E aí caralho, chegou nos fundos da escola? Fala baixo porra, tô com a Escopeta Calibre 12 e cartucho no jeito aqui.'",
+  "PH: 'Tô de boa aqui na minha, mano. Se quiser meter bala em onça ou naquele maluco do Filipe, leva umas balas aí, porra.'",
+  "PH: 'Que merda de calor nessa ETEC, hein... mas minha corta-vento da Growth eu não tiro nem fudendo. Vai levar munição ou só tá olhando?'",
+  "PH: 'Bigode na régua igual Pablo Escobar, tênis vermelho limpo e escopeta engatilhada. Escolhe logo essa porra que o sinal já vai bater.'",
+  "PH: 'Porra, o povo acha que eu sou doido só porque fico aqui atrás... eu tô tranquilão, caralho. Quer caixa de bala ou a 12 inteira?'",
+];
+
+const PH_CORINGA_LINES = [
+  "PH: 'HAHAHAHAHAHAH!! CARALHO, A ESCOPETA TÁ RINDO JUNTO COMIGO!! HAHAHAHA!! ...cof cof, foi mal, vai levar bala?'",
+  "PH: 'Tudo normal aqui mano... MENTIRA, HAHAHAHAHAHAHAH!! A GENTE VIVE NUMA ESCOLA MALUCA, PORRA!! HAHAHA!!'",
+  "PH: 'ES-MA-GA!! HAHAHAHAHAH!! EU VOU CORINGAR NO MEIO DESSE CORREDOR, CARALHO!! ...enfim, R$ 8 cada cartucho.'",
 ];
 
 const ALYFFER_CORINGA_LINES = [
@@ -235,17 +328,18 @@ const ALYFFER_CORINGA_LINES = [
 ];
 
 const B_LAB24_LINES = [
-  "B******: 'Pessoal do 3AI, parem de instalar joguinho nos PCs do Lab 24! Eu tô de olho em vocês!'",
-  "B******: 'Alyffer, fecha esse @only_resenha_ aí no monitor do Lab 24 e termina o código antes do sinal!'",
-  "B******: 'Quem mexeu no cabo de rede da máquina 12?! O Lab 24 é sagrado na ETECAMP!'",
-  "B******: 'Não adianta esconder a tela que eu enxergo tudo daqui do Lab de Informática 24!'",
+  "B******: 'Gente, calma... ô T*******, dá uma olhada ali na fileira do fundo que o pessoal abriu joguinho no computador do Lab 24.'",
+  "B******: 'Alyffer, fecha o @only_resenha_ devagarinho aí no monitor, por favor... senão eu vou precisar avisar a T*******.'",
+  "B******: 'Ô T*******, olha lá na máquina 12 — acho que mexeram no cabo de rede de novo, vamos dar uma conferida com calma.'",
+  "B******: 'Tô acompanhando tranquilamente daqui... ô T*******, tem gente conversando em vez de terminar a atividade no Lab 24.'",
 ];
 
 const T_LAB24_LINES = [
-  "T*******: 'Oxe, Marcelo, cuida dos mininos direito aí no corredor, viu home!'",
-  "T*******: 'Vixe Maria! Marcelo, cuida dos mininos que esse povo do 3AI tá fazendo uma zoada danada no Lab 24!'",
-  "T*******: 'Ô meu fi, Alyffer, larga de leseira e vai estudar! E ô Marcelo, cuida dos mininos aí fora, visse!'",
-  "T*******: 'Arre égua! Todo dia é a mesma resenha nessa ETECAMP! Marcelo, cuida dos mininos antes que eu dê um grito!'",
+  "T*******: 'Oxe, não adianta cochichar baixinho atrás do monitor não, viu! Eu sei ler lábios direitinho daqui da minha mesa!'",
+  "T*******: 'Vixe Maria! Eu tô lendo os lábios de vocês lá do outro lado do Lab 24! Podem parar com essa conversa e voltar pra atividade!'",
+  "T*******: 'Oxe, Marcelo, cuida dos meninos aí no corredor, viu! E olha que eu já li nos lábios do Alyffer que ele queria dar uma escapada pro parquinho!'",
+  "T*******: 'A B****** acabou de me avisar que tem gente fazendo bagunça nos computadores! E não tentem disfarçar falando sem som que eu leio lábios muito bem!'",
+  "T*******: 'Ô meu fi, Alyffer, larga de distração e foca nos estudos! E ô Marcelo, ajuda a cuidar dos meninos aí fora, visse!'",
 ];
 
 let currentNpcId = null;
@@ -388,7 +482,25 @@ function formatMathNumber(n) {
 function solveJessyMath(rawQuestion) {
   const original = String(rawQuestion || "").trim();
   if (!original) {
-    return 'Jessy: "Digite uma conta de matemática na caixa abaixo para eu resolver."';
+    return 'Jessy: "Vai ficar só olhando pra mim calado? Digita logo uma conta de matemática aí!"';
+  }
+
+  const normInput = original
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  // Detecta palavrões e xingamentos -> Jessy retruca na hora!
+  const swearRegex = /\b(porra|caralho|crl|crlh|krl|merda|bosta|puta|pqp|fdp|foda|fodase|foda-se|fuder|foder|arrombado|arrombada|cuzao|cu|vsf|vtnc|tnc|desgraca|cacete|viado|corno|otario|idiota|burro|imbecil|lixo|babaca|vagabundo|vagabunda|buceta|xereca|rola|pinto|piroca|punheta|sexo)\b/;
+  if (swearRegex.test(normInput)) {
+    const swearComebacks = [
+      'Jessy: "Olha essa boca suja aí, ô Macho! Tá achando que eu tô aqui no meio do lago pra aguentar xingamento? Vai lavar a boca no poço!"',
+      'Jessy: "Xingar não vai fazer você acertar uma conta não, viu! Se tá estressado, vai lá chutar o Filipe no parquinho em vez de me encher o saco!"',
+      'Jessy: "Epa, abaixa a bola aí! Fala direito comigo que eu não sou o Muzzonline pra ficar trocando baixaria não!"',
+      'Jessy: "Que educação bonita, hein... Me manda uma equação de verdade em vez de ficar falando besteira aqui na beira do lago!"',
+      'Jessy: "Tô de boa aqui flutuando no meu lago e você vem me xingar?! Respeita quem resolve tuas contas, rapaz!"',
+    ];
+    return swearComebacks[Math.floor(Math.random() * swearComebacks.length)];
   }
 
   let q = original.toLowerCase().replace(/,/g, ".");
@@ -457,7 +569,14 @@ function solveJessyMath(rawQuestion) {
     return `Jessy: "${original} = ${formatMathNumber(val)}."`;
   }
 
-  return `Jessy: "Não consegui interpretar '${original}'. Tente usar números e operadores como +, -, *, /, ^, %, raiz() ou uma equação com x."`;
+  const offTopicComebacks = [
+    `Jessy: "'${original}'?! Eu tenho cara de psicólogo ou de Google? Eu resolvo CONTA de matemática, não conversa fiada!"`,
+    `Jessy: "Ô Alyffer, isso aí não é conta nenhuma! Tô aqui no meio do lago focado nos números, não nessas viagens aí!"`,
+    `Jessy: "Se quiser bater papo aleatório, vai lá falar com o Muzzonline na ETEC! Pra mim manda número, porcentagem ou equação com x!"`,
+    `Jessy: "Que papo torto é esse de '${original}'?! Me traz uma conta decente tipo 25% de 200 ou 2x + 6 = 14!"`,
+    `Jessy: "Não entendi nada dessa besteira aí — minha área é matemática pura! Tenta de novo usando números e operadores."`,
+  ];
+  return offTopicComebacks[Math.floor(Math.random() * offTopicComebacks.length)];
 }
 
 function canFulfillReq(req) {
@@ -563,32 +682,63 @@ function renderNpcModal() {
     npcDialogue.textContent = state.isCrazy
       ? `${muzzQuote}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
       : muzzQuote;
-    npcActionBtn.textContent = state.isCrazy
-      ? "Coringar Junto com Muzzonline (100% 🤡)"
-      : "Ouvir Besteira Aleatória (+25% Insanidade)";
+    npcActionBtn.textContent = "Conversar com Muzzonline (+30% Insanidade)";
     npcActionBtn.onclick = () => {
       const wasCrazy = state.isCrazy;
-      addInsanity(25);
+      addInsanity(30);
       if (!state.isCrazy) {
-        showToast("🤪", "MUZZONLINE", `+25% (${state.insanity}%)! Cada ideia aleatória...`);
+        showToast("🤪", "MUZZONLINE", `+30% (${state.insanity}%)! Cada ideia aleatória...`);
       } else if (wasCrazy) {
         showToast("🤡", "ALYFFER CORINGANDO!", state.currentCoringaLine);
       }
       renderNpcModal();
     };
   } else if (currentNpcId === "kaio") {
-    npcTag.textContent = "LAB. DE QUÍMICA • LOJA DE ADUBO DO KAIO";
-    npcName.textContent = "Kaio Wendell (Cientista & Vendedor de Adubo)";
-    const kaioQuote = KAIO_LINES[Math.floor(Math.random() * KAIO_LINES.length)];
+    npcTag.textContent = "LAB. DE QUÍMICA • CIENTISTA LOUCO & CRIADOR DE UNALMAS";
+    npcName.textContent = "Kaio Wendell (Cientista Louco)";
+
+    const tryKaioFreeGift = (chance = 0.35) => {
+      if (Math.random() >= chance) return null;
+      const giftPool = [
+        { id: "bomba_caseira", label: "1x Bomba Caseira 💣" },
+        { id: "adubo_npk", label: "1x Adubo NPK 🧪" },
+        { id: "super_adubo", label: "1x Super-Adubo ⚗️" },
+        { id: "seed_alface_dourado", label: "1x Semente de Alface Dourado ✨" },
+      ];
+      const pick = giftPool[Math.floor(Math.random() * giftPool.length)];
+      if (!canAddItemToInventory(pick.id, 1)) return null;
+      addItemToInventory(pick.id, 1);
+      sfx.play("upgrade");
+      showToast("🎁", "KAIO GENTE BOA DEMAIS!", `Kaio te deu ${pick.label} DE GRAÇA! "Leva aí mano, por conta da casa!"`);
+      return pick;
+    };
+
+    const kaioQuote = window._kaioGiftMsg || KAIO_LINES[Math.floor(Math.random() * KAIO_LINES.length)];
+    window._kaioGiftMsg = "";
     npcDialogue.textContent = state.isCrazy
       ? `${kaioQuote}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
       : kaioQuote;
 
-    // Loja de Adubo Químico do Kaio na ETEC!
     if (kaioShopBox) {
       kaioShopBox.classList.remove("hidden");
-      kaioShopBox.innerHTML = `<div class="kaio-shop-header">🧪 Adubo Químico do Kaio • Seu Caixa: ${formatBRL(state.money)}</div>`;
+      kaioShopBox.innerHTML = `<div class="kaio-shop-header">🧪 Lab do Cientista Louco Kaio • Seu Caixa: ${formatBRL(state.money)}</div>`;
+      const ownedBombs = getItemCount("bomba_caseira");
       const kaioProducts = [
+        {
+          emoji: "💣",
+          name: `Bomba Caseira do Kaio (Você tem: ${ownedBombs})`,
+          sub: "Explosivo artesanal contra mobs! Segure e aperte E (ou clique) p/ jogar (65 de dano em área)!",
+          price: 85,
+          buy: () => {
+            if (!canAddItemToInventory("bomba_caseira", 1)) {
+              state.money += 85;
+              showToast("🎒", "MOCHILA LOTADA!", "Libere 1 slot no Inventário (I) antes de comprar!");
+              return false;
+            }
+            addItemToInventory("bomba_caseira", 1);
+            return true;
+          },
+        },
         {
           emoji: "🧪",
           name: "Adubo NPK do Kaio",
@@ -598,9 +748,10 @@ function renderNpcModal() {
             if (!canAddItemToInventory("adubo_npk", 1)) {
               state.money += 45;
               showToast("🎒", "MOCHILA LOTADA!", "Libere 1 slot no Inventário (I) antes de comprar!");
-              return;
+              return false;
             }
             addItemToInventory("adubo_npk", 1);
+            return true;
           },
         },
         {
@@ -612,9 +763,10 @@ function renderNpcModal() {
             if (!canAddItemToInventory("super_adubo", 1)) {
               state.money += 110;
               showToast("🎒", "MOCHILA LOTADA!", "Libere 1 slot no Inventário (I) antes de comprar!");
-              return;
+              return false;
             }
             addItemToInventory("super_adubo", 1);
+            return true;
           },
         },
       ];
@@ -635,9 +787,14 @@ function renderNpcModal() {
         row.querySelector("button").addEventListener("click", () => {
           if (state.money < prod.price) return;
           state.money -= prod.price;
-          prod.buy();
-          sfx.play("sell");
-          showToast(prod.emoji, "ADUBO COMPRADO DO KAIO!", `Use com F ou E em qualquer planta crescendo na horta!`);
+          const ok = prod.buy();
+          if (ok) {
+            sfx.play("sell");
+            const gift = tryKaioFreeGift(0.32);
+            if (gift) {
+              window._kaioGiftMsg = `Kaio Wendell: "Ô mano, tu é firmeza demais! Toma ${gift.label} DE GRAÇA de brinde, por conta da casa!"`;
+            }
+          }
           updateHUD();
           saveGame();
           renderNpcModal();
@@ -646,14 +803,13 @@ function renderNpcModal() {
       });
     }
 
-    npcActionBtn.textContent = state.isCrazy
-      ? "Coringar no Lab de Química (100% 🤡)"
-      : "Ouvir Aula de Química (+30% Sanidade/Coringa)";
+    npcActionBtn.textContent = "Conversar com Kaio (+25% Insanidade)";
     npcActionBtn.onclick = () => {
       const wasCrazy = state.isCrazy;
-      addInsanity(30);
-      if (!state.isCrazy) {
-        showToast("🧪", "KAIO WENDELL", `+30% (${state.insanity}%)! Pura química na cabeça!`);
+      addInsanity(25);
+      const gift = tryKaioFreeGift(0.35);
+      if (gift) {
+        window._kaioGiftMsg = `Kaio Wendell: "Curtiu minhas ideias de física quântica na mana e biologia nas criaturas do Unalmas, né caralho?! Toma ${gift.label} DE GRAÇA aí, tu é gente boa!"`;
       } else if (wasCrazy) {
         showToast("🤡", "ALYFFER CORINGANDO!", state.currentCoringaLine);
       }
@@ -663,18 +819,43 @@ function renderNpcModal() {
     npcTag.textContent = "SALA 1AI • MISSÕES DE TÍTULO";
     npcName.textContent = "Félix";
     if (state.felixStep >= FELIX_QUESTS.length) {
-      npcDialogue.textContent = "Félix: 'Valeu pelos rangos da horta, Homem Guloso! Você é lenda na ETEC!'";
-      npcActionBtn.textContent = "Missões do Félix Concluídas ✓";
-      npcActionBtn.disabled = true;
-      npcActionBtn.onclick = null;
+      npcDialogue.textContent = pickNonRepeatingLine(FELIX_FLIRT_LINES, "_lastFelixLine");
+      npcActionBtn.textContent = "Conversar com Félix";
+      npcActionBtn.disabled = false;
+      npcActionBtn.onclick = () => {
+        sfx.play("phone_tap");
+        renderNpcModal();
+      };
     } else {
       const q = FELIX_QUESTS[state.felixStep];
       const ready = canFulfillReq(q.req);
-      npcDialogue.textContent = `Félix: "${q.quote}"`;
+      npcDialogue.textContent = window._felixChatOverride || `Félix: "${q.quote}"`;
+      window._felixChatOverride = "";
       npcMissionBox.classList.remove("hidden");
       npcMissionTitle.textContent = q.title;
       npcMissionReq.textContent = `Precisa: ${q.reqLabel}`;
       npcMissionReward.textContent = `Recompensa: ${formatBRL(q.rewardMoney)} + Título "${q.rewardTitle}"`;
+      if (kaioShopBox) {
+        kaioShopBox.classList.remove("hidden");
+        const chatBtnRow = document.createElement("div");
+        chatBtnRow.className = "row-card";
+        chatBtnRow.innerHTML = `
+          <div class="row-info">
+            <span class="row-emoji">💬</span>
+            <div>
+              <div class="row-title">Bater papo com o Félix</div>
+              <div class="row-sub">Ouvir mais pérolas do Félix na Sala 1AI</div>
+            </div>
+          </div>
+          <button class="mini-btn" type="button">Conversar com Félix</button>
+        `;
+        chatBtnRow.querySelector("button").addEventListener("click", () => {
+          sfx.play("phone_tap");
+          window._felixChatOverride = pickNonRepeatingLine(FELIX_FLIRT_LINES, "_lastFelixLine");
+          renderNpcModal();
+        });
+        kaioShopBox.appendChild(chatBtnRow);
+      }
       npcActionBtn.textContent = ready
         ? `Entregar Missão & Ganhar Título "${q.rewardTitle}"`
         : "Ainda falta colheita na cesta";
@@ -696,10 +877,17 @@ function renderNpcModal() {
     npcTag.textContent = "SALA 3AI • MISSÕES DE TÍTULO";
     npcName.textContent = "Pão";
     if (state.paoStep >= PAO_QUESTS.length) {
-      npcDialogue.textContent = "Pão: 'É isso aí, Macho! Respeito máximo pelo rei da alface de Pau Arcado!'";
-      npcActionBtn.textContent = "Missões do Pão Concluídas ✓";
-      npcActionBtn.disabled = true;
-      npcActionBtn.onclick = null;
+      const paoDoneLines = [
+        "Pão: 'Posso perguntar? ...Como tu conseguiu assar tanto pão bom assim na roça, Macho?! Respeito máximo!'",
+        "Pão: 'É isso aí, Macho! Com esses pães caseiros tu ganhou respeito eterno aqui na Sala 3AI!'",
+      ];
+      npcDialogue.textContent = paoDoneLines[Math.floor(Math.random() * paoDoneLines.length)];
+      npcActionBtn.textContent = "Conversar com Pão";
+      npcActionBtn.disabled = false;
+      npcActionBtn.onclick = () => {
+        sfx.play("phone_tap");
+        renderNpcModal();
+      };
     } else {
       const q = PAO_QUESTS[state.paoStep];
       const ready = canFulfillReq(q.req);
@@ -726,15 +914,39 @@ function renderNpcModal() {
       };
     }
   } else if (currentNpcId === "marcelo") {
-    npcTag.textContent = "ETECAMP • PROFESSOR, VASELINA & CAÇA-ONÇA";
+    const filipeRaging = typeof filipeEntity !== "undefined" && filipeEntity && filipeEntity.bossMode;
+    npcTag.textContent = filipeRaging ? "ETECAMP • EMERGÊNCIA NO PARQUINHO!" : "ETECAMP • PROFESSOR, VASELINA & CAÇA-ONÇA";
     npcName.textContent = "Professor Marcelo";
-    npcDialogue.textContent = state.marceloHired
-      ? `Marcelo: "E aí, Macho! Faltam ${state.marceloDaysLeft} dia(s) de vigia no seu sítio. E se quiser correr igual foguete, tenho Vaselina fresquinha pra vender aqui!"`
-      : `Marcelo: "Fala, Alyffer! Posso vigiar sua fazenda contra a Onça Pintada, e também vendo Vaselina turbinada — tomou, ficou muito mais rápido!"`;
+    const marceloPool = filipeRaging
+      ? MARCELO_FILIPE_ALERT_LINES
+      : state.marceloHired
+        ? MARCELO_HIRED_LINES.map((fn) => fn(state.marceloDaysLeft)).concat(MARCELO_GENERAL_LINES)
+        : MARCELO_GENERAL_LINES;
+    npcDialogue.textContent = pickNonRepeatingLine(marceloPool, "_lastMarceloLine");
 
     if (kaioShopBox) {
       kaioShopBox.classList.remove("hidden");
-      kaioShopBox.innerHTML = `<div class="kaio-shop-header">👨‍🏫 Professor Marcelo (Vaselina &amp; Ajuda contra Onças) • Seu Caixa: ${formatBRL(state.money)}</div>`;
+      kaioShopBox.innerHTML = `<div class="kaio-shop-header">👨‍🏫 Professor Marcelo • Seu Caixa: ${formatBRL(state.money)}</div>`;
+      if (filipeRaging) {
+        const alertRow = document.createElement("div");
+        alertRow.className = "row-card";
+        alertRow.style.borderColor = "#dc2626";
+        alertRow.innerHTML = `
+          <div class="row-info">
+            <span class="row-emoji">🔥⚡</span>
+            <div>
+              <div class="row-title">Avisar: "Professor! O Filipe tá descontrolado lá fora!"</div>
+              <div class="row-sub">Chama o Professor Marcelo (750 HP) para voar lá fora e parar o Filipe com Kamehameha e rajadas de Ki!</div>
+            </div>
+          </div>
+          <button class="mini-btn red" type="button">Chamar Marcelo!</button>
+        `;
+        alertRow.querySelector("button").addEventListener("click", () => {
+          closeNpcModal();
+          if (typeof summonMarceloVsFilipe === "function") summonMarceloVsFilipe("school");
+        });
+        kaioShopBox.appendChild(alertRow);
+      }
       const marceloItems = [
         {
           emoji: "🧴",
@@ -749,7 +961,7 @@ function renderNpcModal() {
             }
             addItemToInventory("vaselina", 1);
             sfx.play("sell");
-            showToast("🧴", "VASELINA NO INVENTÁRIO!", `Você tem ${state.vaselina} frasco(s). Segure na Hotbar ou aperte Z para tomar!`);
+            
           },
         },
         {
@@ -761,7 +973,7 @@ function renderNpcModal() {
             state.vaselinaTimer = 95;
             sfx.play("upgrade");
             spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0x38bdf8, 22);
-            showToast("🧴", "TOMOU VASELINA NA HORA!", "+65% Velocidade turbinada por 95s!");
+            
           },
         },
         {
@@ -775,7 +987,7 @@ function renderNpcModal() {
             if (marceloYardEntity) marceloYardEntity.mesh.visible = state.location === "yard";
             sfx.play("upgrade");
             showDayBanner("🛡️ MARCELO CONTRATADO POR +3 DIAS! SEUS ANIMAIS ESTÃO PROTEGIDOS!");
-            showToast("🛡️", "MARCELO CONTRATADO!", `Ele já foi para Pau Arcado vigiar seu sítio! (${state.marceloDaysLeft} dias restantes).`);
+            
           },
         },
         {
@@ -789,7 +1001,7 @@ function renderNpcModal() {
             if (marceloYardEntity) marceloYardEntity.mesh.visible = state.location === "yard";
             sfx.play("upgrade");
             showDayBanner("🛡️ MARCELO CONTRATADO POR +7 DIAS! SEUS ANIMAIS ESTÃO PROTEGIDOS!");
-            showToast("🛡️", "MARCELO CONTRATADO!", `Ele já foi para Pau Arcado vigiar seu sítio! (${state.marceloDaysLeft} dias restantes).`);
+            
           },
         },
       ];
@@ -819,6 +1031,23 @@ function renderNpcModal() {
         });
         kaioShopBox.appendChild(row);
       });
+      const talkMRow = document.createElement("div");
+      talkMRow.className = "row-card";
+      talkMRow.innerHTML = `
+        <div class="row-info">
+          <span class="row-emoji">💬</span>
+          <div>
+            <div class="row-title">Bater papo com o Professor Marcelo</div>
+            <div class="row-sub">Ouvir recados da turma, avisos do Teams e resenha da ETECAMP</div>
+          </div>
+        </div>
+        <button class="mini-btn" type="button">Conversar com Marcelo</button>
+      `;
+      talkMRow.querySelector("button").addEventListener("click", () => {
+        sfx.play("phone_tap");
+        renderNpcModal();
+      });
+      kaioShopBox.appendChild(talkMRow);
     }
 
     npcActionBtn.textContent =
@@ -831,12 +1060,12 @@ function renderNpcModal() {
         removeItemFromInventory("vaselina", 1, true);
         state.vaselinaTimer = 95;
         sfx.play("upgrade");
-        showToast("🧴", "TOMOU VASELINA DO MARCELO!", "+65% Velocidade por 95s!");
+        
       } else if (state.money >= 65) {
         state.money -= 65;
         state.vaselinaTimer = 95;
         sfx.play("upgrade");
-        showToast("🧴", "TOMOU VASELINA NA HORA!", "+65% Velocidade por 95s!");
+        
       }
       updateHUD();
       saveGame();
@@ -849,9 +1078,7 @@ function renderNpcModal() {
     npcDialogue.textContent = state.isCrazy
       ? `${quote}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
       : quote;
-    npcActionBtn.textContent = state.isCrazy
-      ? "Coringar no Lab 24 com B****** (100% 🤡)"
-      : "Conversar com B****** (+25% Insanidade)";
+    npcActionBtn.textContent = "Conversar com B****** (+25% Insanidade)";
     npcActionBtn.onclick = () => {
       const wasCrazy = state.isCrazy;
       addInsanity(25);
@@ -869,9 +1096,7 @@ function renderNpcModal() {
     npcDialogue.textContent = state.isCrazy
       ? `${quote}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
       : quote;
-    npcActionBtn.textContent = state.isCrazy
-      ? "Coringar no Lab 24 com T******* (100% 🤡)"
-      : "Ouvir Recado pro Marcelo (+25% Insanidade)";
+    npcActionBtn.textContent = "Conversar com T******* (+25% Insanidade)";
     npcActionBtn.onclick = () => {
       const wasCrazy = state.isCrazy;
       addInsanity(25);
@@ -920,6 +1145,235 @@ function renderNpcModal() {
 
     npcActionBtn.classList.add("hidden");
     npcActionBtn.onclick = null;
+  } else if (currentNpcId === "filipe") {
+    npcTag.textContent = "PARQUINHO • PRAÇA BOTUJURU";
+    npcName.textContent = "Filipe";
+    if (npcAppearance) {
+      npcAppearance.textContent =
+        "Meia altura, olhos marrons, cabelo curto e simétrico, camisa branca, calça jeans e tênis All Star.";
+    }
+    const kicks = filipeEntity ? filipeEntity.kickCount || 0 : 0;
+    const defeats = filipeEntity ? filipeEntity.bossDefeats || 0 : 0;
+    const angryLines = [
+      "Filipe: 'QUE PORRA VOCÊ TÁ OLHANDO?! ME DEIXA ANDAR NO PARQUINHO EM PAZ, CARALHO!'",
+      "Filipe: 'SAI DA MINHA FRENTE, SEU ARROMBADO, QUE HOJE EU TÔ SEM PACIÊNCIA NENHUMA!'",
+      "Filipe: 'NÃO ENCOSTA NO MEU ALL STAR NÃO, PORRA, SENÃO EU VOU TE ARREBENTAR!'",
+      "Filipe: 'QUE MERDA DE DIA, NÃO PODE NEM ANDAR NOS BRINQUEDOS SEM UM CUZÃO ATRAPALHANDO!'",
+      "Filipe: 'VAZA DAQUI, FILHO DA PUTA!! ESSE PARQUINHO É MEU E EU TÔ PUTASSO!'",
+    ];
+    const angryKickLines = [
+      `Filipe: 'SEU ARROMBADO DO CARALHO!! JÁ ME CHUTOU ${kicks}/50!! CONTINUA PRA VER ESSA PORRA EXPLODIR!'`,
+      `Filipe: '${kicks}/50 CHUTES?! VAI TOMAR NO CU, EU TÔ FERVENDO DE ÓDIO, QUASE VOANDO DE RAIVA!'`,
+      `Filipe: 'PARA DE ME CHUTAR, FILHO DA PUTA!! (${kicks}/50!) FALTA SÓ ${Math.max(1, 50 - kicks)} PRA EU TE TORRAR VIVO!'`,
+    ];
+    npcDialogue.textContent =
+      kicks > 0
+        ? angryKickLines[Math.floor(Math.random() * angryKickLines.length)]
+        : defeats > 0
+          ? "Filipe: 'Acha que ganhou de mim só porque me derrubou do céu?! Me chuta 50 vezes de novo pra ver!!'"
+          : angryLines[Math.floor(Math.random() * angryLines.length)];
+    npcActionBtn.classList.add("hidden");
+    npcActionBtn.onclick = null;
+  } else if (currentNpcId === "ph") {
+    npcTag.textContent = "FUNDOS DA ETECAMP • ESCOPETA & MUNIÇÃO";
+    npcName.textContent = "PH";
+    const isPhCoringaNow = Math.random() < 0.25;
+    if (!window._phPostBuyLaugh) {
+      npcDialogue.textContent = isPhCoringaNow
+        ? PH_CORINGA_LINES[Math.floor(Math.random() * PH_CORINGA_LINES.length)]
+        : PH_NORMAL_LINES[Math.floor(Math.random() * PH_NORMAL_LINES.length)];
+    } else {
+      npcDialogue.textContent = window._phPostBuyLaugh;
+      window._phPostBuyLaugh = "";
+    }
+
+    if (kaioShopBox) {
+      kaioShopBox.classList.remove("hidden");
+      kaioShopBox.innerHTML = `<div class="kaio-shop-header">🔫 Loja Clandestina do PH • Seu Caixa: ${formatBRL(state.money)}</div>`;
+      const ownedShotgun = getItemCount("escopeta") > 0;
+      const ownedAmmo = getItemCount("bala_escopeta");
+
+      const triggerPhBuyReaction = (forceLaugh = false) => {
+        // Após comprar algo, o PH pode meter um "HAHAHAHAHAH" do nada!
+        if (forceLaugh || Math.random() < 0.62) {
+          sfx.play("coringa");
+          window._phPostBuyLaugh =
+            Math.random() < 0.5
+              ? "PH: 'Valeu, mano... HAHAHAHAHAHAHAHAHAH!! 🤡🔥 TACA BALA NESSA PORRA TODA!!'"
+              : "PH: 'Fechou, tá na mão... HAHAHAHAHAHAH!! 🤡 CARALHO, ADORO VENDER ESSA MERDA!!'";
+          const phNpc = etecNpcs.find((n) => n.id === "ph");
+          if (phNpc) {
+            spawnParticles(phNpc.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), 0xef4444, 14);
+            spawnFloatingText(phNpc.pos.clone().add(new THREE.Vector3(0, 2.6, 0)), "HAHAHAHAHAH!! 🤡", "#f87171");
+          }
+        } else {
+          window._phPostBuyLaugh = "PH: 'Tá na mão, caralho. Faz bom uso dessa porra aí.'";
+        }
+      };
+
+      // 1) Escopeta Calibre 12
+      const sgRow = document.createElement("div");
+      sgRow.className = "row-card";
+      const sgDisabled = ownedShotgun || state.money < 1150;
+      sgRow.innerHTML = `
+        <div class="row-info">
+          <span class="row-emoji">🔫</span>
+          <div>
+            <div class="row-title">Escopeta Calibre 12 ${ownedShotgun ? "✓" : "(Carregada 6/6 + 4 extras!)"}</div>
+            <div class="row-sub">${
+              ownedShotgun
+                ? `Carregada: ${state.shotgunMag}/${SHOTGUN_MAG_SIZE} • Reserva: ${ownedAmmo} bala(s).`
+                : "Pump-action braba! Vem carregada (6/6) + 4 cartuchos extras (R recarrega)."
+            }</div>
+          </div>
+        </div>
+        <button class="mini-btn green" type="button" ${sgDisabled ? "disabled" : ""}>${ownedShotgun ? "Comprada ✓" : `Comprar ${formatBRL(1150)}`}</button>
+      `;
+      sgRow.querySelector("button").addEventListener("click", () => {
+        if (ownedShotgun || state.money < 1150) return;
+        if (!canAddItemToInventory("escopeta", 1)) {
+          sfx.play("error");
+          showToast("🎒", "MOCHILA LOTADA!", "Libere espaço no Inventário (I) antes de comprar a Escopeta!");
+          return;
+        }
+        state.money -= 1150;
+        addItemToInventory("escopeta", 1);
+        state.shotgunMag = SHOTGUN_MAG_SIZE;
+        addItemToInventory("bala_escopeta", 4);
+        equipItemToHotbar("escopeta");
+        sfx.play("pump_rack");
+        showDayBanner("🔫 ESCOPETA CALIBRE 12 COMPRADA COM O PH! R RECARREGA!");
+        triggerPhBuyReaction(true);
+        updateHUD();
+        saveGame();
+        renderNpcModal();
+      });
+      kaioShopBox.appendChild(sgRow);
+
+      // 2) ÚNICA opção de compra de Balas com seletor dinâmico de quantidade (-, input numérico, +)!
+      const unitAmmoPrice = 8;
+      const savedQty = Math.max(1, Math.min(999, Math.floor(Number(window._phAmmoQty) || 8)));
+      const ammoRow = document.createElement("div");
+      ammoRow.className = "row-card";
+      ammoRow.style.flexWrap = "wrap";
+      ammoRow.style.gap = "8px";
+      ammoRow.innerHTML = `
+        <div class="row-info" style="flex:1;min-width:170px">
+          <span class="row-emoji">🔴</span>
+          <div>
+            <div class="row-title">Balas de Escopeta Cal. 12 (Você tem: ${ownedAmmo})</div>
+            <div class="row-sub">${formatBRL(unitAmmoPrice)} por cartucho • Escolha a quantidade que quiser:</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+          <button id="phAmmoMinus" class="mini-btn" type="button" style="min-width:30px;padding:6px 8px">-</button>
+          <input id="phAmmoQtyInput" class="tabua-input" type="number" min="1" max="999" value="${savedQty}" style="width:64px;text-align:center;padding:5px 6px" />
+          <button id="phAmmoPlus" class="mini-btn" type="button" style="min-width:30px;padding:6px 8px">+</button>
+          <button id="phAmmoBuyBtn" class="mini-btn green" type="button"></button>
+        </div>
+      `;
+      const qtyInput = ammoRow.querySelector("#phAmmoQtyInput");
+      const minusBtn = ammoRow.querySelector("#phAmmoMinus");
+      const plusBtn = ammoRow.querySelector("#phAmmoPlus");
+      const buyAmmoBtn = ammoRow.querySelector("#phAmmoBuyBtn");
+
+      const syncAmmoBuyUI = () => {
+        const q = Math.max(1, Math.min(999, Math.floor(Number(qtyInput.value) || 1)));
+        window._phAmmoQty = q;
+        const total = q * unitAmmoPrice;
+        buyAmmoBtn.textContent = `Comprar ${q}x (${formatBRL(total)})`;
+        buyAmmoBtn.disabled = state.money < total;
+      };
+      syncAmmoBuyUI();
+
+      minusBtn.addEventListener("click", () => {
+        const cur = Math.max(1, Math.floor(Number(qtyInput.value) || 1));
+        qtyInput.value = String(Math.max(1, cur - 1));
+        syncAmmoBuyUI();
+      });
+      plusBtn.addEventListener("click", () => {
+        const cur = Math.max(1, Math.floor(Number(qtyInput.value) || 1));
+        qtyInput.value = String(Math.min(999, cur + 1));
+        syncAmmoBuyUI();
+      });
+      qtyInput.addEventListener("input", syncAmmoBuyUI);
+      qtyInput.addEventListener("change", () => {
+        const q = Math.max(1, Math.min(999, Math.floor(Number(qtyInput.value) || 1)));
+        qtyInput.value = String(q);
+        syncAmmoBuyUI();
+      });
+      buyAmmoBtn.addEventListener("click", () => {
+        const q = Math.max(1, Math.min(999, Math.floor(Number(qtyInput.value) || 1)));
+        const total = q * unitAmmoPrice;
+        if (state.money < total) return;
+        if (!canAddItemToInventory("bala_escopeta", q)) {
+          sfx.play("error");
+          showToast("🎒", "MOCHILA LOTADA!", "Libere 1 slot no Inventário (I)!");
+          return;
+        }
+        state.money -= total;
+        addItemToInventory("bala_escopeta", q);
+        sfx.play("sell");
+        triggerPhBuyReaction(false);
+        updateHUD();
+        saveGame();
+        renderNpcModal();
+      });
+      kaioShopBox.appendChild(ammoRow);
+    }
+
+    npcActionBtn.textContent = "Conversar com PH (+20% Insanidade)";
+    npcActionBtn.onclick = () => {
+      const wasCrazy = state.isCrazy;
+      addInsanity(20);
+      if (Math.random() < 0.5) {
+        sfx.play("coringa");
+        window._phPostBuyLaugh = "PH: 'HAHAHAHAHAHAH!! PORRA, EU TÔ NORMAL CARALHO!! HAHAHAHA!!'";
+      }
+      if (wasCrazy) showToast("🤡", "ALYFFER CORINGANDO!", state.currentCoringaLine);
+      renderNpcModal();
+    };
+  } else if (currentNpcId === "pdf") {
+    const wins = Math.min(5, state.pdfWins || 0);
+    const nextRound = Math.min(5, wins + 1);
+    const nextTier = typeof getPdfFightTier === "function" ? getPdfFightTier(nextRound) : { round: nextRound, hp: 160 };
+    npcTag.textContent = `SALA 3AI • DESAFIO DO PDF (${wins}/5 VITÓRIAS)`;
+    npcName.textContent = "PDF";
+    npcDialogue.textContent = state.hasPdfUltimate
+      ? 'PDF: "Você aguentou as 5 lutas e ganhou respeito, mano! Agora já sabe usar a PDF Ultimate (tecla U). Bora tomar uma depois da aula!"'
+      : PDF_LINES[Math.floor(Math.random() * PDF_LINES.length)];
+
+    if (kaioShopBox) {
+      kaioShopBox.classList.remove("hidden");
+      kaioShopBox.innerHTML = `
+        <div class="kaio-shop-header">⚔️ Treinamento do PDF • Vitórias: ${wins}/5</div>
+        <div class="row-card">
+          <div class="row-info">
+            <span class="row-emoji">💥</span>
+            <div>
+              <div class="row-title">PDF Ultimate ${state.hasPdfUltimate ? "✓ (Desbloqueada — Tecla U)" : `(Vença 5 lutas: ${wins}/5)`}</div>
+              <div class="row-sub">Habilidade do macho opressor e pode ser usado contra certas mulheres...</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (state.hasPdfUltimate) {
+      npcActionBtn.textContent = `⚔️ Revanche com o PDF (Luta 5/5 — ${nextTier.hp} HP)`;
+      npcActionBtn.disabled = false;
+      npcActionBtn.onclick = () => {
+        closeNpcModal();
+        if (typeof startPdfFight === "function") startPdfFight(5);
+      };
+    } else {
+      npcActionBtn.textContent = `⚔️ Lutar contra o PDF — Luta ${nextRound}/5 (${nextTier.hp} HP)`;
+      npcActionBtn.disabled = false;
+      npcActionBtn.onclick = () => {
+        closeNpcModal();
+        if (typeof startPdfFight === "function") startPdfFight(nextRound);
+      };
+    }
   }
 }
 
@@ -1048,7 +1502,7 @@ function renderGuideModal() {
       if (t === "Airfryer") {
         showToast("🍟", "SKIN AIRFRYER EQUIPADA!", "Você virou uma Airfryer parada! Clique no título ou aperte G para trocar.");
       } else {
-        showToast("🏆", "TÍTULO & SKIN EQUIPADOS", `Agora você está com "${t}"!`);
+        
       }
       updateHUD();
       renderGuideModal();

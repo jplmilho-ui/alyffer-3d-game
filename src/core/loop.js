@@ -22,7 +22,7 @@ function updateSkyAndTime(dt) {
   if (state.dayMinutes >= WORK_END_MINUTES && !state.workEndNotifiedToday) {
     state.workEndNotifiedToday = true;
     showDayBanner("🌙 19:00 — EXPEDIENTE ENCERRADO! DEPOIS DAS 19H O MACHO NÃO PODE TRABALHAR!");
-    showToast("🌙", "HORA DE DESCANSAR", "Passou das 19:00! Vá dormir na cama quando quiser avançar o dia.");
+    
   }
   syncBusModelsVisibility();
   if (typeof yardBusClock !== "undefined" && yardBusClock) yardBusClock.update("pauArcado");
@@ -196,15 +196,19 @@ function updateGame(dt) {
     airfryerHintCd = 4.5;
     showToast("🍟", "MODO AIRFRYER PARADA!", "Com o título Airfryer você fica parado! Clique no título ou aperte G para trocar.");
   }
-  const inLakeWater = state.location === "yard" && player.pos.y < LAKE_WATER_Y - 0.12;
+  const inLakeWater =
+    (state.location === "yard" && player.pos.y < LAKE_WATER_Y - 0.12) ||
+    (state.location === "etec" && player.pos.y < ETEC_CREEK_WATER_Y - 0.08);
+  player.grounded = player.jumpOffset <= 0.05;
   const moving = !isAirfryerStatic && inputLen > 0.01;
-  if (moving && player.grounded && !state.ridingJaguar) {
+  if (moving && player.grounded && !state.ridingJaguar && !state.flyMode) {
     footstepAccum += dt * (state.vaselinaTimer > 0 ? 1.55 : state.energyTimer > 0 ? 1.25 : 1.0);
     if (footstepAccum >= (inLakeWater ? 0.38 : 0.34)) {
       footstepAccum = 0;
       if (inLakeWater) {
         sfx.play("splash");
-        spawnParticles(new THREE.Vector3(player.pos.x, LAKE_WATER_Y + 0.06, player.pos.z), 0xbae6fd, 5);
+        const splashSurfY = state.location === "etec" ? ETEC_CREEK_WATER_Y + 0.06 : LAKE_WATER_Y + 0.06;
+        spawnParticles(new THREE.Vector3(player.pos.x, splashSurfY, player.pos.z), 0xbae6fd, 5);
       } else {
         const isGrass = state.location === "yard" && player.pos.z < 36;
         sfx.play(isGrass ? "step_grass" : "step_hard");
@@ -232,8 +236,9 @@ function updateGame(dt) {
     const vaselinaBoost = state.vaselinaTimer > 0 ? 1.65 : 1.0;
     const rideBoost = state.ridingJaguar ? 1.58 : 1.0;
     const boostMult = (state.isCrazy ? 1.25 : 1.0) * (state.energyTimer > 0 ? 1.32 : 1.0) * vaselinaBoost * hoeSpeed;
-    const waterSlow = inLakeWater ? 0.68 : 1.0;
-    const walkSpeed = baseSpeed * boostMult * rideBoost * waterSlow * analogScale;
+    const waterSlow = inLakeWater && !state.flyMode ? 0.68 : 1.0;
+    const flyBoost = state.flyMode ? 1.55 : 1.0;
+    const walkSpeed = baseSpeed * boostMult * rideBoost * waterSlow * flyBoost * analogScale;
 
     // Sem paredes invisíveis no sítio! Limites amplos no vale; as cercas reais têm colisor pulável com Espaço!
     let minX = -66.0;
@@ -261,10 +266,10 @@ function updateGame(dt) {
       maxZ = 24.0;
       activeObstacles = terminalObstacles;
     } else if (state.location === "etec") {
-      minX = -33.2;
-      maxX = 33.2;
+      minX = -46.5;
+      maxX = 94.2;
       minZ = -28.2;
-      maxZ = 31.6;
+      maxZ = 76.6;
       activeObstacles = etecObstacles;
     } else if (state.location === "etec_inside") {
       minX = -19.4;
@@ -277,12 +282,25 @@ function updateGame(dt) {
     let finalX = THREE.MathUtils.clamp(player.pos.x + worldMove.x * walkSpeed * dt, minX, maxX);
     let finalZ = THREE.MathUtils.clamp(player.pos.z + worldMove.z * walkSpeed * dt, minZ, maxZ);
 
-    // 2-pass AABB obstacle push-out (ignora cercas desativadas e permite pular por cima das cercas!)
+    // 2-pass AABB obstacle push-out (cercas puláveis + carros sólidos com capô/teto pulável!)
+    const prevWorldY = player.pos.y;
     const canClearFence = player.jumpOffset >= 0.42;
     for (let iter = 0; iter < 2; iter++) {
       for (const obs of activeObstacles) {
         if (obs.isActive && !obs.isActive()) continue;
         if (obs.jumpable && canClearFence) continue;
+        if (typeof obs.standableTopY === "number" && prevWorldY >= obs.standableTopY - 0.5) continue;
+        if (state.flyMode) {
+          const flyClearH =
+            typeof obs.hitHeight === "number"
+              ? obs.hitHeight
+              : typeof obs.standableTopY === "number"
+                ? obs.standableTopY
+                : obs.jumpable
+                  ? 1.35
+                  : 4.8;
+          if (prevWorldY >= flyClearH - 0.25) continue;
+        }
         if (
           finalX + player.radius > obs.minX &&
           finalX - player.radius < obs.maxX &&
@@ -305,6 +323,11 @@ function updateGame(dt) {
     }
     player.pos.x = finalX;
     player.pos.z = finalZ;
+    // Mantém altura contínua ao subir no capô/teto de um carro ou descer dele caindo suavemente!
+    const movedFloorY = getFloorYAt(player.pos.x, player.pos.z);
+    if (player.jumpOffset > 0 || prevWorldY > movedFloorY + 0.35) {
+      player.jumpOffset = Math.max(0, prevWorldY - movedFloorY);
+    }
 
     const targetYaw = Math.atan2(worldMove.x, worldMove.z);
     let diff = targetYaw - player.facingYaw;
@@ -313,10 +336,30 @@ function updateGame(dt) {
     player.facingYaw += diff * Math.min(1, 14 * dt);
   }
 
-  // Física vertical do pulo (Espaço / botão Pular)
+  // Física vertical: Modo Voar (/fly — PC e Celular!) ou Pulo normal
+  const curFloorNow = getFloorYAt(player.pos.x, player.pos.z);
   if (isAirfryerStatic) {
     player.vy = 0;
     player.jumpOffset = 0;
+  } else if (state.flyMode) {
+    const flyUp = !!(keys["Space"] || (typeof touchFlyUpHeld !== "undefined" && touchFlyUpHeld));
+    const flyDown = !!(
+      keys["ShiftLeft"] ||
+      keys["ShiftRight"] ||
+      keys["ControlLeft"] ||
+      keys["ControlRight"] ||
+      keys["KeyC"] ||
+      (typeof touchFlyDownHeld !== "undefined" && touchFlyDownHeld)
+    );
+    const flyVertSpd = 10.5;
+    const isIndoorFly = state.location === "room" || state.location === "basement" || state.location === "etec_inside";
+    const maxFlyOff = isIndoorFly ? 2.15 : 42.0;
+    player.vy = 0;
+    if (flyUp) player.jumpOffset = Math.min(maxFlyOff, player.jumpOffset + flyVertSpd * dt);
+    if (flyDown) player.jumpOffset = Math.max(0, player.jumpOffset - flyVertSpd * dt);
+    if (player.jumpOffset > 0.25 && Math.random() < (moving || flyUp ? 0.32 : 0.12)) {
+      spawnParticles(new THREE.Vector3(player.pos.x, curFloorNow + player.jumpOffset + 0.15, player.pos.z), 0x7dd3fc, 1);
+    }
   } else if (player.jumpOffset > 0 || player.vy !== 0) {
     player.vy -= 24.0 * dt;
     player.jumpOffset += player.vy * dt;
@@ -325,7 +368,8 @@ function updateGame(dt) {
       player.vy = 0;
     }
   }
-  player.pos.y = getFloorYAt(player.pos.x, player.pos.z) + player.jumpOffset;
+  player.pos.y = curFloorNow + player.jumpOffset;
+  player.grounded = player.jumpOffset <= 0.05;
 
   // Animate Macho Character & Title Skins
   if (state.firstPerson) {
@@ -518,8 +562,10 @@ function updateGame(dt) {
         rightShin.rotation.z = THREE.MathUtils.lerp(rightShin.rotation.z, 0, 14 * dt);
       }
       if (modelRoot) {
-        modelRoot.position.y = THREE.MathUtils.lerp(modelRoot.position.y, 0, 14 * dt);
-        modelRoot.rotation.x = THREE.MathUtils.lerp(modelRoot.rotation.x, 0.06, 10 * dt);
+        const flyHoverY = state.flyMode ? Math.sin(state.animTime * 4.5) * 0.08 : 0;
+        const flyLeanX = state.flyMode ? (moving ? 0.28 : 0.08) : 0.06;
+        modelRoot.position.y = THREE.MathUtils.lerp(modelRoot.position.y, flyHoverY, 10 * dt);
+        modelRoot.rotation.x = THREE.MathUtils.lerp(modelRoot.rotation.x, flyLeanX, 10 * dt);
       }
     } else if (moving) {
       leftLeg.rotation.z = THREE.MathUtils.lerp(leftLeg.rotation.z, 0, 14 * dt);
@@ -844,6 +890,35 @@ function updateGame(dt) {
   // Animate Chickens & Dog Caramelo in the yard
   if (state.location === "yard") {
     chickens.forEach((ch, idx) => {
+      if (ch.blastTimer > 0 && ch.blastVel) {
+        ch.blastTimer -= dt;
+        ch.blastVel.y -= 24.0 * dt;
+        ch.mesh.position.x = THREE.MathUtils.clamp(ch.mesh.position.x + ch.blastVel.x * dt, -34.0, 28.0);
+        ch.mesh.position.z = THREE.MathUtils.clamp(ch.mesh.position.z + ch.blastVel.z * dt, -30.0, 32.0);
+        ch.mesh.position.y += ch.blastVel.y * dt;
+        ch.mesh.rotation.x += (ch.blastSpinX || 10) * dt;
+        ch.mesh.rotation.z += (ch.blastSpinZ || -9) * dt;
+        const chFloor = Math.max(0, getFloorYAt(ch.mesh.position.x, ch.mesh.position.z));
+        if (ch.mesh.position.y <= chFloor) {
+          ch.mesh.position.y = chFloor;
+          if (Math.abs(ch.blastVel.y) > 2.2) {
+            ch.blastVel.y = Math.abs(ch.blastVel.y) * 0.45;
+          } else {
+            ch.blastVel.y = 0;
+          }
+          ch.blastVel.x *= Math.pow(0.08, dt);
+          ch.blastVel.z *= Math.pow(0.08, dt);
+        }
+        if (ch.blastTimer <= 0 && ch.mesh.position.y <= chFloor + 0.05) {
+          ch.blastTimer = 0;
+          ch.mesh.position.y = 0;
+          ch.mesh.rotation.x = 0;
+          ch.mesh.rotation.z = 0;
+          ch.wait = 0.2;
+          ch.target.copy(ch.home);
+        }
+        return;
+      }
       if (ch.wait > 0) {
         ch.wait -= dt;
         ch.mesh.position.y = 0;
@@ -948,7 +1023,7 @@ function updateGame(dt) {
             sfx.play("roar");
             sfx.play("bark");
             showDayBanner("😡 O ORELHA FICOU FURIOSO! CORRE QUE É HITKILL!");
-            showToast("🐕😡", "ORELHA FURIOSO!", "Ele levantou com sangue nos olhos e tá correndo pra te matar (HITKILL)!");
+            
           }
         }
       } else if (dogOrelha.angry) {
@@ -1002,7 +1077,7 @@ function updateGame(dt) {
             dogOrelha.eyeMat.emissive.setHex(0x000000);
             dogOrelha.eyeMat.emissiveIntensity = 0;
           }
-          showToast("🐕", "ORELHA SE ACALMOU", "O Orelha cansou de correr atrás de você e voltou pro quintal.");
+          
         }
       } else {
         dogOrelha.mesh.rotation.x = THREE.MathUtils.lerp(dogOrelha.mesh.rotation.x, 0, 12 * dt);
@@ -1074,6 +1149,44 @@ function updateGame(dt) {
         }
 
         const gPos = g.mesh.position;
+        if (g.blastTimer > 0 && g.blastVel) {
+          g.blastTimer -= dt;
+          g.blastVel.y -= 23.0 * dt;
+          let gx = gPos.x + g.blastVel.x * dt;
+          let gz = gPos.z + g.blastVel.z * dt;
+          const glx = gx - LAKE_CENTER_X;
+          const glz = gz - LAKE_CENTER_Z;
+          const gld = Math.hypot(glx, glz);
+          if (gld > 12.5) {
+            gx = LAKE_CENTER_X + (glx / gld) * 12.5;
+            gz = LAKE_CENTER_Z + (glz / gld) * 12.5;
+            g.blastVel.x *= -0.45;
+            g.blastVel.z *= -0.45;
+          }
+          gPos.x = gx;
+          gPos.z = gz;
+          gPos.y += g.blastVel.y * dt;
+          g.mesh.rotation.x += (g.blastSpinX || 8) * dt;
+          g.mesh.rotation.z += (g.blastSpinZ || -8) * dt;
+          const gLandY = Math.max(getFloorYAt(gPos.x, gPos.z) + 0.05, LAKE_WATER_Y - 0.12);
+          if (gPos.y <= gLandY) {
+            gPos.y = gLandY;
+            if (Math.abs(g.blastVel.y) > 2.4) {
+              g.blastVel.y = Math.abs(g.blastVel.y) * 0.42;
+              sfx.play("splash");
+              spawnParticles(gPos.clone(), 0xbae6fd, 10);
+            } else {
+              g.blastVel.y = 0;
+            }
+            g.blastVel.x *= Math.pow(0.06, dt);
+            g.blastVel.z *= Math.pow(0.06, dt);
+          }
+          if (g.blastTimer <= 0 && gPos.y <= gLandY + 0.08) {
+            g.blastTimer = 0;
+            g.mesh.rotation.x = 0;
+            g.mesh.rotation.z = 0;
+          }
+        } else {
         const distPlayerToLake = Math.hypot(player.pos.x - LAKE_CENTER_X, player.pos.z - LAKE_CENTER_Z);
         const distToPlayer = distXZ(gPos, player.pos);
         const shouldAggro = !state.isSleeping && state.mode === "playing" && (distPlayerToLake < 10.6 || distToPlayer < 8.8);
@@ -1196,6 +1309,7 @@ function updateGame(dt) {
             return;
           }
         }
+        }
       }
     }
 
@@ -1292,7 +1406,7 @@ function updateGame(dt) {
       }
       if (state.jaguar.burnTimer > 0) {
         state.jaguar.burnTimer = Math.max(0, state.jaguar.burnTimer - dt);
-        state.jaguar.hp = Math.max(0, state.jaguar.hp - (18 / 3) * dt);
+        state.jaguar.hp = Math.max(0, state.jaguar.hp - ((HOES.fogo.burnDamage || 11) / 3) * dt);
         if (Math.random() < 0.3) spawnParticles(jpos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xf97316, 2);
         if (state.jaguar.hp <= 0) {
           defeatJaguar("player");
@@ -1300,14 +1414,45 @@ function updateGame(dt) {
         }
       }
 
-      const jagSpeed = 4.6 * speedMult;
-      if (dist > 1.3) {
-        const b = getFarmBounds();
-        jpos.x = THREE.MathUtils.clamp(jpos.x + (dx / dist) * jagSpeed * dt, b.minX, b.maxX);
-        jpos.z = THREE.MathUtils.clamp(jpos.z + (dz / dist) * jagSpeed * dt, -28.5, 28.5);
+      if (jaguarEntity.blastTimer > 0 && jaguarEntity.blastVel) {
+        jaguarEntity.blastTimer -= dt;
+        jaguarEntity.blastVel.y -= 23.0 * dt;
+        const bJag = getFarmBounds();
+        jpos.x = THREE.MathUtils.clamp(jpos.x + jaguarEntity.blastVel.x * dt, bJag.minX + 0.5, bJag.maxX - 0.5);
+        jpos.z = THREE.MathUtils.clamp(jpos.z + jaguarEntity.blastVel.z * dt, -30.0, 32.0);
+        jpos.y += jaguarEntity.blastVel.y * dt;
+        jaguarEntity.mesh.rotation.x += (jaguarEntity.blastSpinX || 9) * dt;
+        jaguarEntity.mesh.rotation.z += (jaguarEntity.blastSpinZ || -9) * dt;
+        const jFloor = getYardEntityFloorY(jpos.x, jpos.z);
+        if (jpos.y <= jFloor) {
+          jpos.y = jFloor;
+          if (Math.abs(jaguarEntity.blastVel.y) > 2.4) {
+            jaguarEntity.blastVel.y = Math.abs(jaguarEntity.blastVel.y) * 0.44;
+            sfx.play("dig");
+            spawnParticles(jpos.clone(), 0xd6b588, 8);
+          } else {
+            jaguarEntity.blastVel.y = 0;
+          }
+          jaguarEntity.blastVel.x *= Math.pow(0.06, dt);
+          jaguarEntity.blastVel.z *= Math.pow(0.06, dt);
+        }
+        if (jaguarEntity.blastTimer <= 0 && jpos.y <= jFloor + 0.08) {
+          jaguarEntity.blastTimer = 0;
+          jaguarEntity.mesh.rotation.x = 0;
+          jaguarEntity.mesh.rotation.z = 0;
+        }
+      } else {
+        jaguarEntity.mesh.rotation.x = THREE.MathUtils.lerp(jaguarEntity.mesh.rotation.x, 0, 12 * dt);
+        jaguarEntity.mesh.rotation.z = THREE.MathUtils.lerp(jaguarEntity.mesh.rotation.z, 0, 12 * dt);
+        const jagSpeed = 4.6 * speedMult;
+        if (dist > 1.3) {
+          const b = getFarmBounds();
+          jpos.x = THREE.MathUtils.clamp(jpos.x + (dx / dist) * jagSpeed * dt, b.minX, b.maxX);
+          jpos.z = THREE.MathUtils.clamp(jpos.z + (dz / dist) * jagSpeed * dt, -28.5, 28.5);
+        }
+        jaguarEntity.mesh.rotation.y = Math.atan2(dx, dz);
+        jpos.y = THREE.MathUtils.lerp(jpos.y, getYardEntityFloorY(jpos.x, jpos.z), 10 * dt);
       }
-      jaguarEntity.mesh.rotation.y = Math.atan2(dx, dz);
-      jpos.y = THREE.MathUtils.lerp(jpos.y, getYardEntityFloorY(jpos.x, jpos.z), 10 * dt);
       // Animação de corrida e flash ao levar enxadada
       const runCycle = Math.sin(state.animTime * 15 * speedMult);
       jaguarEntity.legs[0].rotation.x = runCycle * 0.65;
@@ -1500,6 +1645,38 @@ function updateGame(dt) {
     // Animais pastando
     livestockEntities.forEach((ent) => {
       const a = ent.animal;
+      if (ent.blastTimer > 0 && ent.blastVel) {
+        ent.blastTimer -= dt;
+        ent.blastVel.y -= 23.0 * dt;
+        const bFarm = getFarmBounds();
+        ent.mesh.position.x = THREE.MathUtils.clamp(ent.mesh.position.x + ent.blastVel.x * dt, bFarm.minX + 1, bFarm.maxX - 1);
+        ent.mesh.position.z = THREE.MathUtils.clamp(ent.mesh.position.z + ent.blastVel.z * dt, -30.0, 32.0);
+        ent.mesh.position.y += ent.blastVel.y * dt;
+        ent.mesh.rotation.x += (ent.blastSpinX || 8) * dt;
+        ent.mesh.rotation.z += (ent.blastSpinZ || -8) * dt;
+        const aFloor = Math.max(0, getFloorYAt(ent.mesh.position.x, ent.mesh.position.z));
+        if (ent.mesh.position.y <= aFloor) {
+          ent.mesh.position.y = aFloor;
+          if (Math.abs(ent.blastVel.y) > 2.2) {
+            ent.blastVel.y = Math.abs(ent.blastVel.y) * 0.42;
+            sfx.play("dig");
+          } else {
+            ent.blastVel.y = 0;
+          }
+          ent.blastVel.x *= Math.pow(0.08, dt);
+          ent.blastVel.z *= Math.pow(0.08, dt);
+        }
+        a.x = ent.mesh.position.x;
+        a.z = ent.mesh.position.z;
+        if (ent.blastTimer <= 0 && ent.mesh.position.y <= aFloor + 0.06) {
+          ent.blastTimer = 0;
+          ent.mesh.position.y = 0;
+          ent.mesh.rotation.x = 0;
+          ent.mesh.rotation.z = 0;
+          ent.wait = 0.2;
+        }
+        return;
+      }
       if (ent.woolGroup) ent.woolGroup.visible = !a.sheared;
       ent.mesh.scale.setScalar(a.isBaby ? 0.65 : 1);
       ent.readyHalo.visible = !!a.hasProduct;
@@ -1573,7 +1750,7 @@ function updateGame(dt) {
   if (state.location === "etec" && etecBall && etecBall.mesh) {
     const bPos = etecBall.mesh.position;
     if (etecBall.scoredCd > 0) etecBall.scoredCd = Math.max(0, etecBall.scoredCd - dt);
-    const groundY = bPos.x < 15.5 ? 0.385 : 0.405;
+    const groundY = bPos.x > -15.5 ? 0.385 : 0.405;
     const bdx = bPos.x - player.pos.x;
     const bdz = bPos.z - player.pos.z;
     const bDist = Math.hypot(bdx, bdz);
@@ -1618,17 +1795,17 @@ function updateGame(dt) {
         }
       }
 
-      // Rebote direto na parede do prédio onde a rede está colada (x = 11.0)!
-      if (bPos.x < 11.28) {
-        bPos.x = 11.28;
-        etecBall.vx = Math.abs(etecBall.vx) * 0.62;
+      // Rebote direto na parede oeste do prédio onde a rede está colada (x = -11.0)!
+      if (bPos.x > -11.28) {
+        bPos.x = -11.28;
+        etecBall.vx = -Math.abs(etecBall.vx) * 0.62;
       }
 
-      // Cesta! Bola descendo pelo aro colado na parede
+      // Cesta! Bola descendo pelo aro colado na parede oeste
       const rimDist = Math.hypot(bPos.x - ETEC_HOOP_RIM.x, bPos.z - ETEC_HOOP_RIM.z);
       if (etecBall.vy < 0 && etecBall.scoredCd <= 0 && rimDist < 0.52 && Math.abs(bPos.y - ETEC_HOOP_RIM.y) < 0.54) {
         etecBall.scoredCd = 1.6;
-        etecBall.vx = 0.85;
+        etecBall.vx = -0.85;
         etecBall.vz *= 0.2;
         sfx.play("goal");
         spawnParticles(ETEC_HOOP_RIM.clone(), 0xf97316, 24);
@@ -1646,12 +1823,12 @@ function updateGame(dt) {
         }
       }
 
-      if (bPos.x < 11.28) {
-        bPos.x = 11.28;
-        etecBall.vx = Math.abs(etecBall.vx) * 0.68;
-      } else if (bPos.x > 30.6) {
-        bPos.x = 30.6;
+      if (bPos.x > -11.28) {
+        bPos.x = -11.28;
         etecBall.vx = -Math.abs(etecBall.vx) * 0.68;
+      } else if (bPos.x < -30.6) {
+        bPos.x = -30.6;
+        etecBall.vx = Math.abs(etecBall.vx) * 0.68;
       }
       if (bPos.z < -3.05) {
         bPos.z = -3.05;
@@ -1686,7 +1863,7 @@ function updateGame(dt) {
         state.maluquinho.announced = true;
         sfx.play("maluquinho");
         showDayBanner("🍲 CUIDADO! O MENINO MALUQUINHO APARECEU NO TERMINAL À NOITE!");
-        showToast("🍲", "MENINO MALUQUINHO!", "Ele está te perseguindo e atormentando no Terminal! Pegue o 402 ou o trem!");
+        
       }
     }
     const mx = maluquinhoEntity.mesh.position.x;
@@ -1835,7 +2012,23 @@ function updateGame(dt) {
     if (maluquinhoBubble) maluquinhoBubble.classList.add("hidden");
   }
 
-  // Botão secundário "Chutar" aparece perto do Orelha (Sítio) OU do Menino Maluquinho (Terminal)
+  // Cooldown e botão HUD da habilidade PDF Ultimate (Tecla U)
+  if (state.pdfUltimateCd > 0) {
+    state.pdfUltimateCd = Math.max(0, state.pdfUltimateCd - dt);
+  }
+  if (typeof pdfUltimateBtn !== "undefined" && pdfUltimateBtn) {
+    const showPdfBtn = !!state.hasPdfUltimate && state.mode === "playing";
+    pdfUltimateBtn.classList.toggle("hidden", !showPdfBtn);
+    if (showPdfBtn && typeof pdfUltimateLabel !== "undefined" && pdfUltimateLabel) {
+      pdfUltimateLabel.textContent =
+        state.pdfUltimateCd > 0
+          ? `💥 PDF Ultimate (${Math.ceil(state.pdfUltimateCd)}s)`
+          : "💥 PDF Ultimate";
+      pdfUltimateBtn.disabled = state.pdfUltimateCd > 0;
+    }
+  }
+
+  // Botão secundário "Chutar" aparece perto do Orelha (Sítio), Menino Maluquinho (Terminal) OU Filipe (Parque da ETEC)
   if (kickDogBtn) {
     const nearOrelha = state.location === "yard" && dogOrelha && distXZ(player.pos, dogOrelha.mesh.position) < 3.0;
     const nearMalu =
@@ -1844,10 +2037,20 @@ function updateGame(dt) {
       maluquinhoEntity &&
       !maluquinhoEntity.ragdoll &&
       distXZ(player.pos, maluquinhoEntity.mesh.position) < 3.4;
-    kickDogBtn.classList.toggle("hidden", !(nearOrelha || nearMalu));
+    const nearFilipe =
+      state.location === "etec" &&
+      filipeEntity &&
+      !filipeEntity.bossMode &&
+      !filipeEntity.ragdoll &&
+      distXZ(player.pos, filipeEntity.mesh.position) < 3.4;
+    kickDogBtn.classList.toggle("hidden", !(nearOrelha || nearMalu || nearFilipe));
     const kickLbl = kickDogBtn.querySelector(".kick-label");
     if (kickLbl) {
-      kickLbl.textContent = nearMalu ? "🦵 Chutar o Maluquinho" : "🦵 Chutar o Orelha";
+      kickLbl.textContent = nearMalu
+        ? "🦵 Chutar o Maluquinho"
+        : nearFilipe
+          ? "🦵 Chutar o Filipe"
+          : "🦵 Chutar o Orelha";
     }
   }
 
@@ -1865,6 +2068,48 @@ function updateGame(dt) {
       !(heldNow && heldNow.seedCropId);
     quickBuySeedBtn.classList.toggle("hidden", !showQuickSeed);
   }
+
+  // Sincroniza botões rápidos mobile (Recarregar, Montar Onça, Especial F, Reproduzir, Celular)
+  const heldMob = typeof getHeldItem === "function" ? getHeldItem() : null;
+  if (typeof touchReloadBtn !== "undefined" && touchReloadBtn) {
+    const showReload = !!(heldMob && heldMob.id === "escopeta" && state.mode === "playing");
+    touchReloadBtn.classList.toggle("hidden", !showReload);
+  }
+  if (typeof touchMountBtn !== "undefined" && touchMountBtn) {
+    const canM = state.mode === "playing" && (state.ridingJaguar || (typeof canMountTamedJaguar === "function" && canMountTamedJaguar()));
+    touchMountBtn.classList.toggle("hidden", !canM);
+    if (canM && typeof touchMountLabel !== "undefined" && touchMountLabel) {
+      touchMountLabel.textContent = state.ridingJaguar ? "Descer" : "Montar";
+    }
+  }
+  if (typeof touchSpecialFBtn !== "undefined" && touchSpecialFBtn) {
+    let fText = "";
+    if (state.mode === "playing") {
+      if (state.ridingJaguar) fText = "Viajar";
+      else if (state.isLambiHomem && state.location === "etec_inside" && ctx && ctx.type === "npc" && ctx.npc) fText = "Lamber";
+      else if (ctx && ctx.plot && ctx.plot.stage === "growing" && (state.kaioAdubo > 0 || state.kaioSuperAdubo > 0)) fText = "Adubar";
+    }
+    touchSpecialFBtn.classList.toggle("hidden", !fText);
+    if (fText && typeof touchSpecialFLabel !== "undefined" && touchSpecialFLabel) {
+      touchSpecialFLabel.textContent = fText;
+    }
+  }
+  if (typeof touchBreedBtn !== "undefined" && touchBreedBtn) {
+    const canBreed = state.mode === "playing" && !!ctx && (ctx.type === "animal" || ctx.type === "coop");
+    touchBreedBtn.classList.toggle("hidden", !canBreed);
+  }
+  if (typeof touchPhoneBtn !== "undefined" && touchPhoneBtn) {
+    const hasPhone = state.mode === "playing" && typeof getItemCount === "function" && getItemCount("celular") > 0;
+    touchPhoneBtn.classList.toggle("hidden", !hasPhone);
+  }
+  const touchActLbl = document.getElementById("touchActionLabel");
+  if (touchActLbl) {
+    if (heldMob && heldMob.id === "escopeta") touchActLbl.textContent = "ATIRAR";
+    else if (heldMob && (heldMob.id === "bomba_caseira" || heldMob.id === "ovo_caipira")) touchActLbl.textContent = "JOGAR";
+    else if (ctx) touchActLbl.textContent = "USAR";
+    else touchActLbl.textContent = "AGIR";
+  }
+
   const sig = ctx ? `${ctx.key}|${ctx.text}` : "";
   if (sig !== lastCtxSignature) {
     lastCtxSignature = sig;
@@ -1906,6 +2151,34 @@ function updateAmbient(dt) {
     }
     for (let i = 0; i < etecNpcs.length; i++) {
       const npc = etecNpcs[i];
+      if (npc.blastTimer > 0 && npc.blastVel) {
+        npc.blastTimer -= dt;
+        npc.blastVel.y -= 23.0 * dt;
+        npc.mesh.position.x = THREE.MathUtils.clamp(npc.mesh.position.x + npc.blastVel.x * dt, -19.0, 19.0);
+        npc.mesh.position.z = THREE.MathUtils.clamp(npc.mesh.position.z + npc.blastVel.z * dt, -35.0, 64.5);
+        npc.mesh.position.y = Math.min(3.4, npc.mesh.position.y + npc.blastVel.y * dt);
+        npc.mesh.rotation.x += (npc.blastSpinX || 9) * dt;
+        npc.mesh.rotation.z += (npc.blastSpinZ || -9) * dt;
+        if (npc.mesh.position.y <= 0) {
+          npc.mesh.position.y = 0;
+          if (Math.abs(npc.blastVel.y) > 2.2) {
+            npc.blastVel.y = Math.abs(npc.blastVel.y) * 0.42;
+            sfx.play("dig");
+          } else {
+            npc.blastVel.y = 0;
+          }
+          npc.blastVel.x *= Math.pow(0.06, dt);
+          npc.blastVel.z *= Math.pow(0.06, dt);
+        }
+        if (npc.blastTimer <= 0 && npc.mesh.position.y <= 0.06) {
+          npc.blastTimer = 0;
+          npc.mesh.rotation.x = 0;
+        }
+        continue;
+      }
+      npc.mesh.position.x = THREE.MathUtils.lerp(npc.mesh.position.x, npc.pos.x, Math.min(1, 3.2 * dt));
+      npc.mesh.position.z = THREE.MathUtils.lerp(npc.mesh.position.z, npc.pos.z, Math.min(1, 3.2 * dt));
+      npc.mesh.rotation.x = THREE.MathUtils.lerp(npc.mesh.rotation.x, 0, Math.min(1, 10 * dt));
       const down = isNpcKnockedOut(npc.id);
       npc.mesh.rotation.z = THREE.MathUtils.lerp(npc.mesh.rotation.z, down ? Math.PI / 2 : 0, Math.min(1, 10 * dt));
       npc.mesh.position.y = THREE.MathUtils.lerp(npc.mesh.position.y, down ? 0.42 : 0, Math.min(1, 10 * dt));
@@ -1920,10 +2193,10 @@ function updateAmbient(dt) {
   // Portão automático do estacionamento da ETECAMP + Sala de Automação (teto, robô e esteira!)
   if (state.location === "etec") {
     if (etecAutoGateMesh && etecAutoGateCollider) {
-      const distGate = Math.hypot(player.pos.x - -24.0, player.pos.z - 20.0);
+      const distGate = Math.hypot(player.pos.x - 24.0, player.pos.z - 20.0);
       const targetOpen = distGate < 6.0 ? 1 : 0;
       etecAutoGateOpen += (targetOpen - etecAutoGateOpen) * Math.min(1, dt * 4.5);
-      const gateX = -24.0 - etecAutoGateOpen * 7.2;
+      const gateX = 24.0 + etecAutoGateOpen * 5.8;
       etecAutoGateMesh.position.x = gateX;
       etecAutoGateCollider.minX = gateX - 4.0;
       etecAutoGateCollider.maxX = gateX + 4.0;
@@ -1935,9 +2208,914 @@ function updateAmbient(dt) {
     }
     if (etecAutoRoofGroup) {
       const insideAuto =
-        player.pos.x >= 16.2 && player.pos.x <= 32.8 && player.pos.z >= -27.2 && player.pos.z <= -14.2;
+        player.pos.x >= -32.8 && player.pos.x <= -16.2 && player.pos.z >= -27.2 && player.pos.z <= -14.2;
       etecAutoRoofGroup.visible = !insideAuto;
     }
+    // NPC Filipe no Parquinho: fica mais vermelho e bravo a cada chute e no chute 50 vira BOSS VOADOR DE 500 HP!
+    if (filipeEntity) {
+      const f = filipeEntity;
+      const fPos = f.mesh.position;
+
+      if (f.bossMode) {
+        // === FILIPE TA PUTASSO!!! (500 HP): VOA, SOLTA ESFERAS DE FOGO VERMELHAS, SUPER BOLA DE FOGO ENORME & CAI NO SOCO COM O MARCELO! ===
+        f.swoopClock = (f.swoopClock || 0) + dt;
+        const speedMult = f.slowTimer > 0 ? 0.45 : 1.0;
+        if (f.slowTimer > 0) f.slowTimer = Math.max(0, f.slowTimer - dt);
+        if (f.burnTimer > 0) {
+          f.burnTimer = Math.max(0, f.burnTimer - dt);
+          f.hp = Math.max(0, f.hp - ((HOES.fogo.burnDamage || 11) / 3) * dt);
+          if (Math.random() < 0.35) spawnParticles(fPos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xef4444, 2);
+          if (f.hp <= 0) {
+            defeatFilipeBoss(false);
+          } else {
+            updateHUD();
+          }
+        }
+
+        if (f.bossMode) {
+          const enraged = f.hp <= 250;
+          const mActive =
+            typeof marceloFightEntity !== "undefined" &&
+            marceloFightEntity &&
+            marceloFightEntity.active &&
+            marceloFightEntity.phase !== "victory";
+          const m = mActive ? marceloFightEntity : null;
+          const tgtPos = m ? m.mesh.position : player.pos;
+          const tgtAimY = m ? m.mesh.position.y + 1.35 : player.pos.y + 1.15;
+
+          const spawnFilipeRedOrb = (origin, dirVec, isSuper = false) => {
+            const fbGroup = new THREE.Group();
+            const rCore = isSuper ? 0.92 : 0.3;
+            const rOuter = isSuper ? 1.42 : 0.46;
+            const fbCore = new THREE.Mesh(
+              new THREE.SphereGeometry(rCore, 12, 10),
+              new THREE.MeshBasicMaterial({ color: isSuper ? 0xfca5a5 : 0xff6b6b })
+            );
+            const fbShell = new THREE.Mesh(
+              new THREE.SphereGeometry(rOuter, 12, 10),
+              new THREE.MeshBasicMaterial({ color: isSuper ? 0xb91c1c : 0xdc2626, transparent: true, opacity: 0.78 })
+            );
+            fbGroup.add(fbCore, fbShell);
+            if (isSuper) {
+              const fbRing = new THREE.Mesh(
+                new THREE.TorusGeometry(1.55, 0.09, 8, 22),
+                new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 })
+              );
+              fbGroup.add(fbRing);
+            }
+            fbGroup.position.copy(origin);
+            scene.add(fbGroup);
+
+            const fbSpeed = isSuper ? 15.0 : enraged ? 20.0 : 17.5;
+            filipeFireballs.push({
+              mesh: fbGroup,
+              vel: new THREE.Vector3(dirVec.x * fbSpeed, dirVec.y * fbSpeed, dirVec.z * fbSpeed),
+              life: isSuper ? 4.4 : 3.4,
+              location: "etec",
+              isSuper,
+              hitRadius: isSuper ? 1.85 : 1.0,
+              dmgPlayer: isSuper ? 30 : 16,
+              dmgMarcelo: isSuper ? 56 : 14,
+            });
+          };
+
+          const inMeleeDuel = m && m.phase === "melee";
+          if (f.blastTimer > 0 && f.blastVel) {
+            f.blastTimer -= dt;
+            fPos.x = THREE.MathUtils.clamp(fPos.x + f.blastVel.x * dt, -42.0, 92.0);
+            fPos.z = THREE.MathUtils.clamp(fPos.z + f.blastVel.z * dt, -26.0, 74.0);
+            fPos.y = Math.max(getFloorYAt(fPos.x, fPos.z) + 1.2, Math.min(24.0, fPos.y + f.blastVel.y * dt));
+            f.blastVel.multiplyScalar(Math.pow(0.18, dt));
+            if (f.bodyGroup) {
+              f.bodyGroup.rotation.x += (f.blastSpinX || 10) * dt;
+              f.bodyGroup.rotation.z += (f.blastSpinZ || -10) * dt;
+            }
+            if (f.blastTimer <= 0 && f.bodyGroup) {
+              f.bodyGroup.rotation.set(0, 0, 0);
+            }
+          } else if (f.superChargeTimer > 0) {
+            f.superChargeTimer -= dt;
+            fPos.y = THREE.MathUtils.lerp(fPos.y, Math.max(5.2, fPos.y), 3.0 * dt);
+            if (f.superChargeOrb) {
+              f.superChargeOrb.visible = true;
+              const prog = 1 - Math.max(0, f.superChargeTimer / 1.45);
+              f.superChargeOrb.scale.setScalar(0.35 + prog * 0.85);
+              f.superChargeOrb.rotation.y += dt * 5.0;
+              f.superChargeOrb.rotation.x += dt * 3.5;
+            }
+            f.lArm.rotation.x = -3.0;
+            f.rArm.rotation.x = -3.0;
+            f.lArm.rotation.z = 0.25;
+            f.rArm.rotation.z = -0.25;
+            if (Math.random() < 0.65) {
+              spawnParticles(fPos.clone().add(new THREE.Vector3(0, 2.7, 0)), 0xdc2626, 2);
+            }
+            if (f.superChargeTimer <= 0) {
+              if (f.superChargeOrb) f.superChargeOrb.visible = false;
+              const origin = fPos.clone().add(new THREE.Vector3(0, 2.6, 0));
+              const dir = new THREE.Vector3(tgtPos.x - origin.x, tgtAimY - origin.y, tgtPos.z - origin.z).normalize();
+              spawnFilipeRedOrb(origin, dir, true);
+              sfx.play("roar");
+              spawnParticles(origin, 0xef4444, 24);
+              spawnFloatingText(fPos.clone().add(new THREE.Vector3(0, 2.1, 0)), "🔥🔴 SUPER BOLA DE FOGO!!", "#ef4444");
+              f.fireballCd = 1.6;
+            }
+          } else if (inMeleeDuel) {
+            if (f.superChargeOrb) f.superChargeOrb.visible = false;
+            const dToM = distXZ(fPos, m.mesh.position);
+            const targetSpot = m.mesh.position.clone().add(
+              new THREE.Vector3(Math.cos(state.animTime * 4.2) * 1.45, 0.25, Math.sin(state.animTime * 4.2) * 1.45)
+            );
+            fPos.x = THREE.MathUtils.lerp(fPos.x, targetSpot.x, Math.min(1, 7.5 * dt));
+            fPos.z = THREE.MathUtils.lerp(fPos.z, targetSpot.z, Math.min(1, 7.5 * dt));
+            fPos.y = THREE.MathUtils.lerp(fPos.y, m.mesh.position.y + 0.15, Math.min(1, 6.5 * dt));
+            const punchCycle = Math.sin(state.animTime * 26);
+            f.lArm.rotation.x = -1.55 + punchCycle * 0.95;
+            f.rArm.rotation.x = -1.55 - punchCycle * 0.95;
+            f.lArm.rotation.z = 0.25;
+            f.rArm.rotation.z = -0.25;
+            f.meleeCd = Math.max(0, (f.meleeCd || 0) - dt);
+            if (dToM < 2.5 && f.meleeCd <= 0) {
+              f.meleeCd = 0.58;
+              sfx.play("hit");
+              const midPt = fPos.clone().lerp(m.mesh.position, 0.5).add(new THREE.Vector3(0, 1.1, 0));
+              spawnParticles(midPt, 0xfef08a, 10);
+              spawnParticles(midPt, 0xef4444, 6);
+              damageMarceloBoss(15, midPt);
+            }
+          } else {
+            if (f.superChargeOrb) f.superChargeOrb.visible = false;
+            const swoopPhase = f.swoopClock % 9.5;
+            const isSwooping = !m && swoopPhase > 6.8;
+            f.flyAngle = (f.flyAngle || 0) + dt * (enraged ? 1.2 : 0.85) * speedMult;
+            const orbitR = m ? 11.5 : isSwooping ? 3.2 : enraged ? 6.8 : 8.2;
+            const desiredX = THREE.MathUtils.clamp(tgtPos.x + Math.cos(f.flyAngle) * orbitR, -36.0, 88.0);
+            const desiredZ = THREE.MathUtils.clamp(tgtPos.z + Math.sin(f.flyAngle) * orbitR, -22.0, 70.0);
+            const baseGround = Math.max(0.05, getFloorYAt(desiredX, desiredZ));
+            const hoverY = isSwooping
+              ? baseGround + 1.45 + Math.sin(state.animTime * 6) * 0.25
+              : baseGround + (m ? 5.2 : enraged ? 4.4 : 3.8) + Math.sin(state.animTime * 3.8) * 0.7;
+
+            const flySpd = (enraged ? 6.8 : 5.2) * speedMult;
+            fPos.x = THREE.MathUtils.lerp(fPos.x, desiredX, Math.min(1, flySpd * 0.45 * dt));
+            fPos.z = THREE.MathUtils.lerp(fPos.z, desiredZ, Math.min(1, flySpd * 0.45 * dt));
+            fPos.y = THREE.MathUtils.lerp(fPos.y, hoverY, Math.min(1, 3.6 * dt));
+
+            f.lArm.rotation.x = -1.65 + Math.sin(state.animTime * 11) * 0.28;
+            f.rArm.rotation.x = -1.65 - Math.sin(state.animTime * 11) * 0.28;
+            f.lArm.rotation.z = 0.42;
+            f.rArm.rotation.z = -0.42;
+
+            f.specialCd = (f.specialCd || 5.5) - dt;
+            if (f.specialCd <= 0 && state.mode === "playing") {
+              f.specialCd = enraged ? 6.5 : 8.5;
+              f.superChargeTimer = 1.45;
+              sfx.play("roar");
+              spawnFloatingText(
+                fPos.clone().add(new THREE.Vector3(0, 2.0, 0)),
+                m ? "🔥🤬 SEGURA ESSA, PROFESSOR!!" : "🔥🤬 CARREGANDO SUPER BOLA DE FOGO!!",
+                "#ef4444"
+              );
+            } else {
+              f.fireballCd = (f.fireballCd || 0) - dt;
+              if (f.fireballCd <= 0 && state.mode === "playing") {
+                f.fireballCd = (enraged ? 1.2 : 1.65) / speedMult;
+                f.shotCount = (f.shotCount || 0) + 1;
+                const spreadCount = enraged && f.shotCount % 3 === 0 ? 3 : 1;
+                const origin = fPos.clone().add(new THREE.Vector3(0, 1.05, 0));
+                const toTgt = new THREE.Vector3(tgtPos.x - origin.x, tgtAimY - origin.y, tgtPos.z - origin.z).normalize();
+
+                for (let s = 0; s < spreadCount; s++) {
+                  const yawOff = spreadCount === 3 ? (s - 1) * 0.2 : 0;
+                  const cosO = Math.cos(yawOff);
+                  const sinO = Math.sin(yawOff);
+                  const dirV = new THREE.Vector3(
+                    toTgt.x * cosO - toTgt.z * sinO,
+                    toTgt.y,
+                    toTgt.x * sinO + toTgt.z * cosO
+                  );
+                  spawnFilipeRedOrb(origin, dirV, false);
+                }
+                sfx.play("throw");
+                spawnParticles(origin, 0xdc2626, 8);
+              }
+            }
+          }
+
+          const lookDx = tgtPos.x - fPos.x;
+          const lookDz = tgtPos.z - fPos.z;
+          const targetYaw = Math.atan2(lookDx, lookDz);
+          let fDiff = targetYaw - f.mesh.rotation.y;
+          while (fDiff > Math.PI) fDiff -= Math.PI * 2;
+          while (fDiff < -Math.PI) fDiff += Math.PI * 2;
+          f.mesh.rotation.y += fDiff * Math.min(1, 12 * dt);
+
+          if (f.bodyGroup) {
+            f.bodyGroup.rotation.x = THREE.MathUtils.lerp(f.bodyGroup.rotation.x, inMeleeDuel ? 0.34 : 0.2, 8 * dt);
+            f.bodyGroup.rotation.z = Math.sin(state.animTime * 5) * 0.1;
+          }
+          if (f.headGroup) f.headGroup.rotation.y = Math.sin(state.animTime * 8) * 0.08;
+          f.lLeg.rotation.x = 0.28 + Math.sin(state.animTime * 7) * 0.14;
+          f.rLeg.rotation.x = -0.18 - Math.sin(state.animTime * 7) * 0.14;
+
+          if (f.bossAura) {
+            f.bossAura.visible = true;
+            if (f.auraOuter) f.auraOuter.rotation.z += dt * 4.5;
+            if (f.auraShell) {
+              f.auraShell.rotation.y -= dt * 2.4;
+              f.auraShell.rotation.x += dt * 1.5;
+            }
+          }
+          if (Math.random() < 0.45) {
+            spawnParticles(fPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.2, (Math.random() - 0.5) * 0.6)), 0xdc2626, 1);
+          }
+
+          if (f.hitFlash > 0) {
+            f.hitFlash = Math.max(0, f.hitFlash - dt);
+            if (f.skinMat) {
+              f.skinMat.emissive.setHex(0xffffff);
+              f.skinMat.emissiveIntensity = 1.0;
+            }
+          } else if (f.slowTimer > 0 && f.skinMat) {
+            f.skinMat.emissive.setHex(0x38bdf8);
+            f.skinMat.emissiveIntensity = 0.65;
+          } else if (f.skinMat) {
+            f.skinMat.emissive.setHex(0xdc2626);
+            f.skinMat.emissiveIntensity = 0.62;
+          }
+
+          f.shoutCd = (f.shoutCd || 0) - dt;
+          if (f.shoutCd <= 0) {
+            f.shoutCd = 5.2 + Math.random() * 2.8;
+            const bossShouts = m
+              ? [
+                  "🤬 FODA-SE A COORDENAÇÃO, PROFESSOR MARCELO!!",
+                  "🔥 VOCÊ NÃO VAI ME PARAR NEM FUDENDO, PORRA!!",
+                  "😡 SAI FORA CARALHO, EU TÔ PUTASSO!!",
+                  "🔥 TOMA ESSA PORRA DE ESFERA DE FOGO, MARCELO!!",
+                ]
+              : [
+                  "🔥🤬 TOMA ESSA PORRA DE BOLA DE FOGO!!",
+                  "🔥😡 50 CHUTES, SEU ARROMBADO?! AGORA TU QUEIMA!!",
+                  "🔥🤬 NINGUÉM MEXE COM O FILIPE, CARALHO!!",
+                  "🔥😡 VAI CORRER PRA ONDE, FILHO DA PUTA?!",
+                ];
+            spawnFloatingText(
+              fPos.clone().add(new THREE.Vector3(0, 1.9, 0)),
+              bossShouts[Math.floor(Math.random() * bossShouts.length)],
+              "#ef4444"
+            );
+          }
+        }
+      } else if (f.ragdoll) {
+        f.ragdollTimer -= dt;
+        f.vel.y -= 23.0 * dt;
+        fPos.x = THREE.MathUtils.clamp(fPos.x + f.vel.x * dt, -45.5, 93.2);
+        fPos.z = THREE.MathUtils.clamp(fPos.z + f.vel.z * dt, -27.2, 75.5);
+        fPos.y += f.vel.y * dt;
+
+        if (resolveEntityObstacles(fPos, 0.36, etecObstacles, f.vel, fPos.y)) {
+          f.angVel.multiplyScalar(-0.65);
+        }
+
+        const fFloor = getFloorYAt(fPos.x, fPos.z);
+        if (fPos.y <= fFloor + 0.22) {
+          fPos.y = fFloor + 0.22;
+          if (Math.abs(f.vel.y) > 1.8) {
+            f.vel.y = Math.abs(f.vel.y) * 0.44;
+            sfx.play(fFloor < ETEC_CREEK_WATER_Y ? "splash" : "dig");
+            spawnParticles(fPos.clone(), fFloor < ETEC_CREEK_WATER_Y ? 0xbae6fd : 0xd6b588, 6);
+          } else {
+            f.vel.y = 0;
+          }
+          f.vel.x *= Math.pow(0.08, dt);
+          f.vel.z *= Math.pow(0.08, dt);
+          f.angVel.multiplyScalar(Math.pow(0.06, dt));
+        }
+
+        if (f.bodyGroup) {
+          f.bodyGroup.rotation.x += f.angVel.x * dt;
+          f.bodyGroup.rotation.z += f.angVel.z * dt;
+        }
+        const fFlail = Math.sin(state.animTime * 28);
+        f.lArm.rotation.x = fFlail * 1.4;
+        f.rArm.rotation.x = -fFlail * 1.4;
+        f.lLeg.rotation.x = -fFlail * 1.1;
+        f.rLeg.rotation.x = fFlail * 1.1;
+
+        if (f.ragdollTimer <= 0 && f.vel.lengthSq() < 1.2) {
+          f.ragdoll = false;
+          f.vel.set(0, 0, 0);
+          f.angVel.set(0, 0, 0);
+          if (f.bodyGroup) f.bodyGroup.rotation.set(0, 0, 0);
+          fPos.y = fFloor;
+          f.returning = true;
+          f.returnTimer = 0;
+        }
+      } else {
+        // Física vertical do pulo do Filipe!
+        if (f.jumpOffset > 0 || f.jumpVy !== 0) {
+          f.jumpVy -= 22.0 * dt;
+          f.jumpOffset += f.jumpVy * dt;
+          if (f.jumpOffset <= 0) {
+            f.jumpOffset = 0;
+            f.jumpVy = 0;
+          }
+        } else {
+          f.jumpCd -= dt;
+          if (f.jumpCd <= 0) {
+            f.jumpVy = 6.8 + Math.random() * 1.4;
+            f.jumpOffset = 0.02;
+            f.jumpCd = f.returning ? 1.4 + Math.random() * 1.2 : 1.7 + Math.random() * 1.7;
+          }
+        }
+
+        const isJumping = f.jumpOffset > 0.04;
+        let strideSpeed = 12.0;
+
+        // Frases de raiva periódicas sobre a cabeça do Filipe quando o jogador está perto do parquinho!
+        f.shoutCd = (f.shoutCd || 0) - dt;
+        if (f.shoutCd <= 0 && distXZ(player.pos, fPos) < 12.5) {
+          f.shoutCd = 5.5 + Math.random() * 4.0;
+          const angryShouts = [
+            "😡 SAI DA FRENTE, PORRA!!",
+            "🤬 QUE MERDA DE DIA, CARALHO!!",
+            "😠 VAI TOMAR NO CU, ME DEIXA EM PAZ!",
+            "😡 NÃO ENCOSTA NO MEU ALL STAR, ARROMBADO!",
+            "🤬 TÔ PUTASSO PRA CARALHO!!",
+          ];
+          spawnFloatingText(
+            fPos.clone().add(new THREE.Vector3(0, 1.55, 0)),
+            angryShouts[Math.floor(Math.random() * angryShouts.length)],
+            "#f87171"
+          );
+        }
+
+        const wps = f.waypoints;
+        const curWp = wps[f.wpIndex % wps.length];
+        const tgtX = curWp[0];
+        const tgtZ = curWp[1];
+        const dx = tgtX - fPos.x;
+        const dz = tgtZ - fPos.z;
+        const distWp = Math.hypot(dx, dz);
+
+        if (f.returning) {
+          // Sempre corre de volta para o seu ciclo no parquinho infantil!
+          f.returnTimer += dt;
+          if (distWp < 0.4) {
+            f.returning = false;
+            f.returnTimer = 0;
+            f.wpIndex = (f.wpIndex + 1) % wps.length;
+          } else {
+            const retSpd = 5.4;
+            const prevX = fPos.x;
+            const prevZ = fPos.z;
+            fPos.x = THREE.MathUtils.clamp(fPos.x + (dx / distWp) * retSpd * dt, -45.5, 93.2);
+            fPos.z = THREE.MathUtils.clamp(fPos.z + (dz / distWp) * retSpd * dt, -27.2, 75.5);
+            const blocked = resolveEntityObstacles(fPos, 0.34, etecObstacles, null, fPos.y);
+            if (blocked || Math.hypot(fPos.x - prevX, fPos.z - prevZ) < retSpd * dt * 0.25) {
+              const sideX = -dz / distWp;
+              const sideZ = dx / distWp;
+              fPos.x = THREE.MathUtils.clamp(fPos.x + sideX * retSpd * 0.85 * dt, -45.5, 93.2);
+              fPos.z = THREE.MathUtils.clamp(fPos.z + sideZ * retSpd * 0.85 * dt, -27.2, 75.5);
+              resolveEntityObstacles(fPos, 0.34, etecObstacles, null, fPos.y);
+              if (f.jumpOffset <= 0.02 && f.jumpVy <= 0) {
+                f.jumpVy = 7.4;
+                f.jumpOffset = 0.02;
+              }
+            }
+            if (f.returnTimer > 9.0) {
+              fPos.x = tgtX;
+              fPos.z = tgtZ;
+              f.returning = false;
+              f.returnTimer = 0;
+              f.jumpVy = 6.5;
+              f.jumpOffset = 0.05;
+            }
+            const wantYaw = Math.atan2(dx, dz);
+            let fDiff = wantYaw - f.mesh.rotation.y;
+            while (fDiff > Math.PI) fDiff -= Math.PI * 2;
+            while (fDiff < -Math.PI) fDiff += Math.PI * 2;
+            f.mesh.rotation.y += fDiff * Math.min(1, 12 * dt);
+            strideSpeed = 16.0;
+          }
+        } else {
+          // Fumaça/faíscas de raiva subindo conforme o Filipe fica mais vermelho!
+          if ((f.kickCount || 0) >= 15 && Math.random() < Math.min(0.45, ((f.kickCount - 12) / 38) * 0.45)) {
+            spawnParticles(fPos.clone().add(new THREE.Vector3(0, 1.5, 0)), f.kickCount >= 35 ? 0xef4444 : 0xf97316, 1);
+          }
+          // Passando entre todos os brinquedos do parquinho em ciclo contínuo (anda mais nervoso conforme apanha)!
+          const cycleSpd = 2.65 + Math.min(1.0, (f.kickCount || 0) / 50) * 0.95;
+          if (distWp < 0.28) {
+            f.wpIndex = (f.wpIndex + 1) % wps.length;
+          } else {
+            fPos.x += (dx / distWp) * Math.min(distWp, cycleSpd * dt);
+            fPos.z += (dz / distWp) * Math.min(distWp, cycleSpd * dt);
+            const wantYaw = Math.atan2(dx, dz);
+            let fDiff = wantYaw - f.mesh.rotation.y;
+            while (fDiff > Math.PI) fDiff -= Math.PI * 2;
+            while (fDiff < -Math.PI) fDiff += Math.PI * 2;
+            f.mesh.rotation.y += fDiff * Math.min(1, 12 * dt);
+          }
+        }
+
+        const baseF = getFloorYAt(fPos.x, fPos.z);
+        const fStride = Math.sin(state.animTime * strideSpeed);
+        const stepBounce = isJumping ? 0 : Math.abs(fStride) * 0.06;
+        fPos.y = baseF + f.jumpOffset + stepBounce;
+
+        if (f.bodyGroup) {
+          f.bodyGroup.rotation.x = THREE.MathUtils.lerp(f.bodyGroup.rotation.x, f.returning ? 0.14 : 0.05, 10 * dt);
+          f.bodyGroup.rotation.z = THREE.MathUtils.lerp(f.bodyGroup.rotation.z, isJumping ? 0 : fStride * 0.04, 10 * dt);
+        }
+        if (f.headGroup) {
+          f.headGroup.rotation.y = Math.sin(state.animTime * 4.5) * 0.14;
+        }
+
+        if (isJumping) {
+          // Pose alegre de pulo (braços erguidos e joelhos levemente dobrados!)
+          f.lArm.rotation.x = THREE.MathUtils.lerp(f.lArm.rotation.x, -2.15, 16 * dt);
+          f.rArm.rotation.x = THREE.MathUtils.lerp(f.rArm.rotation.x, -2.15, 16 * dt);
+          f.lArm.rotation.z = THREE.MathUtils.lerp(f.lArm.rotation.z, 0.3, 16 * dt);
+          f.rArm.rotation.z = THREE.MathUtils.lerp(f.rArm.rotation.z, -0.3, 16 * dt);
+          f.lLeg.rotation.x = THREE.MathUtils.lerp(f.lLeg.rotation.x, 0.36, 16 * dt);
+          f.rLeg.rotation.x = THREE.MathUtils.lerp(f.rLeg.rotation.x, -0.32, 16 * dt);
+        } else {
+          f.lLeg.rotation.x = -fStride * 0.72;
+          f.rLeg.rotation.x = fStride * 0.72;
+          f.lArm.rotation.x = fStride * 0.7;
+          f.rArm.rotation.x = -fStride * 0.7;
+          f.lArm.rotation.z = THREE.MathUtils.lerp(f.lArm.rotation.z, 0.08, 12 * dt);
+          f.rArm.rotation.z = THREE.MathUtils.lerp(f.rArm.rotation.z, -0.08, 12 * dt);
+        }
+      }
+    }
+
+
+    // === PROFESSOR MARCELO VOADOR (750 HP): CAI NO SOCO, SOLTA RAJADAS DE KI & KAMEHAMEHA PRA PARAR O FILIPE! ===
+    if (marceloFightEntity && marceloFightEntity.active) {
+      const m = marceloFightEntity;
+      const mPos = m.mesh.position;
+      m.mesh.visible = true;
+
+      if (m.auraRing) m.auraRing.rotation.z -= dt * 4.2;
+      if (m.auraShell) {
+        m.auraShell.rotation.y += dt * 2.4;
+        m.auraShell.rotation.x -= dt * 1.4;
+      }
+
+      if (m.hitFlash > 0) {
+        m.hitFlash = Math.max(0, m.hitFlash - dt);
+        if (m.shirtMat) {
+          m.shirtMat.emissive.setHex(0xffffff);
+          m.shirtMat.emissiveIntensity = 0.85;
+        }
+      } else if (m.shirtMat) {
+        m.shirtMat.emissive.setHex(0x0284c7);
+        m.shirtMat.emissiveIntensity = 0.22;
+      }
+
+      if (m.phase === "victory" || !filipeEntity || !filipeEntity.bossMode) {
+        if (marceloBeamMesh) marceloBeamMesh.visible = false;
+        if (m.chargeOrb) m.chargeOrb.visible = false;
+        const groundY = getFloorYAt(mPos.x, mPos.z);
+        mPos.y = THREE.MathUtils.lerp(mPos.y, groundY, Math.min(1, 3.0 * dt));
+        if (m.bodyGroup) m.bodyGroup.rotation.set(0, 0, 0);
+        m.lArm.rotation.set(0, 0, 0.08);
+        m.rArm.rotation.set(0, 0, -0.08);
+        m.lLeg.rotation.x = 0;
+        m.rLeg.rotation.x = 0;
+        m.victoryTimer = (m.victoryTimer || 4.0) - dt;
+        if (m.victoryTimer <= 0) {
+          m.active = false;
+          m.mesh.visible = false;
+          setActiveSceneVisibility();
+          updateHUD();
+        }
+      } else {
+        const fPos = filipeEntity.mesh.position;
+        const dx = fPos.x - mPos.x;
+        const dz = fPos.z - mPos.z;
+        const distF = Math.hypot(dx, dz) || 0.01;
+        const lookYaw = Math.atan2(dx, dz);
+        let mDiff = lookYaw - m.mesh.rotation.y;
+        while (mDiff > Math.PI) mDiff -= Math.PI * 2;
+        while (mDiff < -Math.PI) mDiff += Math.PI * 2;
+        m.mesh.rotation.y += mDiff * Math.min(1, 12 * dt);
+
+        if (Math.random() < 0.4) {
+          spawnParticles(mPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.3, (Math.random() - 0.5) * 0.7)), 0x38bdf8, 1);
+        }
+
+        m.specialCd = (m.specialCd || 5.0) - dt;
+        m.phaseTimer = (m.phaseTimer || 0) - dt;
+
+        if (m.phase === "ranged") {
+          if (marceloBeamMesh) marceloBeamMesh.visible = false;
+          if (m.chargeOrb) m.chargeOrb.visible = false;
+
+          m.orbitAngle = (m.orbitAngle || 0) - dt * 0.75;
+          const wantX = THREE.MathUtils.clamp(fPos.x + Math.cos(m.orbitAngle) * 10.5, -34.0, 86.0);
+          const wantZ = THREE.MathUtils.clamp(fPos.z + Math.sin(m.orbitAngle) * 10.5, -20.0, 68.0);
+          const wantY = Math.max(4.6, fPos.y + 0.4 + Math.sin(state.animTime * 3.2) * 0.55);
+          mPos.x = THREE.MathUtils.lerp(mPos.x, wantX, Math.min(1, 3.2 * dt));
+          mPos.z = THREE.MathUtils.lerp(mPos.z, wantZ, Math.min(1, 3.2 * dt));
+          mPos.y = THREE.MathUtils.lerp(mPos.y, wantY, Math.min(1, 3.2 * dt));
+
+          if (m.bodyGroup) m.bodyGroup.rotation.x = THREE.MathUtils.lerp(m.bodyGroup.rotation.x, 0.16, 8 * dt);
+          m.lArm.rotation.x = -1.45 + Math.sin(state.animTime * 14) * 0.35;
+          m.rArm.rotation.x = -1.45 - Math.sin(state.animTime * 14) * 0.35;
+          m.lArm.rotation.z = 0.22;
+          m.rArm.rotation.z = -0.22;
+          m.lLeg.rotation.x = 0.25;
+          m.rLeg.rotation.x = -0.15;
+
+          // RAJADAS DE KI (burst de 4 esferas ciano rápidas!)
+          m.kiCd = (m.kiCd || 0) - dt;
+          if (m.kiCd <= 0 && state.mode === "playing") {
+            if (m.kiBurstLeft <= 0) m.kiBurstLeft = 4;
+            m.kiBurstLeft -= 1;
+            m.kiCd = m.kiBurstLeft > 0 ? 0.19 : 1.55;
+            const sideHand = m.kiBurstLeft % 2 === 0 ? 0.55 : -0.55;
+            const rightX = Math.cos(m.mesh.rotation.y);
+            const rightZ = -Math.sin(m.mesh.rotation.y);
+            const kiOrigin = mPos.clone().add(new THREE.Vector3(rightX * sideHand, 1.5, rightZ * sideHand));
+            const kiDir = new THREE.Vector3(
+              fPos.x - kiOrigin.x + (Math.random() - 0.5) * 0.4,
+              (fPos.y + 0.95) - kiOrigin.y + (Math.random() - 0.5) * 0.3,
+              fPos.z - kiOrigin.z + (Math.random() - 0.5) * 0.4
+            ).normalize();
+
+            const kbGrp = new THREE.Group();
+            kbGrp.add(
+              new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf0f9ff })),
+              new THREE.Mesh(
+                new THREE.SphereGeometry(0.38, 8, 8),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 })
+              )
+            );
+            kbGrp.position.copy(kiOrigin);
+            scene.add(kbGrp);
+            marceloKiBlasts.push({
+              mesh: kbGrp,
+              vel: kiDir.multiplyScalar(25.5),
+              life: 2.5,
+              dmg: 9,
+            });
+            sfx.play("ki_blast");
+            spawnParticles(kiOrigin, 0x38bdf8, 5);
+          }
+
+          if (m.specialCd <= 0) {
+            m.phase = "kamehameha_charge";
+            m.kameTimer = 1.35;
+            m.kameHitDone = false;
+            m.specialCd = 10.5;
+            sfx.play("kamehameha");
+            spawnFloatingText(
+              mPos.clone().add(new THREE.Vector3(0, 2.7, 0)),
+              "⚡ KA... ME... HA... ME...",
+              "#7dd3fc"
+            );
+          } else if (m.phaseTimer <= 0) {
+            m.phase = "melee";
+            m.phaseTimer = 3.4;
+            spawnFloatingText(
+              mPos.clone().add(new THREE.Vector3(0, 2.5, 0)),
+              "👊 VEM CÁ, FILIPE!!",
+              "#38bdf8"
+            );
+          }
+        } else if (m.phase === "melee") {
+          if (marceloBeamMesh) marceloBeamMesh.visible = false;
+          if (m.chargeOrb) m.chargeOrb.visible = false;
+          const dashX = fPos.x - (dx / distF) * 1.45;
+          const dashZ = fPos.z - (dz / distF) * 1.45;
+          mPos.x = THREE.MathUtils.lerp(mPos.x, dashX, Math.min(1, 7.5 * dt));
+          mPos.z = THREE.MathUtils.lerp(mPos.z, dashZ, Math.min(1, 7.5 * dt));
+          mPos.y = THREE.MathUtils.lerp(mPos.y, Math.max(2.6, fPos.y - 0.15), Math.min(1, 6.5 * dt));
+
+          if (m.bodyGroup) m.bodyGroup.rotation.x = THREE.MathUtils.lerp(m.bodyGroup.rotation.x, 0.32, 10 * dt);
+          const mPunch = Math.sin(state.animTime * 28);
+          m.lArm.rotation.x = -1.6 + mPunch * 1.05;
+          m.rArm.rotation.x = -1.6 - mPunch * 1.05;
+          m.lArm.rotation.z = 0.18;
+          m.rArm.rotation.z = -0.18;
+          m.lLeg.rotation.x = 0.35;
+          m.rLeg.rotation.x = -0.25;
+
+          m.meleeCd = Math.max(0, (m.meleeCd || 0) - dt);
+          if (distF < 2.6 && m.meleeCd <= 0) {
+            m.meleeCd = 0.56;
+            sfx.play("hit");
+            const clashPt = mPos.clone().lerp(fPos, 0.5).add(new THREE.Vector3(0, 1.15, 0));
+            spawnParticles(clashPt, 0x38bdf8, 10);
+            spawnParticles(clashPt, 0xfef08a, 8);
+            if (Math.random() < 0.45) {
+              spawnFloatingText(clashPt.clone().add(new THREE.Vector3(0, 0.8, 0)), Math.random() < 0.5 ? "💥 POW!!" : "⚡ CLASH!!", "#fde047");
+            }
+            damageFilipeBoss(12, clashPt, true);
+          }
+
+          if (m.phaseTimer <= 0) {
+            const pushDirX = -(dx / distF);
+            const pushDirZ = -(dz / distF);
+            mPos.x = THREE.MathUtils.clamp(mPos.x + pushDirX * 3.5, -34, 86);
+            mPos.z = THREE.MathUtils.clamp(mPos.z + pushDirZ * 3.5, -20, 68);
+            spawnParticles(mPos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xfef08a, 18);
+            m.phase = "ranged";
+            m.phaseTimer = 4.2;
+          }
+        } else if (m.phase === "kamehameha_charge") {
+          m.kameTimer -= dt;
+          if (marceloBeamMesh) marceloBeamMesh.visible = false;
+          if (m.chargeOrb) {
+            m.chargeOrb.visible = true;
+            const p = 1 - Math.max(0, m.kameTimer / 1.35);
+            m.chargeOrb.scale.setScalar(0.35 + p * 0.95);
+            m.chargeOrb.rotation.y += dt * 8.0;
+          }
+          if (m.bodyGroup) m.bodyGroup.rotation.x = THREE.MathUtils.lerp(m.bodyGroup.rotation.x, -0.15, 8 * dt);
+          m.lArm.rotation.x = -1.25;
+          m.rArm.rotation.x = -1.25;
+          m.lArm.rotation.z = -0.35;
+          m.rArm.rotation.z = 0.35;
+          if (Math.random() < 0.7) {
+            spawnParticles(mPos.clone().add(new THREE.Vector3(0, 1.45, 0)), 0x38bdf8, 2);
+          }
+          if (m.kameTimer <= 0) {
+            m.phase = "kamehameha_fire";
+            m.kameTimer = 1.15;
+            m.kameHitDone = false;
+            if (m.chargeOrb) m.chargeOrb.visible = false;
+            sfx.play("kamehameha");
+            spawnFloatingText(
+              mPos.clone().add(new THREE.Vector3(0, 2.7, 0)),
+              "⚡🔥 HAAAAAAAAA!! (KAMEHAMEHA!!)",
+              "#38bdf8"
+            );
+          }
+        } else if (m.phase === "kamehameha_fire") {
+          m.kameTimer -= dt;
+          m.lArm.rotation.x = -1.55;
+          m.rArm.rotation.x = -1.55;
+          m.lArm.rotation.z = -0.12;
+          m.rArm.rotation.z = 0.12;
+          if (m.bodyGroup) m.bodyGroup.rotation.x = 0.12;
+
+          const beamStart = mPos.clone().add(new THREE.Vector3(0, 1.5, 0));
+          const beamEnd = fPos.clone().add(new THREE.Vector3(0, 1.0, 0));
+          const beamLen = Math.max(2.0, beamStart.distanceTo(beamEnd));
+          if (marceloBeamMesh) {
+            marceloBeamMesh.visible = true;
+            marceloBeamMesh.position.copy(beamStart);
+            marceloBeamMesh.lookAt(beamEnd);
+            const pulse = 0.85 + Math.sin(state.animTime * 42) * 0.18;
+            marceloBeamMesh.scale.set(pulse, pulse, beamLen);
+          }
+          if (Math.random() < 0.85) {
+            spawnParticles(beamEnd.clone(), 0x38bdf8, 3);
+            spawnParticles(beamEnd.clone(), 0xf0f9ff, 2);
+          }
+          if (!m.kameHitDone && m.kameTimer <= 0.72) {
+            m.kameHitDone = true;
+            damageFilipeBoss(56, beamEnd, true);
+            spawnParticles(beamEnd, 0x38bdf8, 28);
+          }
+          if (m.kameTimer <= 0) {
+            if (marceloBeamMesh) marceloBeamMesh.visible = false;
+            m.phase = "ranged";
+            m.phaseTimer = 3.8;
+          }
+        }
+
+        m.shoutCd = (m.shoutCd || 0) - dt;
+        if (m.shoutCd <= 0 && m.phase !== "kamehameha_charge" && m.phase !== "kamehameha_fire") {
+          m.shoutCd = 4.6 + Math.random() * 2.5;
+          const teacherLines = [
+            "👨‍🏫 OH MEU! FILIPE, ABAIXA ESSE FOGO, EU SOU SEU PROFESSOR!",
+            "⚡ Ô PESSOAL, FICA LONGE QUE EU PARO OS MENINOS!!",
+            "📘 FILIPE, OLHA O DOCUMENTO QUE MANDEI AÍ NO TEAMS DEPOIS!!",
+            "👨‍🏫 OH MEU, RESPEITA O PROFESSOR MARCELO!!",
+            "⚡ Ô PESSOAL, CALMA AÍ QUE EU RESOLVO ISSO AGORA!!",
+            "👨‍🏫 OH MEU! DESSE JEITO VOCÊ VAI PRA COORDENAÇÃO, FILIPE!!",
+            "📘 Ô PESSOAL, ISSO AQUI NÃO TÁ NO CRONOGRAMA DO TEAMS NÃO!!",
+            "⚡ FILIPE, VAMOS CONVERSAR COMO GENTE GRANDE — TOMA ESSA RAJADA DE KI!!",
+            "👨‍🏫 OH MEU, A T******* TÁ VENDO ESSA BAGUNÇA LÁ DO LAB 24!!",
+            "⚡ Ô PESSOAL, RELAXA QUE O PROFESSOR MARCELO SEMPRE DÁ UM JEITO!!",
+          ];
+          spawnFloatingText(
+            mPos.clone().add(new THREE.Vector3(0, 2.55, 0)),
+            teacherLines[Math.floor(Math.random() * teacherLines.length)],
+            "#7dd3fc"
+          );
+        }
+      }
+    }
+
+
+    // === LUTA CONTRA O PDF (5 ROUNDS CADA VEZ MAIS DIFÍCEIS P/ APRENDER PDF ULTIMATE!) ===
+    if (pdfFightEntity && pdfFightEntity.active) {
+      const p = pdfFightEntity;
+      const tier = getPdfFightTier(p.round);
+      const pPos = p.mesh.position;
+      p.mesh.visible = true;
+
+      if (p.aura && p.aura.visible && p.auraRing) {
+        p.auraRing.rotation.z += dt * 4.5;
+      }
+
+      const spdMult = p.slowTimer > 0 ? 0.48 : 1.0;
+      if (p.slowTimer > 0) p.slowTimer = Math.max(0, p.slowTimer - dt);
+      if (p.burnTimer > 0) {
+        p.burnTimer = Math.max(0, p.burnTimer - dt);
+        p.hp = Math.max(0, p.hp - ((HOES.fogo.burnDamage || 11) / 3) * dt);
+        if (Math.random() < 0.35) spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xf97316, 2);
+        if (p.hp <= 0) {
+          defeatPdfFight();
+        } else {
+          updateHUD();
+        }
+      }
+
+      if (p.active) {
+        if (p.hitFlash > 0) {
+          p.hitFlash = Math.max(0, p.hitFlash - dt);
+          if (p.shirtMat) {
+            p.shirtMat.emissive.setHex(0xffffff);
+            p.shirtMat.emissiveIntensity = 0.85;
+          }
+        } else if (p.slowTimer > 0 && p.shirtMat) {
+          p.shirtMat.emissive.setHex(0x38bdf8);
+          p.shirtMat.emissiveIntensity = 0.55;
+        } else if (p.shirtMat) {
+          p.shirtMat.emissive.setHex(p.round >= 4 ? 0x7f1d1d : 0x000000);
+          p.shirtMat.emissiveIntensity = p.round >= 4 ? 0.3 : 0;
+        }
+
+        if (p.blastTimer > 0 && p.blastVel) {
+          p.blastTimer -= dt;
+          p.blastVel.y -= 23.0 * dt;
+          pPos.x = THREE.MathUtils.clamp(pPos.x + p.blastVel.x * dt, -32.6, 32.6);
+          pPos.z = THREE.MathUtils.clamp(pPos.z + p.blastVel.z * dt, -27.2, 19.0);
+          resolveEntityObstacles(pPos, 0.46, etecObstacles, p.blastVel, pPos.y);
+          pPos.y += p.blastVel.y * dt;
+          p.mesh.rotation.x += (p.blastSpinX || 9) * dt;
+          p.mesh.rotation.z += (p.blastSpinZ || -9) * dt;
+          const pFloor = getFloorYAt(pPos.x, pPos.z);
+          if (pPos.y <= pFloor) {
+            pPos.y = pFloor;
+            if (Math.abs(p.blastVel.y) > 2.4) {
+              p.blastVel.y = Math.abs(p.blastVel.y) * 0.44;
+              sfx.play("dig");
+              spawnParticles(pPos.clone(), 0xd6b588, 8);
+            } else {
+              p.blastVel.y = 0;
+            }
+            p.blastVel.x *= Math.pow(0.06, dt);
+            p.blastVel.z *= Math.pow(0.06, dt);
+          }
+          if (p.blastTimer <= 0 && pPos.y <= pFloor + 0.08) {
+            p.blastTimer = 0;
+            p.mesh.rotation.x = 0;
+            p.mesh.rotation.z = 0;
+          }
+        } else {
+        p.mesh.rotation.x = THREE.MathUtils.lerp(p.mesh.rotation.x, 0, 12 * dt);
+        p.mesh.rotation.z = THREE.MathUtils.lerp(p.mesh.rotation.z, 0, 12 * dt);
+        const dx = player.pos.x - pPos.x;
+        const dz = player.pos.z - pPos.z;
+        const distP = Math.hypot(dx, dz) || 0.01;
+        const wantYaw = Math.atan2(dx, dz);
+        let pdiff = wantYaw - p.mesh.rotation.y;
+        while (pdiff > Math.PI) pdiff -= Math.PI * 2;
+        while (pdiff < -Math.PI) pdiff += Math.PI * 2;
+        p.mesh.rotation.y += pdiff * Math.min(1, 12 * dt);
+
+        const moveSpd = tier.speed * spdMult;
+        if (distP > 1.75) {
+          pPos.x = THREE.MathUtils.clamp(pPos.x + (dx / distP) * moveSpd * dt, -32.6, 32.6);
+          pPos.z = THREE.MathUtils.clamp(pPos.z + (dz / distP) * moveSpd * dt, -27.2, 19.0);
+          resolveEntityObstacles(pPos, 0.46, etecObstacles, null, pPos.y);
+          const pStride = Math.sin(state.animTime * (10 + p.round * 1.4));
+          pPos.y = getFloorYAt(pPos.x, pPos.z) + Math.abs(pStride) * 0.08;
+          if (p.lLeg && p.rLeg) {
+            p.lLeg.rotation.x = -pStride * 0.72;
+            p.rLeg.rotation.x = pStride * 0.72;
+          }
+          if (p.punchAnim <= 0 && p.lArm && p.rArm) {
+            p.lArm.rotation.x = pStride * 0.65;
+            p.rArm.rotation.x = -pStride * 0.65;
+          }
+        } else {
+          pPos.y = getFloorYAt(pPos.x, pPos.z);
+          if (p.lLeg && p.rLeg) {
+            p.lLeg.rotation.x = THREE.MathUtils.lerp(p.lLeg.rotation.x, 0, 10 * dt);
+            p.rLeg.rotation.x = THREE.MathUtils.lerp(p.rLeg.rotation.x, 0, 10 * dt);
+          }
+        }
+
+        // Soco pesado corpo-a-corpo!
+        p.attackCd = Math.max(0, (p.attackCd || 0) - dt);
+        if (p.punchAnim > 0) {
+          p.punchAnim = Math.max(0, p.punchAnim - dt);
+          if (p.rArm && p.lArm) {
+            p.rArm.rotation.x = -1.75 + Math.sin(p.punchAnim * 24) * 0.55;
+            p.lArm.rotation.x = -1.1;
+          }
+        }
+        if (distP <= 2.15 && p.attackCd <= 0 && state.mode === "playing") {
+          p.attackCd = Math.max(0.75, 1.35 - p.round * 0.11);
+          p.punchAnim = 0.34;
+          sfx.play("hit");
+          if (player.jumpOffset < 0.85) {
+            state.playerHp = Math.max(0, state.playerHp - tier.punchDmg);
+            if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(0.45);
+            spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xef4444, 14);
+            spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 1.9, 0)), `👊 -${tier.punchDmg} HP!`, "#ef4444");
+            updateHUD();
+            if (state.playerHp <= 0) {
+              triggerPlayerDeath("pdf");
+            }
+          }
+        }
+
+        // Arremesso de garrafas / projéteis (escala de 1 até 3 garrafas nos rounds 3..5!)
+        p.throwCd = (p.throwCd || 2.0) - dt;
+        if (p.active && p.throwCd <= 0 && distP > 3.2 && state.mode === "playing") {
+          p.throwCd = tier.throwCd / spdMult;
+          p.punchAnim = 0.28;
+          const origin = pPos.clone().add(new THREE.Vector3(0, 1.65, 0));
+          const toP = new THREE.Vector3(player.pos.x - origin.x, (player.pos.y + 1.05) - origin.y, player.pos.z - origin.z).normalize();
+          for (let b = 0; b < tier.bottles; b++) {
+            const yawOff = tier.bottles === 1 ? 0 : (b - (tier.bottles - 1) * 0.5) * 0.22;
+            const cosO = Math.cos(yawOff);
+            const sinO = Math.sin(yawOff);
+            const vx = toP.x * cosO - toP.z * sinO;
+            const vz = toP.x * sinO + toP.z * cosO;
+            const bottle = new THREE.Group();
+            const bBase = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.11, 0.12, 0.34, 8),
+              new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.25, metalness: 0.2 })
+            );
+            const bNeck = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.045, 0.09, 0.18, 8),
+              new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.25 })
+            );
+            bNeck.position.y = 0.24;
+            bottle.add(bBase, bNeck);
+            bottle.position.copy(origin);
+            scene.add(bottle);
+            const bSpd = 15.5 + p.round * 1.1;
+            pdfProjectiles.push({
+              mesh: bottle,
+              vel: new THREE.Vector3(vx * bSpd, toP.y * bSpd + 2.2, vz * bSpd),
+              life: 3.0,
+              dmg: tier.bottleDmg,
+            });
+          }
+          sfx.play("throw");
+        }
+
+        // Onda de choque no chão (Rounds 3, 4 e 5!)
+        if (p.active && tier.slamDmg > 0) {
+          p.slamCd = (p.slamCd || 4.5) - dt;
+          if (p.slamCd <= 0 && distP < 7.5 && state.mode === "playing") {
+            p.slamCd = Math.max(3.4, 6.2 - p.round * 0.5);
+            sfx.play("explosion");
+            spawnShockwaveRing(pPos.clone(), 0xef4444, 4.8, 0.42);
+            spawnParticles(pPos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xf97316, 18);
+            spawnFloatingText(pPos.clone().add(new THREE.Vector3(0, 2.4, 0)), "💥 SOCO NO CHÃO!!", "#f97316");
+            if (distP < 4.6 && player.jumpOffset < 0.7) {
+              state.playerHp = Math.max(0, state.playerHp - tier.slamDmg);
+              if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(0.5);
+              spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 1.9, 0)), `💥 -${tier.slamDmg} HP!`, "#ef4444");
+              updateHUD();
+              if (state.playerHp <= 0) triggerPlayerDeath("pdf");
+            }
+          }
+        }
+
+        // Falas do PDF durante a luta
+        p.shoutCd = (p.shoutCd || 0) - dt;
+        if (p.active && p.shoutCd <= 0) {
+          p.shoutCd = 5.0 + Math.random() * 2.5;
+          const pdfFightShouts = [
+            "💪 BORA VER SE AGUENTA ESSA LUTA!!",
+            "🍺 EU TÔ CALIBRADO HOJE, ALYFFER!!",
+            "😡 VEM CÁ QUE EU TE ENSINO NA PORRADA!!",
+            "👊 QUER A PDF ULTIMATE? VAI TER QUE ME DERRUBAR!!",
+          ];
+          spawnFloatingText(
+            pPos.clone().add(new THREE.Vector3(0, 2.5, 0)),
+            pdfFightShouts[Math.floor(Math.random() * pdfFightShouts.length)],
+            "#fb923c"
+          );
+        }
+        }
+      }
+    }
+
     if (etecRobotPivot && etecRobotArm) {
       etecRobotPivot.rotation.y = Math.sin(state.animTime * 1.25) * 1.15;
       etecRobotArm.rotation.x = 0.16 + Math.sin(state.animTime * 2.5) * 0.24;
@@ -1969,6 +3147,13 @@ function updateAmbient(dt) {
       jessyEntity.ripple2.scale.setScalar(r2);
       jessyEntity.ripple2.material.opacity = Math.max(0, 0.62 * (1 - (((t * 0.55) + 0.5) % 1)));
     }
+  }
+
+  if (state.location === "etec" && etecCreekWaterTex) {
+    etecCreekWaterTex.offset.y -= dt * 0.24;
+  }
+  if (state.location === "terminal" && termRiverWaterTex) {
+    termRiverWaterTex.offset.y -= dt * 0.22;
   }
 
   if (sprinklerGroup && sprinklerGroup.visible && state.location === "yard") {
@@ -2093,6 +3278,37 @@ function updateAmbient(dt) {
           break;
         }
 
+        // 4.4) Acertou PDF durante o desafio das 5 lutas!
+        if (
+          state.location === "etec" &&
+          pdfFightEntity &&
+          pdfFightEntity.active &&
+          distXZ(pp, pdfFightEntity.mesh.position) < 1.05 &&
+          Math.abs(pp.y - (pdfFightEntity.mesh.position.y + 1.35)) < 1.45
+        ) {
+          hit = true;
+          damagePdfFight(pel.damage, pp.clone());
+          spawnParticles(pp.clone(), 0xfacc15, 6);
+          break;
+        }
+
+        // 4.5) Acertou Filipe no Parque / Modo Boss Voador!
+        if (
+          state.location === "etec" &&
+          filipeEntity &&
+          distXZ(pp, filipeEntity.mesh.position) < (filipeEntity.bossMode ? 1.25 : 0.85) &&
+          Math.abs(pp.y - (filipeEntity.mesh.position.y + (filipeEntity.bossMode ? 1.0 : 0.8))) < (filipeEntity.bossMode ? 1.45 : 1.1)
+        ) {
+          hit = true;
+          if (filipeEntity.bossMode) {
+            damageFilipeBoss(pel.damage, pp.clone());
+          } else if (!filipeEntity.ragdoll && typeof kickFilipe === "function") {
+            kickFilipe(1.25);
+          }
+          spawnParticles(pp.clone(), 0xfacc15, 8);
+          break;
+        }
+
         // 5) Acertou NPC da ETECAMP!
         if (state.location === "etec_inside") {
           for (let n = 0; n < etecNpcs.length; n++) {
@@ -2106,11 +3322,20 @@ function updateAmbient(dt) {
           if (hit) break;
         }
 
-        // 6) Acertou parede / obstáculo
+        // 6) Acertou parede / obstáculo (respeitando altura real `hitHeight` — zero parede invisível no parque/escola!)
         for (let oi = 0; oi < curObs.length; oi++) {
           const o = curObs[oi];
+          if (o.noBulletBlock) continue;
           if (o.isActive && !o.isActive()) continue;
-          if (pp.x > o.minX && pp.x < o.maxX && pp.z > o.minZ && pp.z < o.maxZ && pp.y < (o.jumpable ? 1.45 : 4.4)) {
+          const obsH =
+            typeof o.hitHeight === "number"
+              ? o.hitHeight
+              : typeof o.standableTopY === "number"
+                ? o.standableTopY
+                : o.jumpable
+                  ? 1.35
+                  : 4.4;
+          if (pp.x > o.minX && pp.x < o.maxX && pp.z > o.minZ && pp.z < o.maxZ && pp.y < obsH) {
             hit = true;
             spawnParticles(pp.clone(), 0xfde047, 5);
             break;
@@ -2129,6 +3354,330 @@ function updateAmbient(dt) {
       if (hit) {
         scene.remove(pel.mesh);
         shotgunPellets.splice(i, 1);
+      }
+    }
+  }
+
+
+  // Física e impacto das Esferas de Fogo Vermelhas & Super Bola de Fogo Enorme do Filipe!
+  if (filipeFireballs.length > 0) {
+    for (let i = filipeFireballs.length - 1; i >= 0; i--) {
+      const fb = filipeFireballs[i];
+      fb.life -= dt;
+      if (fb.location !== state.location || fb.life <= 0) {
+        scene.remove(fb.mesh);
+        filipeFireballs.splice(i, 1);
+        continue;
+      }
+      fb.mesh.position.addScaledVector(fb.vel, dt);
+      fb.mesh.rotation.x += dt * (fb.isSuper ? 5.0 : 9.0);
+      fb.mesh.rotation.y += dt * (fb.isSuper ? 4.0 : 7.0);
+      const fp = fb.mesh.position;
+
+      if (Math.random() < (fb.isSuper ? 0.9 : 0.55)) {
+        spawnParticles(fp.clone(), fb.isSuper ? 0xdc2626 : 0xef4444, fb.isSuper ? 2 : 1);
+      }
+
+      const hRad = fb.hitRadius || 1.05;
+
+      // 1) Acertou o Professor Marcelo no ar!
+      if (
+        marceloFightEntity &&
+        marceloFightEntity.active &&
+        marceloFightEntity.phase !== "victory" &&
+        distXZ(fp, marceloFightEntity.mesh.position) < hRad + 0.65 &&
+        Math.abs(fp.y - (marceloFightEntity.mesh.position.y + 1.3)) < hRad + 0.85
+      ) {
+        scene.remove(fb.mesh);
+        filipeFireballs.splice(i, 1);
+        sfx.play(fb.isSuper ? "roar" : "hit");
+        spawnParticles(fp.clone(), 0xdc2626, fb.isSuper ? 30 : 14);
+        spawnParticles(fp.clone(), 0xf97316, fb.isSuper ? 22 : 8);
+        damageMarceloBoss(fb.dmgMarcelo || 14, fp.clone());
+        continue;
+      }
+
+      // 2) Acertou o jogador!
+      const pDistH = distXZ(fp, player.pos);
+      const pDistY = Math.abs(fp.y - (player.pos.y + 1.1));
+      if (state.mode === "playing" && pDistH < hRad && pDistY < hRad + 0.3) {
+        const dmgP = fb.dmgPlayer || 16;
+        scene.remove(fb.mesh);
+        filipeFireballs.splice(i, 1);
+        state.playerHp = Math.max(0, state.playerHp - dmgP);
+        if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(fb.isSuper ? 0.7 : 0.45);
+        sfx.play("hit");
+        spawnParticles(fp.clone(), 0xef4444, fb.isSuper ? 28 : 16);
+        spawnParticles(fp.clone(), 0xfacc15, fb.isSuper ? 18 : 10);
+        spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 1.8, 0)), `🔥 -${dmgP} HP!`, "#ef4444");
+        updateHUD();
+        if (state.playerHp <= 0) {
+          triggerPlayerDeath("filipe");
+          break;
+        }
+        continue;
+      }
+
+      // 3) Acertou o chão!
+      const fY = getFloorYAt(fp.x, fp.z);
+      if (fp.y <= fY + (fb.isSuper ? 0.9 : 0.25)) {
+        spawnParticles(fp.clone(), 0xdc2626, fb.isSuper ? 26 : 10);
+        spawnParticles(fp.clone(), 0xf97316, fb.isSuper ? 16 : 6);
+        scene.remove(fb.mesh);
+        filipeFireballs.splice(i, 1);
+      }
+    }
+  }
+
+  // Física e impacto das Rajadas de Ki do Professor Marcelo!
+  if (marceloKiBlasts.length > 0) {
+    for (let i = marceloKiBlasts.length - 1; i >= 0; i--) {
+      const kb = marceloKiBlasts[i];
+      kb.life -= dt;
+      if (state.location !== "etec" || kb.life <= 0) {
+        scene.remove(kb.mesh);
+        marceloKiBlasts.splice(i, 1);
+        continue;
+      }
+      kb.mesh.position.addScaledVector(kb.vel, dt);
+      const kp = kb.mesh.position;
+      if (Math.random() < 0.45) spawnParticles(kp.clone(), 0x38bdf8, 1);
+
+      if (
+        filipeEntity &&
+        filipeEntity.bossMode &&
+        distXZ(kp, filipeEntity.mesh.position) < 1.25 &&
+        Math.abs(kp.y - (filipeEntity.mesh.position.y + 1.0)) < 1.35
+      ) {
+        scene.remove(kb.mesh);
+        marceloKiBlasts.splice(i, 1);
+        sfx.play("hit");
+        damageFilipeBoss(kb.dmg || 9, kp.clone(), true);
+        continue;
+      }
+      if (kp.y <= getFloorYAt(kp.x, kp.z) + 0.2) {
+        spawnParticles(kp.clone(), 0x38bdf8, 8);
+        scene.remove(kb.mesh);
+        marceloKiBlasts.splice(i, 1);
+      }
+    }
+  }
+
+
+  // Física das Bombas Caseiras do Kaio (4 sub-passos por frame + esfera de 0.30m — NUNCA atravessa paredes, chão ou mobs!)
+  if (thrownBombs.length > 0) {
+    const curObsB =
+      state.location === "room"
+        ? interiorObstacles
+        : state.location === "basement"
+          ? basementObstacles
+          : state.location === "terminal"
+            ? terminalObstacles
+            : state.location === "etec"
+              ? etecObstacles
+              : state.location === "etec_inside"
+                ? etecInsideObstacles
+                : obstacles;
+
+    const bombR = 0.3;
+    const bBounds =
+      state.location === "room"
+        ? { minX: -9.55, maxX: 9.55, minZ: -7.55, maxZ: 7.55, ceilY: 4.1 }
+        : state.location === "basement"
+          ? { minX: -10.55, maxX: 10.55, minZ: -8.55, maxZ: 8.55, ceilY: 4.3 }
+          : state.location === "etec_inside"
+            ? { minX: -19.55, maxX: 19.55, minZ: -35.55, maxZ: 65.55, ceilY: 4.65 }
+            : state.location === "terminal"
+              ? { minX: -39.0, maxX: 22.0, minZ: -27.5, maxZ: 25.0, ceilY: 99 }
+              : state.location === "etec"
+                ? { minX: -48.0, maxX: 95.5, minZ: -29.5, maxZ: 77.5, ceilY: 99 }
+                : { minX: -67.0, maxX: 77.0, minZ: -37.0, maxZ: 50.0, ceilY: 99 };
+
+    for (let i = thrownBombs.length - 1; i >= 0; i--) {
+      const bm = thrownBombs[i];
+      bm.life -= dt;
+      if (bm.location !== state.location) {
+        scene.remove(bm.mesh);
+        thrownBombs.splice(i, 1);
+        continue;
+      }
+
+      const bp = bm.mesh.position;
+      bm.mesh.rotation.x += dt * 7.5;
+      bm.mesh.rotation.z += dt * 5.5;
+      if (Math.random() < 0.7) {
+        spawnParticles(bp.clone().add(new THREE.Vector3(0, 0.2, 0)), 0xfacc15, 1);
+      }
+
+      let boom = bm.life <= 0;
+      const subSteps = 4;
+      const subDt = dt / subSteps;
+      for (let st = 0; st < subSteps && !boom; st++) {
+        bm.vel.y -= 20.5 * subDt;
+        bp.addScaledVector(bm.vel, subDt);
+
+        // 1) Limites externos das paredes/teto (nunca sai da casa, porão ou escola!)
+        if (
+          bp.x - bombR <= bBounds.minX ||
+          bp.x + bombR >= bBounds.maxX ||
+          bp.z - bombR <= bBounds.minZ ||
+          bp.z + bombR >= bBounds.maxZ ||
+          bp.y + bombR >= bBounds.ceilY
+        ) {
+          bp.x = THREE.MathUtils.clamp(bp.x, bBounds.minX + bombR, bBounds.maxX - bombR);
+          bp.z = THREE.MathUtils.clamp(bp.z, bBounds.minZ + bombR, bBounds.maxZ - bombR);
+          boom = true;
+          break;
+        }
+
+        // 2) Chão / superfície subível (pedras, mesas, carros, escorregador, piso!)
+        const floorNow = getFloorYAt(bp.x, bp.z);
+        if (bp.y - bombR <= floorNow + 0.04) {
+          bp.y = floorNow + bombR;
+          boom = true;
+          break;
+        }
+
+        // 3) Colisão direta com TODOS os mobs e NPCs do mapa atual!
+        if (state.location === "yard") {
+          if (state.jaguar.active && jaguarEntity && distXZ(bp, jaguarEntity.mesh.position) < 1.55 && Math.abs(bp.y - (jaguarEntity.mesh.position.y + 1.0)) < 1.35) {
+            boom = true; break;
+          }
+          if (alligatorEntity && alligatorEntity.alive && distXZ(bp, alligatorEntity.mesh.position) < 1.65 && Math.abs(bp.y - (alligatorEntity.mesh.position.y + 0.55)) < 1.05) {
+            boom = true; break;
+          }
+          if (dogOrelha && distXZ(bp, dogOrelha.mesh.position) < 1.15 && Math.abs(bp.y - (dogOrelha.mesh.position.y + 0.6)) < 0.95) {
+            boom = true; break;
+          }
+          if (typeof livestockEntities !== "undefined") {
+            for (let li = 0; li < livestockEntities.length; li++) {
+              const le = livestockEntities[li];
+              if (le && le.mesh && distXZ(bp, le.mesh.position) < 1.35 && Math.abs(bp.y - (le.mesh.position.y + 1.0)) < 1.2) {
+                boom = true; break;
+              }
+            }
+            if (boom) break;
+          }
+          if (typeof chickens !== "undefined") {
+            for (let ci = 0; ci < chickens.length; ci++) {
+              const ch = chickens[ci];
+              if (ch && ch.mesh && distXZ(bp, ch.mesh.position) < 0.9 && Math.abs(bp.y - (ch.mesh.position.y + 0.45)) < 0.75) {
+                boom = true; break;
+              }
+            }
+            if (boom) break;
+          }
+        } else if (state.location === "etec") {
+          if (filipeEntity && distXZ(bp, filipeEntity.mesh.position) < (filipeEntity.bossMode ? 1.65 : 1.25) && Math.abs(bp.y - (filipeEntity.mesh.position.y + 0.95)) < 1.55) {
+            boom = true; break;
+          }
+          if (pdfFightEntity && pdfFightEntity.active && distXZ(bp, pdfFightEntity.mesh.position) < 1.35 && Math.abs(bp.y - (pdfFightEntity.mesh.position.y + 1.3)) < 1.55) {
+            boom = true; break;
+          }
+        } else if (state.location === "terminal") {
+          if (state.maluquinho.active && maluquinhoEntity && distXZ(bp, maluquinhoEntity.mesh.position) < 1.25 && Math.abs(bp.y - (maluquinhoEntity.mesh.position.y + 1.1)) < 1.35) {
+            boom = true; break;
+          }
+        } else if (state.location === "etec_inside" && Array.isArray(etecNpcs)) {
+          for (let ni = 0; ni < etecNpcs.length; ni++) {
+            const npc = etecNpcs[ni];
+            if (npc && npc.mesh && npc.mesh.visible && distXZ(bp, npc.mesh.position) < 1.05 && Math.abs(bp.y - (npc.mesh.position.y + 1.3)) < 1.45) {
+              boom = true; break;
+            }
+          }
+          if (boom) break;
+        }
+
+        // 4) TODOS os obstáculos sólidos (incluindo muros, prédios, pilares, árvores, cercas, mesas e carros — com raio bombR!)
+        for (let oi = 0; oi < curObsB.length; oi++) {
+          const ob = curObsB[oi];
+          if (ob.isActive && !ob.isActive()) continue;
+          const obH =
+            typeof ob.hitHeight === "number"
+              ? ob.hitHeight
+              : typeof ob.standableTopY === "number"
+                ? ob.standableTopY
+                : ob.jumpable
+                  ? 1.35
+                  : 5.4;
+          if (
+            bp.x + bombR > ob.minX &&
+            bp.x - bombR < ob.maxX &&
+            bp.z + bombR > ob.minZ &&
+            bp.z - bombR < ob.maxZ &&
+            bp.y - bombR < obH
+          ) {
+            boom = true;
+            break;
+          }
+        }
+      }
+
+      if (boom) {
+        const boomPos = bp.clone();
+        scene.remove(bm.mesh);
+        thrownBombs.splice(i, 1);
+        if (typeof detonateHomemadeBomb === "function") {
+          detonateHomemadeBomb(boomPos, state.location);
+        }
+      }
+    }
+  }
+
+  // Animação de ondas de choque 3D (Bomba Caseira & PDF Ultimate!)
+  if (shockwaveEffects.length > 0) {
+    for (let i = shockwaveEffects.length - 1; i >= 0; i--) {
+      const sw = shockwaveEffects[i];
+      sw.age += dt;
+      const p = Math.min(1, sw.age / sw.duration);
+      const sc = 0.5 + p * sw.maxScale;
+      sw.mesh.scale.set(sc, 0.5 + p * (sw.maxScale * 0.45), sc);
+      sw.ringMat.opacity = Math.max(0, 0.85 * (1 - p));
+      sw.domeMat.opacity = Math.max(0, 0.42 * (1 - p));
+      if (sw.age >= sw.duration) {
+        scene.remove(sw.mesh);
+        shockwaveEffects.splice(i, 1);
+      }
+    }
+  }
+
+
+  // Física das garrafas jogadas pelo PDF durante as 5 lutas!
+  if (pdfProjectiles.length > 0) {
+    for (let i = pdfProjectiles.length - 1; i >= 0; i--) {
+      const pr = pdfProjectiles[i];
+      pr.life -= dt;
+      if (state.location !== "etec" || pr.life <= 0) {
+        scene.remove(pr.mesh);
+        pdfProjectiles.splice(i, 1);
+        continue;
+      }
+      pr.vel.y -= 14.5 * dt;
+      pr.mesh.position.addScaledVector(pr.vel, dt);
+      pr.mesh.rotation.x += dt * 11.0;
+      pr.mesh.rotation.z += dt * 7.5;
+      const pp = pr.mesh.position;
+
+      if (state.mode === "playing" && distXZ(pp, player.pos) < 0.95 && Math.abs(pp.y - (player.pos.y + 1.1)) < 1.2) {
+        scene.remove(pr.mesh);
+        pdfProjectiles.splice(i, 1);
+        state.playerHp = Math.max(0, state.playerHp - (pr.dmg || 12));
+        if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(0.42);
+        sfx.play("egg_crack");
+        spawnParticles(pp.clone(), 0x4ade80, 14);
+        spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 1.8, 0)), `🍺 -${pr.dmg || 12} HP!`, "#ef4444");
+        updateHUD();
+        if (state.playerHp <= 0) {
+          triggerPlayerDeath("pdf");
+          break;
+        }
+        continue;
+      }
+      if (pp.y <= getFloorYAt(pp.x, pp.z) + 0.16) {
+        sfx.play("egg_crack");
+        spawnParticles(pp.clone(), 0x4ade80, 10);
+        scene.remove(pr.mesh);
+        pdfProjectiles.splice(i, 1);
       }
     }
   }
@@ -2175,7 +3724,7 @@ function updateAmbient(dt) {
         if (state.jaguar.hp <= 0) {
           defeatJaguar("player");
         } else {
-          showToast("🥚", "OVADA NA ONÇA!", `-12 HP na Onça Pintada! (${state.jaguar.hp}/${state.jaguar.maxHp} HP)`);
+          
         }
       }
 
@@ -2200,6 +3749,30 @@ function updateAmbient(dt) {
         hitEntity = true;
         sfx.play("bark");
         spawnFloatingText(ep, "🐕 😋", "#facc15");
+      }
+
+      // 3.4) Acertou PDF durante a luta!
+      if (!hit && state.location === "etec" && pdfFightEntity && pdfFightEntity.active && distXZ(ep, pdfFightEntity.mesh.position) < 1.1 && Math.abs(ep.y - (pdfFightEntity.mesh.position.y + 1.35)) < 1.45) {
+        hit = true;
+        hitEntity = true;
+        damagePdfFight(14, ep.clone());
+      }
+
+      // 3.5) Acertou Filipe no Parque / Modo Boss Voador!
+      if (
+        !hit &&
+        state.location === "etec" &&
+        filipeEntity &&
+        distXZ(ep, filipeEntity.mesh.position) < (filipeEntity.bossMode ? 1.3 : 0.9) &&
+        Math.abs(ep.y - (filipeEntity.mesh.position.y + (filipeEntity.bossMode ? 1.0 : 0.8))) < (filipeEntity.bossMode ? 1.5 : 1.15)
+      ) {
+        hit = true;
+        hitEntity = true;
+        if (filipeEntity.bossMode) {
+          damageFilipeBoss(14, ep.clone());
+        } else if (!filipeEntity.ragdoll && typeof kickFilipe === "function") {
+          kickFilipe(0.75);
+        }
       }
 
       // 4) Acertou NPC da ETECAMP!
@@ -2228,12 +3801,21 @@ function updateAmbient(dt) {
         }
       }
 
-      // 6) Acertou parede / obstáculo
+      // 6) Acertou parede / obstáculo (respeitando `hitHeight` real!)
       if (!hit) {
         for (let oi = 0; oi < curObs.length; oi++) {
           const o = curObs[oi];
+          if (o.noBulletBlock) continue;
           if (o.isActive && !o.isActive()) continue;
-          if (ep.x > o.minX && ep.x < o.maxX && ep.z > o.minZ && ep.z < o.maxZ && ep.y < (o.jumpable ? 1.45 : 4.2)) {
+          const obsH =
+            typeof o.hitHeight === "number"
+              ? o.hitHeight
+              : typeof o.standableTopY === "number"
+                ? o.standableTopY
+                : o.jumpable
+                  ? 1.35
+                  : 4.2;
+          if (ep.x > o.minX && ep.x < o.maxX && ep.z > o.minZ && ep.z < o.maxZ && ep.y < obsH) {
             hit = true;
             break;
           }
@@ -2255,7 +3837,7 @@ function updateAmbient(dt) {
           state.chickenCount = Math.min(12, state.chickenCount + 1);
           syncChickensToCount(state.chickenCount, 1);
           sfx.play("upgrade");
-          showToast("🐣", "NASCEU UM PINTINHO!", `O ovo jogado chocou! Agora você tem ${state.chickenCount} galinhas!`);
+          
           updateHUD();
           saveGame();
         }

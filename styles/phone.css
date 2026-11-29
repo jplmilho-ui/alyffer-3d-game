@@ -250,6 +250,7 @@
 .app-bg-game { background: linear-gradient(135deg, #0ea5e9, #22c55e); }
 .app-bg-bus { background: linear-gradient(135deg, #1d4ed8, #38bdf8); }
 .app-bg-guide { background: linear-gradient(135deg, #334155, #eab308); }
+.app-bg-teams { background: linear-gradient(135deg, #4338ca, #6366f1 65%, #3b82f6); }
 
 .app-mini-pill {
   position: absolute;

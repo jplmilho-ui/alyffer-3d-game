@@ -440,6 +440,14 @@ function renderPhoneHome() {
         <span class="phone-app-name">JundMob 402</span>
       </button>
 
+      <button class="phone-app-tile" data-app="teams" type="button">
+        <div class="phone-app-icon app-bg-teams">
+          💼
+          <span class="app-mini-pill">ETEC</span>
+        </div>
+        <span class="phone-app-name">Teams</span>
+      </button>
+
       <button class="phone-app-tile" data-app="guide" type="button">
         <div class="phone-app-icon app-bg-guide">🏆</div>
         <span class="phone-app-name">Títulos &amp; Mapa</span>
@@ -1007,6 +1015,90 @@ function renderMiniGameApp() {
   }
 }
 
+
+let teamsSentCallMsg = false;
+
+function renderTeamsApp() {
+  phoneAppTitle.textContent = "Teams • ETECAMP";
+  if (phoneBackBtn) phoneBackBtn.classList.remove("hidden");
+
+  const filipeRaging = typeof filipeEntity !== "undefined" && filipeEntity && filipeEntity.bossMode;
+  const marceloActive = typeof marceloFightEntity !== "undefined" && marceloFightEntity && marceloFightEntity.active;
+  const inEtecArea = state.location === "etec" || state.location === "etec_inside";
+
+  const extraChat = [];
+  if (teamsSentCallMsg && (marceloActive || filipeRaging)) {
+    extraChat.push(`
+      <div class="teams-msg me">
+        <div class="teams-msg-sender">Alyffer (3AI)</div>
+        PROFESSOR MARCELO!! O Filipe tá totalmente descontrolado no parquinho soltando bola de fogo!! Vem parar ele!!
+      </div>
+      <div class="teams-msg">
+        <div class="teams-msg-sender">Prof. Marcelo • ETECAMP</div>
+        Oh meu!! Deixa comigo, Alyffer! Ô pessoal, fiquem tranquilos — eu sou professor desse menino e vou lá parar o Filipe agora mesmo! Depois olha o documento que mandei aí no Teams! ⚡
+      </div>
+    `);
+  }
+
+  let btnLabel = "🚨 Chamar Prof. Marcelo (Filipe tá descontrolado!)";
+  let btnDisabled = false;
+  let hintNote = "";
+  if (!filipeRaging) {
+    btnLabel = "💬 Avisar Prof. Marcelo sobre o Filipe";
+    hintNote = "O Filipe ainda não entrou no modo descontrolado lá fora.";
+  } else if (marceloActive) {
+    btnLabel = "⚡ Prof. Marcelo já está lutando contra o Filipe!";
+    btnDisabled = true;
+  } else if (!inEtecArea) {
+    btnLabel = "📍 Vá até a ETEC Botujuru para chamar o Marcelo";
+    btnDisabled = true;
+  }
+
+  phoneBody.innerHTML = `
+    <div class="teams-head-card">
+      <div style="font-weight:800;font-size:0.9rem">💼 Microsoft Teams • ETECAMP</div>
+      <div style="font-size:0.72rem;opacity:0.9">Chat Direto: <strong>Professor Marcelo</strong> • ${marceloActive ? "⚡ Em combate aéreo!" : "🟢 Online na Coordenação"}</div>
+    </div>
+
+    <div class="teams-msg-list">
+      <div class="teams-msg">
+        <div class="teams-msg-sender">Prof. Marcelo • ETECAMP</div>
+        Ô pessoal do 3AI, bom dia! Olha o documento que mandei aí no Teams com as instruções da atividade, viu!
+      </div>
+      <div class="teams-msg">
+        <div class="teams-msg-sender">T******* • Lab 24</div>
+        Oxe Marcelo, cuida dos meninos direito viu! Eu já li nos lábios do Filipe lá no parquinho que ele tá sem paciência hoje!
+      </div>
+      <div class="teams-msg">
+        <div class="teams-msg-sender">Prof. Marcelo • ETECAMP</div>
+        Oh meu, pode deixar comigo! Ô pessoal, qualquer emergência com o Filipe é só me chamar aqui no Teams!
+      </div>
+      ${extraChat.join("")}
+    </div>
+
+    <button id="teamsSummonMarceloBtn" class="teams-call-btn" type="button" ${btnDisabled ? "disabled" : ""}>
+      ${btnLabel}
+    </button>
+    ${hintNote ? `<div class="row-sub" style="text-align:center;margin-top:6px">${hintNote}</div>` : ""}
+  `;
+
+  const callBtn = document.getElementById("teamsSummonMarceloBtn");
+  if (callBtn && !btnDisabled) {
+    callBtn.addEventListener("click", () => {
+      sfx.play("phone_notif");
+      if (!filipeRaging) {
+        showToast("💼", "PROF. MARCELO (TEAMS)", "Oh meu, calma Alyffer! O Filipe tá de boa no parquinho ainda. Enquanto isso, olha o documento que mandei aí no Teams!");
+        return;
+      }
+      teamsSentCallMsg = true;
+      closePhoneModal();
+      if (typeof summonMarceloVsFilipe === "function") {
+        summonMarceloVsFilipe("teams");
+      }
+    });
+  }
+}
+
 function renderPhoneApp() {
   if (!phoneBody) return;
   updatePhoneStatusBar();
@@ -1015,6 +1107,7 @@ function renderPhoneApp() {
   else if (phoneCurrentApp === "zap") renderZapApp();
   else if (phoneCurrentApp === "insta") renderInstaApp();
   else if (phoneCurrentApp === "minigame") renderMiniGameApp();
+  else if (phoneCurrentApp === "teams") renderTeamsApp();
   else renderPhoneHome();
 }
 

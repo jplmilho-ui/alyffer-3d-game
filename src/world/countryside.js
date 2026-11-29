@@ -180,9 +180,14 @@ function buildCountrysideEnvironment() {
   {
     const southEnvGroup = new THREE.Group();
     const sPoleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 });
-    const sWoodMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.92 });
-    const sLeafMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.86 });
-    const sIpeMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.85 });
+    const sWoodMat = new THREE.MeshStandardMaterial({
+      map: createWoodPlankTexture("#6b4226", "#3d2312", 1, 2),
+      roughness: 0.92,
+    });
+    const sLeafMat = new THREE.MeshStandardMaterial({ color: 0x1e5e26, roughness: 0.86 });
+    const sLeafMat2 = new THREE.MeshStandardMaterial({ color: 0x3b8c3e, roughness: 0.82 });
+    const sIpeMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.84 });
+    const sIpeMat2 = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.8 });
     const sBushMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.88 });
     const sRockMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
     const sGrassMat = new THREE.MeshStandardMaterial({ color: 0x3f8f34, roughness: 0.92 });
@@ -209,9 +214,11 @@ function buildCountrysideEnvironment() {
       tr.scale.setScalar(ts);
       const tk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.44, 2.8, 7), sWoodMat);
       tk.position.y = 1.4;
-      const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(1.85, 1), isIpe ? sIpeMat : sLeafMat);
-      cr.position.y = 3.6;
-      tr.add(tk, cr);
+      const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(1.82, 1), isIpe ? sIpeMat : sLeafMat);
+      cr.position.y = 3.65;
+      const cr2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.24, 1), isIpe ? sIpeMat2 : sLeafMat2);
+      cr2.position.set(0.75, 4.2, 0.35);
+      tr.add(tk, cr, cr2);
       southEnvGroup.add(tr);
     });
 
@@ -285,7 +292,13 @@ function buildCountrysideEnvironment() {
   // Margem de areia/terra seca ao redor da borda do lago (anel furado no centro!)
   const lakeShore = new THREE.Mesh(
     new THREE.RingGeometry(LAKE_WATER_RADIUS - 0.08, 9.8, 36),
-    new THREE.MeshStandardMaterial({ color: 0xc2a378, roughness: 0.94 })
+    new THREE.MeshStandardMaterial({
+      map: createStuccoWallTexture("#c2a378", "#a8895e", 4, 4),
+      roughness: 0.94,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
   );
   lakeShore.rotation.x = -Math.PI / 2;
   lakeShore.position.y = 0.018;
@@ -385,6 +398,11 @@ function buildCountrysideEnvironment() {
     rk.scale.set(1.2, 0.65, 1.0);
     rk.castShadow = true;
     lakeGroup.add(rk);
+    const lRockTop = Number((ry + rs * 0.52).toFixed(2));
+    addObstacleBox(LAKE_CENTER_X + rx, LAKE_CENTER_Z + rz, rs * 1.4, rs * 1.2, obstacles, {
+      standableTopY: lRockTop,
+      hitHeight: lRockTop,
+    });
   });
   [
     [-6.9, -4.7],
@@ -787,7 +805,10 @@ function buildCountrysideEnvironment() {
   }
 
   // Cerca ampliada da fazenda (x: -34..34, z: -30..30, porteira aberta em x: 9.0..16.0, z: 30)
-  const fenceMat = new THREE.MeshStandardMaterial({ color: 0x7c502b, roughness: 0.85 });
+  const fenceMat = new THREE.MeshStandardMaterial({
+    map: createWoodPlankTexture("#7c502b", "#4e2f16", 1, 2),
+    roughness: 0.85,
+  });
   function addFenceSegment(x1, z1, x2, z2, targetGroup = exteriorGroup) {
     const dx = x2 - x1;
     const dz = z2 - z1;
@@ -913,12 +934,16 @@ function buildCountrysideEnvironment() {
   // Expansão de Terreno Nível 1 (Pasto Oeste x: -54..-34, z: -30..30)
   expansionWestGroup = new THREE.Group();
   expansionWestGroup.visible = false;
-  const westLawn = new THREE.Mesh(
-    new THREE.PlaneGeometry(20.5, 60.5),
-    new THREE.MeshStandardMaterial({ color: 0x62a84b, roughness: 0.92 })
-  );
+  const expLawnMat = new THREE.MeshStandardMaterial({
+    map: createGrassTexture("#599c46", "#4a8a39", 4, 12),
+    roughness: 0.92,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const westLawn = new THREE.Mesh(new THREE.PlaneGeometry(19.2, 62.0), expLawnMat);
   westLawn.rotation.x = -Math.PI / 2;
-  westLawn.position.set(-44.2, 0.017, 0);
+  westLawn.position.set(-44.6, 0.025, 0);
   westLawn.receiveShadow = true;
   expansionWestGroup.add(westLawn);
   addFenceSegment(-54, -30, -34, -30, expansionWestGroup);
@@ -1035,12 +1060,9 @@ function buildCountrysideEnvironment() {
   // Expansão de Terreno Nível 2 (Fazenda Leste x: 34..54, z: -30..30)
   expansionEastGroup = new THREE.Group();
   expansionEastGroup.visible = false;
-  const eastLawn = new THREE.Mesh(
-    new THREE.PlaneGeometry(20.5, 60.5),
-    new THREE.MeshStandardMaterial({ color: 0x62a84b, roughness: 0.92 })
-  );
+  const eastLawn = new THREE.Mesh(new THREE.PlaneGeometry(19.2, 62.0), expLawnMat);
   eastLawn.rotation.x = -Math.PI / 2;
-  eastLawn.position.set(44.2, 0.017, 0);
+  eastLawn.position.set(44.6, 0.025, 0);
   eastLawn.receiveShadow = true;
   expansionEastGroup.add(eastLawn);
   addFenceSegment(34, -30, 54, -30, expansionEastGroup);
@@ -1050,7 +1072,10 @@ function buildCountrysideEnvironment() {
   exteriorGroup.add(expansionEastGroup);
 
   // Helper para criar Cercados / Currais dos animais dentro da fazenda (com porteira aberta e colisão nas cercas!)
-  const troughWoodMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.82 });
+  const troughWoodMat = new THREE.MeshStandardMaterial({
+    map: createWoodPlankTexture("#6b4423", "#422710", 2, 1),
+    roughness: 0.82,
+  });
   const troughWaterMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.2, metalness: 0.2 });
   const penMudMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 1.0 });
   const penHayMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.95 });
@@ -1676,7 +1701,10 @@ function buildCountrysideEnvironment() {
   chestGroup.position.set(-18.0, 0, 6.5);
   chestGroup.rotation.y = Math.PI / 2;
 
-  const chestWoodMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.78 });
+  const chestWoodMat = new THREE.MeshStandardMaterial({
+    map: createWoodPlankTexture("#8b5a2b", "#5c3a1a", 2, 1),
+    roughness: 0.78,
+  });
   const chestDarkMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.85 });
   const chestIronMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.35 });
   const chestGoldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.78, roughness: 0.25 });
@@ -1726,8 +1754,14 @@ function buildCountrysideEnvironment() {
   stand.position.set(21.5, 0, -16.5);
   stand.rotation.y = -0.25;
 
-  const coopWoodDark = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.85 });
-  const coopTopMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.72 });
+  const coopWoodDark = new THREE.MeshStandardMaterial({
+    map: createWoodPlankTexture("#52260c", "#321404", 2, 2),
+    roughness: 0.84,
+  });
+  const coopTopMat = new THREE.MeshStandardMaterial({
+    map: createWoodPlankTexture("#a45a1e", "#6d380c", 3, 1),
+    roughness: 0.74,
+  });
   const coopGreenMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.62 });
   const coopCreamMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.72 });
   const sackMat = new THREE.MeshStandardMaterial({ color: 0xd6b588, roughness: 0.9 });
@@ -1799,7 +1833,7 @@ function buildCountrysideEnvironment() {
   const standSign = new THREE.Mesh(
     new THREE.BoxGeometry(3.8, 0.72, 0.12),
     new THREE.MeshBasicMaterial({
-      map: createWoodSignTexture("COOPERATIVA RURAL", "Sementes & Melhorias do Sítio", "#14532d", "#fef08a"),
+      map: createWoodSignTexture("COOPERATIVA RURAL", "", "#14532d", "#fef08a"),
     })
   );
   standSign.position.set(0, 3.06, 0.74);
@@ -1851,17 +1885,21 @@ function buildCountrysideEnvironment() {
     bLeg.position.set(bx, 0.25, -0.2);
     stopGroup.add(bLeg);
   });
-  // Poste de Parada JundMob 402 ao lado do abrigo
-  const stopPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.9, 8), metalMat);
-  stopPole.position.set(2.9, 1.45, 0.75);
+  // Poste de Parada JundMob 402 ao lado do abrigo (placa dupla-face montada limpa no topo sem o poste atravessar o texto!)
+  const stopPole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 2.38, 10), metalMat);
+  stopPole.position.set(2.9, 1.19, 0.75);
   stopPole.castShadow = true;
-  stopGroup.add(stopPole);
-  const stopPolePlate = new THREE.Mesh(
-    new THREE.BoxGeometry(0.75, 0.75, 0.08),
-    new THREE.MeshBasicMaterial({ map: createWoodSignTexture("402", "JundMob", "#1d4ed8", "#ffffff") })
-  );
-  stopPolePlate.position.set(2.9, 2.65, 0.75);
-  stopGroup.add(stopPolePlate);
+  const stopPlateFrame = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.84, 0.08), metalMat);
+  stopPlateFrame.position.set(2.9, 2.74, 0.75);
+  stopPlateFrame.castShadow = true;
+  const stopPlateTex = createWoodSignTexture("402", "JundMob", "#1d4ed8", "#ffffff");
+  const stopPlateMat = new THREE.MeshBasicMaterial({ map: stopPlateTex });
+  const stopPlateFront = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.76), stopPlateMat);
+  stopPlateFront.position.set(2.9, 2.74, 0.80);
+  const stopPlateBack = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.76), stopPlateMat);
+  stopPlateBack.rotation.y = Math.PI;
+  stopPlateBack.position.set(2.9, 2.74, 0.70);
+  stopGroup.add(stopPole, stopPlateFrame, stopPlateFront, stopPlateBack);
 
   // Relógio/Painel Digital 3D no Ponto 402 indicando o tempo que falta para o ônibus chegar!
   yardBusClock = createBusClockDisplay("PONTO 402 • PAU ARCADO", true);
@@ -2493,6 +2531,14 @@ function buildCountrysideEnvironment() {
       dummy.scale.set(1.25 * rk.s, 0.62 * rk.s, 1.0 * rk.s);
       dummy.updateMatrix();
       rockInst.setMatrixAt(i, dummy.matrix);
+      if (rk.s >= 0.85) {
+        const sTop = Number((0.4 * rk.s).toFixed(2));
+        addObstacleBox(rk.x, rk.z, 0.82 * rk.s, 0.72 * rk.s, obstacles, {
+          standableTopY: sTop,
+          hitHeight: sTop,
+          noBulletBlock: true,
+        });
+      }
     }
     rockInst.instanceMatrix.needsUpdate = true;
     exteriorGroup.add(rockInst);
@@ -2515,7 +2561,11 @@ function buildCountrysideEnvironment() {
       boulder.castShadow = true;
       boulder.receiveShadow = true;
       exteriorGroup.add(boulder);
-      addObstacleBox(bx, bz, 0.95 * bs, 0.85 * bs);
+      const bTop = Number((0.72 * bs).toFixed(2));
+      addObstacleBox(bx, bz, 0.98 * bs, 0.88 * bs, obstacles, {
+        standableTopY: bTop,
+        hitHeight: bTop,
+      });
     });
   }
 

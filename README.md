@@ -295,3 +295,221 @@ alyffer-3d-game/
   * **Vaca Leiteira & Fogão:** **Leite Fresco** elevado para `R$ 130` e pratos cozidos elevados (`Salada R$ 185`, `Omelete R$ 160`, `Vitamina R$ 310`, `Risoto R$ 435`).
 * **UX & Otimização (`src/world/countryside.js`, `src/world/terminal.js`, `src/world/etec.js`, `index.html`, `src/ui/modals.js`):**
   * Aspersores 3D adicionados também aos pastos **Oeste** e **Leste**, textos antigos atualizados (`Refeitório`, tecla `R`, aviso da Estação), código morto removido (`toggleEquippedTool`, `compostDoneToday`, `terminalRoofSlabs`, `invModalTab`) e geometrias/materiais das casas de fundo compartilhados em cache.
+
+## Melhorias da v28 (Riozinho Fundo Sinuoso, Praça Grande com Parquinho, Rua Leste & Casas Relocadas na ETECAMP)
+
+* **Riozinho fundo e sinuoso ao lado da ETECAMP (`src/core/engine.js`, `src/world/etec.js`, `src/systems/gameplay.js`, `src/core/loop.js`):**
+  * Substituída a rua lateral vazia (`x = +42`) por um **córrego natural escavado no terreno** (`-2,45 m` de profundidade, água translúcida em `-1,12 m` com correnteza animada) seguindo curvas orgânicas (`getEtecCreekCenterX`), com barrancos de terra/grama, pedras submersas com anéis de espuma, taboas nas margens, **ponte de concreto** na Rua João Julião Moreira, **ponte ferroviária** na Linha 7-Rubi e **passarela de madeira em arco** ligando a margem da escola à praça.
+* **Praça Grande com Parquinho ("PRAÇA BOTUJURU") (`src/world/etec.js`):**
+  * Praça de `30,5 m × 46 m` (`x = 53..83,5`) ao lado do riozinho com calçadão, caminhos em cruz, coreto central, placa de entrada, bancos de madeira, mesas de piquenique, postes ornamentais, canteiros de flores, árvores/ipês e um **Parquinho Infantil completo na areia** (balanço duplo, escorregador com casinha, gangorra, gira-gira e trepa-trepa).
+* **Nova rua à direita da praça + Casas relocadas (`src/world/etec.js`, `src/core/loop.js`):**
+  * Nova rua asfaltada (`x = 85..92,2`) com faixa amarela, calçadas, faixa de pedestres no cruzamento, postes e carros estacionados; **Mercado da Estação** e casas relocados para além da nova rua leste (`x = 100..115`), lado oeste e quadras sul fora do leito do riozinho.
+  * Limite caminhável da área externa da ETEC expandido até `x = 93` para explorar a ponte, o riozinho, a praça, o parquinho e a rua leste (mantendo a **Sala de Automação** intacta).
+
+## Melhorias da v29 (Riozinho Mais Limpo, Placa 402 Corrigida, Escadaria + Rampa de Cadeirante & Estação Botujuru Completa com 2 Plataformas e Passarela)
+
+* **Riozinho mais natural (`src/world/etec.js`):** removido o excesso de pedras claras/bolas brancas na água e reduzidos em ~75% os arbustos repetidos nas margens.
+* **Placa do Ponto 402 no sítio corrigida (`src/world/countryside.js`):** o poste agora termina sob a moldura da placa dupla-face **`402 JundMob`**, sem atravessar o texto.
+* **Escadaria de Concreto + Rampa de Cadeirante (`src/world/etec.js`, `src/systems/gameplay.js`):** construída exatamente na saída sul ao lado do riozinho (`x = 26,2..32,8`, `z = 32..51,8`, subindo o monte de `y = 0,14` até `4,20 m`), com **28 degraus** de um lado, **rampa contínua de acessibilidade** do outro, **grade metálica divisória** acompanhando todo o trajeto e **muros laterais baixos** (~meia altura do personagem) com **corrimão metálico em cima**.
+* **Estação Botujuru relocada no topo do monte com 2 Plataformas e Passarela (`src/world/etec.js`, `src/systems/gameplay.js`, `src/core/loop.js`, `src/systems/extras.js`):**
+  * **Saguão de entrada + Plataforma 1 (lado da escada):** bilheteria, catracas abertas e trem sentido **Francisco Morato / Palmeiras-Barra Funda**.
+  * **Passarela elevada sobre os trilhos ("pontezinha"):** escada norte subindo de `4,20 m` para `8,40 m`, ponte coberta com grades cruzando por cima das 2 vias e dos 2 trens vermelhos, e escada sul descendo para a Plataforma 2.
+  * **Plataforma 2 (outro lado dos trilhos):** embarque (`E`) no trem sentido **Campo Limpo Paulista (Terminal)**.
+
+## Correções da v30 (Montanhas, Praça, Calçadas, Passarela Aberta, Placas, Árvores, Casas Variadas & Carros Puláveis)
+
+* **Montanhas afastadas das ruas e casas (`src/world/etec.js`):** serras periféricas reposicionadas para além dos limites do bairro (`x = -178 / +192`, `z = -142 / +158`), e talude da estação recuado para `z = 46`, deixando 100% das ruas e casas livres de invasão de terreno.
+* **Praça Botujuru corrigida (`src/world/etec.js`):** caminhos recriados em blocos sem sobreposição (eliminando z-fighting e listras esticadas) e postes ornamentais movidos para as bordas gramadas fora da passagem.
+* **Calçadas sem cortar cruzamentos (`src/world/etec.js`):** calçada da Rua João Julião Moreira dividida em 3 trechos, abrindo passagem limpa para a Rua Oeste (`x = -42`) e a nova Rua Leste (`x = 88,6`).
+* **Passarela de Botujuru a céu aberto & placas elevadas (`src/world/etec.js`):** removido o teto da passarela sobre os trilhos (igual à estação real), pilares encurtados sob o deck e placas (`PASSARELA`, `PLATAFORMA 1`, `PLATAFORMA 2` e `ESTAÇÃO BOTUJURU`) elevadas acima do chapéu do personagem.
+* **Árvore fora da bilheteria & casas variadas em frente à ETEC (`src/world/etec.js`):** removidas as árvores que entravam na estrutura da estação e adicionada uma fileira de casas variadas (sobrados com sacada, casas com varanda, casas modernas com platibanda e garagem) em frente à ETEC.
+* **Hitbox sólida + pulo em cima dos carros (`src/core/engine.js`, `src/world/etec.js`, `src/systems/gameplay.js`, `src/core/loop.js`):** todos os 9 carros da ETEC (estacionamento, rua principal e rua leste) agora têm hitbox sólida lateral e permitem pular no capô e no teto e descer com física suave de gravidade.
+
+## Melhorias da v31 (Grades Ferroviárias, Hitbox das Casas & Calçadas Completas em Botujuru)
+
+* **Grades metálicas bloqueando acesso aos trilhos (`src/world/etec.js`):** instaladas grades ferroviárias com mureta de concreto, postes, travessas, barras verticais em `InstancedMesh` e colliders sólidos não-puláveis ao longo de toda a faixa da Linha 7-Rubi (aterro leste norte/sul/cabeceira da ponte, base norte do talude oeste, trilhos elevados a oeste da estação, fechamento das pontas das plataformas e grade sobre o córrego antes da ponte ferroviária).
+* **Hitbox sólida em todas as casas e árvores jogáveis (`src/world/etec.js`):** todas as casas variadas (`addVariedHouse`) e casas/comércios de bairro (`addBotHouse`) agora geram hitbox AABB alinhada à rotação (cobrindo corpo, varanda e muro/portão frontal), além de hitbox nos troncos das árvores da área explorável.
+* **Calçadas completas e niveladas (`src/world/etec.js`, `src/systems/gameplay.js`):** adicionada calçada sul com meio-fio em frente às casas do lado leste do riozinho (`x = 49,5..136,0`), entradas pavimentadas ligando a calçada aos portões das casas, remoção da mureta sobrando na frente das casas oeste e ajuste de `getFloorYAt` em todas as calçadas.
+
+## Correções da v32 (Revisão Completa da ETECAMP & Estação Botujuru — 9 Bugs Corrigidos)
+
+* **Passarela sobre os trilhos desbloqueada (`src/world/etec.js`):** o collider 2D das grades ferroviárias oeste agora termina em `x = 6,35` (antes da passarela elevada), mantendo apenas o trecho visual sob a ponte para liberar 100% a travessia até a Plataforma 2 (trem para Campo Limpo Paulista).
+* **Calçada sul contínua sobre a ponte do riozinho (`src/world/etec.js`, `src/systems/gameplay.js`):** tabuleiro e pilares da ponte da Rua João Julião Moreira ampliados até `z = 33,1`, guarda-corpo sul reposicionado para `z = 32,85` ligado à mureta lateral e calçada sul contínua com piso sólido em `getFloorYAt`.
+* **Grade sobre o córrego ancorada até o fundo (`src/world/etec.js`):** postes e barras verticais da grade ferroviária sobre o riozinho agora descem até o leito (`-2,55 m`), sem flutuar acima da água.
+* **Sala Maker reorganizada sem colisões (`src/world/etec.js`):** 4 mesas retangulares (colunas oeste e centro) e 2 mesas circulares (coluna leste) com corredores livres `≥ 1,3 m` e zero cadeiras encavaladas.
+* **Entradas das casas, muro de arrimo, limites, árvore e portão automático (`src/core/engine.js`, `src/world/etec.js`, `src/systems/gameplay.js`, `src/core/loop.js`, `src/systems/extras.js`):** altura `0,12 m` aplicada apenas nas entradas pavimentadas exatas (`etecDriveways`), collider adicionado em `creekRetWall`, limites externos da ETEC ajustados (`minX = -46,5`, `maxX = 94,2`), árvore removida da calçada sul oeste e curso do portão automático ajustado (`5,8 m`) para não vazar além do muro oeste.
+
+## Melhorias da v33 (NPC Filipe no Parque da ETECAMP)
+
+* **Novo NPC Filipe na Praça Botujuru (`src/core/engine.js`, `src/world/etec.js`, `src/core/loop.js`, `src/systems/gameplay.js`, `src/input/controls.js`, `src/ui/modals.js`, `src/systems/extras.js`):**
+  * **Visual fiel:** estatura de **meia altura** (`scale 0.64 × 0.56 × 0.64`), **cabelo curto e simétrico**, **camisa branca**, **calça jeans** e **tênis All Star** (lona preta, biqueira branca, sola branca com listra preta, cadarços e patch lateral).
+  * **Movimento e pulo:** gira continuamente em círculo sempre no mesmo ponto do parque (`x = 66,2, z = -1,0`, raio `1,65 m`) e dá pulos periódicos com animação de braços e pernas.
+  * **Chutável com retorno garantido:** pode ser chutado com **`X`** (ou botão `🦵 Chutar o Filipe`, além de ovos e escopeta), voando em ragdoll 3D completo e sempre se levantando e correndo de volta ao seu local exato para voltar a andar em círculo e pular. Também possui diálogo próprio com **`E`** e marcador branco/azul no minimapa.
+
+## Melhorias da v34 (Placas Limpas sem Descrições, Atualização Geral de Texturas & Revisão Completa do Mapa)
+
+* **Placa da Praça removida & descrições retiradas das placas (`src/world/etec.js`, `src/world/countryside.js`, `src/world/terminal.js`):**
+  * Removida a placa **"PRAÇA BOTUJURU"** (e seu collider) que ficava na entrada sul do parque.
+  * Removidas as descrições/subtítulos de todas as **16 placas de salas/labs** dentro da ETEC, da fachada **ETECAMP**, da entrada **ESTAÇÃO BOTUJURU**, da **COOPERATIVA RURAL**, das **BANCAS DO TERMINAL**, do **PASTEL & CALDO DE CANA**, da **LOJA DA ESTAÇÃO CLP**, da placa **CAMPO LIMPO PAULISTA** e de todos os comércios do Centro e de Botujuru (preservando os avisos direcionais das plataformas, passarela, `Av. Alfried Krupp` e `402 JundMob`).
+* **Texturas desatualizadas modernizadas em todo o mapa (`src/world/countryside.js`, `src/world/house.js`, `src/world/terminal.js`, `src/world/etec.js`, `src/core/engine.js`, `src/core/loop.js`):**
+  * **Sítio:** pastos de expansão Oeste/Leste (`westLawn`/`eastLawn`) com textura de grama e `polygonOffset` sem sobrepor `yardLawn`; cercas, bebedouros, Baú do Sítio e Cooperativa com textura de madeira; margem do lago com reboco/areia texturizada; árvores da estrada sul com casca e copas em 2 tons.
+  * **Casa & Porão:** paredes do Porão Secreto com reboco escuro texturizado e `polygonOffset` nos azulejos e tapete da sala.
+  * **Terminal & Estação CLP:** **Rio Jundiaí** com textura de água e correnteza animada, Bancas/Pastel com madeira texturizada e casas de fundo com reboco.
+  * **ETECAMP (Sala de Automação intacta):** pátio/calçadas/plataformas com textura de concreto desgastado, muros perimetrais e corredor interno com reboco texturizado, madeira com tábuas e `polygonOffset` nos pisos internos.
+* **Bugs e inconsistências corrigidos (`src/world/etec.js`, `src/world/terminal.js`, `src/systems/gameplay.js`):**
+  * Adicionados tirantes metálicos de fixação nas placas suspensas (`nextTrainBoard` no Terminal e `p1Sign`, `p2Sign`, `passSign` em Botujuru) para não flutuarem no ar.
+  * Adicionada hitbox sólida nos **5 canteiros de flores** da praça e no **ponto de ônibus escolar** (`busSh`).
+  * Calibrada a altura do piso da **caixa de areia do parquinho** (`y = 0,20 m`) para os pés não afundarem na areia.
+
+## Melhorias da v35 (Reformulação Completa dos Modelos de Casas e Comércios em Botujuru / ETEC)
+
+* **Fim dos bugs visuais nas casas (`src/world/etec.js`):**
+  * **Casa com Varanda (`varanda`):** agora possui deck elevado, telhadinho inclinado com testeira, guarda-corpo de madeira e 3 pilares com base de pedra bem recuados (`0,70 m+` de folga antes do muro frontal — nunca mais atravessa muro nem portão).
+  * **Casa Moderna (`moderna`):** porta social e garagem metálica ondulada totalmente separadas (com marquise na porta, janela vertical e iluminação na garagem), além de portão largo e entrada pavimentada alinhados diretamente com a garagem.
+  * **Sobrado 2 Andares (`sobrado`):** faixa divisória entre pisos, sacada real apoiada em 2 colunas estruturais até o piso do quintal, guarda-corpo nos 3 lados e porta-balcão envidraçada (acabando com a sacada flutuante).
+  * **Casas Térreas e Comércios (`terrea` / `shop`):** substituído o modelo simples antigo por janelas emolduradas com travessas, peitoril e venezianas nas fachadas frontal e laterais, portas emolduradas com maçaneta e degrau, quintais cercados em **U** (muros laterais ligados à casa + pilastras + portão metálico, sem muros soltos flutuando), cimalha horizontal + empenas recuadas sem *z-fighting* e comércios (*Padaria Botujuru* e *Mercado da Estação*) com toldos com hastes, vitrines e letreiros estruturados.
+
+## Melhorias da v36 (Inversão Completa dos Lados Esquerdo e Direito do Campus da ETECAMP)
+
+* **Lado Direito (`+X`, Leste) (`src/world/etec.js`, `src/systems/gameplay.js`, `src/core/loop.js`, `src/systems/extras.js`):**
+  * **Estacionamento**, vagas pintadas, os **4 carros estacionados** (com hitbox e pulo em cima), a **entrada lateral para o corredor interno** (`x = +11,0`, e tapete interno no lado direito em `x = +3,85`) e o **Portão Automático** (`x = +20..+28`, deslizando para dentro do muro leste ao se aproximar) foram movidos para o lado direito.
+* **Lado Esquerdo (`-X`, Oeste) (`src/world/etec.js`, `src/systems/gameplay.js`, `src/core/loop.js`, `src/systems/extras.js`):**
+  * **Quadra Poliesportiva** (`x = -23,2`), **cesta de basquete** colada na parede oeste do prédio (`x = -11,0`) com física e rebotes da bola calibrados, **Portão Azul** (`x = -26..-18`), **Caixa d'água cilíndrica com escada** (`x = -6,0, z = 17,8`) e **Sala de Automação** (`x = -32,5..-16,5`, mantendo todos os equipamentos, braço robótico, esteira, painéis CLP, bancadas e ocultação automática do teto) movidos para o lado esquerdo.
+  * Bancos, árvores internas dos fundos e o minimapa da ETEC espelhados para manter tudo livre e sincronizado.
+
+## Melhorias da v37 (Limpeza de Placa/Árvores/Notificações, Filipe Bravo no Parquinho & Enxadas -40% de Dano)
+
+* **ETECAMP e Estação Botujuru (`src/world/etec.js`):**
+  * Removida a placa azul **`ESTAÇÃO BOTUJURU`** no topo da escadaria (`entSign`).
+  * Removidas as **4 árvores** dentro do pátio cimentado dos fundos da escola, preservando as árvores externas.
+* **NPC Filipe no Parquinho Infantil (`src/world/etec.js`, `src/core/loop.js`, `src/ui/modals.js`, `src/systems/gameplay.js`):**
+  * Agora circula continuamente **dentro do parquinho de areia** passando entre todos os brinquedos em ciclo de 16 pontos, mantendo o pulo, o ragdoll ao ser chutado e o retorno automático.
+  * Visual atualizado com **olhos marrons** e **sobrancelhas franzidas**, além de **frases de raiva** no diálogo (`E`), em falas flutuantes perto do parquinho e ao ser chutado.
+* **Enxadas rebalanceadas (-40% de dano) e textos limpos (`src/data/config.js`, `src/core/loop.js`):**
+  * Removida a menção `"na Onça"` das descrições de todas as enxadas (agora exibem apenas `"X de dano"`).
+  * Dano reduzido em ~40% em todas as enxadas: **Comum** `15`, **Gelo** `21`, **Fogo** `24` (+`11` queimadura), **Relâmpago** `33` e **Diamante** `45`.
+* **Remoção de notificações inúteis (`src/systems/gameplay.js`, `src/core/loop.js`, `src/systems/inventory.js`, `src/systems/state.js`, `src/ui/shops.js`, `src/ui/modals.js`, `src/systems/extras.js`):**
+  * Removidos toasts e banners repetitivos (reprodução de animais/galinhas, alimentação, regador cheio, colheita, compras rotineiras, entrar/sair da casa, montar/descer da onça, etc.), mantendo apenas alertas importantes, erros e conquistas.
+
+## Melhorias da v38 (Fúria Progressiva & Boss Filipe Voador de 500 HP no Chute 50!)
+
+* **Fúria progressiva a cada chute (`src/world/etec.js`, `src/systems/gameplay.js`, `src/core/loop.js`, `src/ui/modals.js`):**
+  * Conforme você chuta o **Filipe** (`1` até `49`), a pele dele vai ficando progressivamente mais **vermelha e incandescente**, as sobrancelhas franzem cada vez mais, faíscas de raiva começam a subir da cabeça, ele anda mais agitado pelo parquinho e as falas ficam cada vez mais furiosas mostrando o contador `(k/50)`.
+* **Transformação em Boss no Chute 50 (`src/systems/gameplay.js`, `src/core/loop.js`, `src/systems/state.js`, `index.html`, `src/core/dom.js`):**
+  * No **chute 50**, o Filipe explode em chamas, ativa uma **aura de fogo giratória**, **levanta voo** e se transforma no **Boss Filipe Supremo (`500 / 500 HP`)** com barra de vida de Boss no HUD.
+  * Ele voa orbitando o jogador, dá **rasantes periódicos** (dando abertura para golpes de Enxada corpo a corpo), ataca lançando **bolas de fogo 3D** (`-18 HP` por acerto; abaixo de `250 HP` entra em Fase 2 mais veloz com rajadas de 3 bolas de fogo!) e pode ser derrotado com **Escopeta**, **Enxadas** (com mira vertical assistida em 3ª pessoa) ou **Ovos**.
+  * Derrotar o Boss Filipe concede **`+R$ 350,00`** e **`+3 ⭐ Reputação`** e faz ele esfriar e voltar ao ciclo normal no parquinho.
+
+## Melhorias da v39 (HUD Limpo `FILIPE TA PUTASSO!!!`, App Teams & Batalha Aérea Épica: Professor Marcelo 750 HP vs Boss Filipe 500 HP!)
+
+* **HUD do Boss limpo (`index.html`, `src/systems/state.js`):** exibe apenas **`FILIPE TA PUTASSO!!!`** e o HP (`500 / 500 HP`), removendo o texto de dica embaixo (e adicionando a barra limpa **`PROFESSOR MARCELO — 750 / 750 HP`** enquanto ele luta).
+* **Filipe continua putasso ao entrar na escola (`src/systems/gameplay.js`):** entrar e sair da ETECAMP preserva 100% o estado `bossMode` e o HP atual do Filipe.
+* **Duas formas de chamar o Professor Marcelo (`src/ui/phone.js`, `src/ui/modals.js`):**
+  * **App Microsoft Teams no Celular:** novo aplicativo **Teams** na tela inicial do celular com chat direto do Professor Marcelo para avisar que o Filipe está descontrolado no parquinho.
+  * **Dentro da escola:** entrar na ETECAMP e falar pessoalmente com o **Professor Marcelo** no corredor para chamá-lo para a luta (ele sai voando na hora com diálogos de professor que "para os mininos").
+* **Batalha Aérea Equilibrada (`src/world/etec.js`, `src/core/loop.js`, `src/systems/gameplay.js`, `src/core/audio.js`):**
+  * **Professor Marcelo (750 HP):** voa com aura azul de Ki, **cai no soco no ar** com o Filipe (com faíscas e `POW/CLASH`), dispara **rajadas de Ki** (`4 × 9 dmg`) e carrega/dispara um **Kamehameha 3D gigante** (`56 dmg`) com áudio próprio.
+  * **Filipe (500 HP):** voa em chamas, troca socos aéreos (`15 dmg`), dispara **esferas de fogo vermelhas** (`14 dmg` no Marcelo / `16 dmg` no jogador) e carrega acima da cabeça uma **Super Bola de Fogo Enorme** (`56 dmg` no Marcelo / `30 dmg` no jogador).
+
+## Melhorias da v40 (NPC PH nos Fundos da ETECAMP, Pão Caseiro de Trigo, Missões Mais Difíceis, Mais Palavrões & Novos Comandos)
+
+* **Novo NPC PH dentro dos fundos da ETECAMP (`src/core/engine.js`, `src/world/terminal.js`, `src/world/etec.js`, `src/ui/modals.js`):**
+  * Posicionado no corredor dos fundos dentro da ETECAMP (`x = -2,6, z = -29,2`).
+  * **Visual fiel:** cabelo preto curto, **bigode estilo Pablo Escobar**, olhos marrons, calça jeans, tênis vermelho e **blusa/corta-vento preta com capuz** (zíper prateado e 2 bolsos na frente; estampa branca da **caveira + `ES / MA / GA` + `Growth SUPPLEMENTS`** nas costas).
+  * **Personalidade e loja:** age normal na maior parte do tempo mas coringa de vez em quando; vende a **Escopeta Calibre 12** e **caixas de munição (+8 e +24)**, podendo soltar um **`"HAHAHAHAHAH!!"`** repentino com risada de coringa ao comprar algo.
+* **Diálogos com mais palavrões (`src/ui/modals.js`, `src/core/loop.js`, `src/systems/gameplay.js`):**
+  * Falas mais escrachadas para os NPCs da escola e do parque, com destaque principal para **Muzzonline**, **Kaio Wendell**, **Filipe** e **PH**.
+* **Pão Caseiro (`pao`) & Missões de NPCs mais difíceis (`src/data/config.js`, `src/systems/inventory.js`, `src/entities/player.js`, `src/ui/modals.js`):**
+  * Adicionado o item **`🍞 Pão Caseiro`** (com modelo 3D próprio ao segurar na mão), preparado no fogão com **`3x Trigo 🌾`** e usado diretamente nas trocas com o **Pão**.
+  * Missões do **Félix** e do **Pão** ficaram mais desafiadoras (exigindo maiores quantidades, receitas cozidas e Pães Caseiros).
+* **Novos comandos de console (`src/systems/extras.js`):**
+  * **`/give <item> [qtd]`** agora aceita aliases e comidas sem acento (ex.: `/give trigo 23`, `/give pao 5`, `/give salada 3`, `/give bolo 4`, `/give escopeta`).
+  * **`/comida [item] [qtd]`** / **`/give_food`**: dá a comida escolhida ou um kit completo de comidas se usado sem argumentos.
+  * **`/give_title <titulo>`**: libera e equipa qualquer título/skin (ex.: `/give_title Macho`, `/give_title Homem Guloso`, `/give_title Airfryer`, `/give_title PAC` ou `/give_title all`).
+
+## Melhorias da v41 (Personalidades Refinadas, Arma Exclusiva do PH com Quantidade Dinâmica & Jessy Retrucando)
+
+* **B****** e T******* sem palavrões (`src/ui/modals.js`, `src/ui/phone.js`):**
+  * **B******: tom tranquilo e sereno, avisando a **T******* quando há alunos fazendo algo errado no Lab 24.
+  * **T*******: sem palavrões e com novos diálogos sobre **ler lábios** (enxergando e lendo o que os alunos cochicham à distância).
+* **Professor Marcelo autêntico e sem palavrões (`src/ui/modals.js`, `src/ui/phone.js`, `src/core/loop.js`, `src/systems/gameplay.js`):**
+  * Diálogos, Teams e falas da batalha aérea atualizados com os bordões **"Oh meu"**, **"Ô pessoal"** e **"Olha o documento que mandei aí no Teams"**.
+* **Armas removidas do Terminal + compra dinâmica de balas no PH (`src/ui/shops.js`, `src/ui/modals.js`, `src/systems/inventory.js`, `src/systems/gameplay.js`):**
+  * Removida a seção de Escopeta e munição da Loja da Estação CLP (agora exclusiva do **PH** nos fundos da ETECAMP).
+  * No PH, as balas agora aparecem em **uma única opção** com seletor de quantidade (`-`, campo numérico livre e `+`) e cálculo automático do valor (`R$ 8,00` por cartucho).
+* **Jessy retruca palavrões e fora de tópico (`src/ui/modals.js`):**
+  * Digitar palavrões/xingamentos ou qualquer coisa fora de matemática para o **Jessy** agora dispara respostas ácidas e bem-humoradas retrucando o jogador.
+* **Muzzonline (`src/ui/modals.js`):**
+  * Falas com ainda mais palavrões, incluindo piadas de duplo sentido/teor sexual seguidas de arrependimento imediato.
+
+## Melhorias da v42 (Muzzonline com Espinhas & 20 Falas, Kaio Cientista Louco com Bomba Caseira/Unalmas/Brindes & NPC PDF com PDF Ultimate)
+
+* **Muzzonline (`src/world/terminal.js`, `src/world/etec.js`, `src/ui/modals.js`):**
+  * Adicionadas **espinhas (acne)** detalhadas no rosto do Muzzonline.
+  * Pool expandido para **20 diálogos super diversificados** (apenas 2 raros com arrependimento), com piadas de duplo sentido/teor sexual, palavrões clássicos (`"Eita porra"`, `"caralho"`, `"filha da bulma"`, `"cuzão"`, `"arrombado"`, `"se fuder"`), **`"Posso perguntar?"`** (também usado pelo **Pão**) e **`"Complicado isso aí cara"`**.
+* **Kaio Wendell — Cientista Louco (`src/systems/inventory.js`, `src/entities/player.js`, `src/systems/gameplay.js`, `src/core/loop.js`, `src/ui/modals.js`, `src/core/audio.js`, `src/systems/extras.js`):**
+  * Agora vende **💣 Bomba Caseira** (`R$ 85`, com modelo 3D na mão, arremesso com `E`/clique, explosão em onda de choque 3D e `65` de dano em área contra Onça, Jacaré, Boss Filipe e ragdoll em NPCs).
+  * Novos diálogos sobre o jogo **Unalmas** e a **física quântica** dele, além de **chance de dar um item de graça** ao comprar ou conversar (por ser gente boa demais).
+* **Novo NPC PDF & Habilidade `PDF Ultimate` (`src/world/etec.js`, `src/world/terminal.js`, `src/ui/modals.js`, `src/systems/state.js`, `src/systems/gameplay.js`, `src/core/loop.js`, `src/input/controls.js`, `index.html`, `src/core/dom.js`):**
+  * Posicionado na **Sala 3AI** ao lado do **Pão** (`x = 12,0, z = -33,2`), conhecido como **Pai de Família**.
+  * Ensina a habilidade **`💥 PDF Ultimate`** (ativada com tecla **`U`** ou botão na tela, cooldown `8s`), disparando uma onda de choque dourada/vermelha com `120` de dano e tag `damageType: "pdf_ultimate"` pronta para derrotar os futuros 2 bosses mulher.
+
+## Melhorias da v43 (PDF Reformulado + 5 Lutas Progressivas, Bigodinho no Pão & Correção Completa de Hitboxes!)
+
+* **PDF Reformulado (`src/world/terminal.js`, `src/world/etec.js`, `src/ui/modals.js`):**
+  * Removido o meme de Pai de Família; novo visual com **cabelo enrolado dividido ao meio na testa**, **camisa preta**, **calça cargo com bolsos laterais**, **sapato preto**, **bigodinho**, **olho marrom** e **corpo forte/atlético** com músculos à mostra sem exagero.
+  * Diálogos misturando falas de pai embriagado / "bater na esposa" com conversas normais sobre **filmes**, **ENEM**, **animes (Cyberpunk: Edgerunners)** e **séries**.
+  * **Pão** também ganhou **bigodinho** (`smallMustache: true`).
+* **Sistema de 5 Lutas contra o PDF & `PDF Ultimate` (`src/systems/gameplay.js`, `src/core/loop.js`, `src/systems/state.js`, `src/ui/modals.js`, `src/core/engine.js`):**
+  * Para desbloquear a **`PDF Ultimate`**, é necessário enfrentar e vencer o **PDF 5 vezes** (`160 → 260 → 380 → 520 → 700 HP`), com velocidade, socos, arremessos de garrafas e ondas de choque cada vez mais fortes.
+  * Descrição limpa: **`"Habilidade do macho opressor e pode ser usado contra certas mulheres..."`** (sem hitkill, dano balanceado `85`).
+* **Correção geral de Hitboxes e Tiros Invisíveis (`src/world/etec.js`, `src/world/countryside.js`, `src/systems/gameplay.js`, `src/core/loop.js`):**
+  * **Cadeiras e carteiras da escola (`etec_inside`):** colliders justos apenas nas carteiras/mesas (sem enroscar nas cadeiras nas salas, Refeitório, Auditório e Sala Maker) + possibilidade de subir em cima das mesas/bancos.
+  * **Pedras (`countryside.js`):** todas as rochas grandes, pedras do lago e pedras médias agora permitem **subir/pular em cima** (`standableTopY`) com altura real para tiros (`hitHeight`).
+  * **Parque & Parquinho (`etec.js`, `loop.js`):** coreto 100% caminhável por dentro (colisão só nos 6 pilares), balanço e trepa-trepa abertos sem parede invisível no meio, escorregador totalmente subível pela escada e descível pela rampa, gangorra/gira-gira/bancos/mesas/canteiros subíveis e sistema de `hitHeight` + `noBulletBlock` em todos os projéteis (escopeta, bombas e ovos) eliminando **100% das paredes invisíveis** ao atirar no parque.
+
+## Melhorias da v44 (Correção de Cabelo/Z-Fighting, PH Fortinho, Diálogos Refinados de PDF/Kaio/Félix & Botões de Conversa Padronizados)
+
+* **Correção de cabelo e visuais 3D (`src/world/terminal.js`, `src/world/etec.js`):**
+  * **Pão e PH (`hairStyle: "short"`):** eliminadas todas as faces coplanares entre o cabelo e a cabeça — acabou o glitch de cabelo piscando (z-fighting).
+  * **PDF (`hairStyle: "curly_middle_part"`):** parte traseira do cabelo reconstruída com capa base + 3 fileiras uniformes de cachos fechando 100% a nuca sem falhas de pele.
+  * **PH fortinho (`athleticBody: true`):** ombros, peitoral e braços musculosos ajustados para a jaqueta Growth preta sem cobrir o zíper frontal.
+* **Diálogos atualizados (`src/ui/modals.js`, `src/core/loop.js`):**
+  * **PDF:** removidas todas as menções a Cyberpunk, animes, filmes e séries — diálogos focados nas piadas de pai embriagado/"bater na esposa" e conversas normais do dia a dia.
+  * **Kaio Wendell:** falas sobre o jogo **Unalmas** detalhando a dificuldade de usar **física quântica para a mana**, **biologia nas criaturas do jogo** e **matemática para os demais sistemas**.
+  * **Félix:** falas mais safadinhas com o Alyffer (*"homi lindo"*, *"homi guloso"*, *"vou te comer, Alyffer"*), inclusive ao conversar após concluir as missões.
+* **Padronização de prompts e botões de conversa (`src/systems/gameplay.js`, `src/ui/modals.js`):**
+  * Todos os NPCs exibem apenas **`Conversar com <Nome>`** no mapa e **`Conversar com <Nome>`** (com **`(+X% Insanidade)`** nos que aumentam a insanidade) dentro do diálogo.
+
+## Melhorias da v45 (Insanidade Muzzonline 30% / Kaio 25%, Tiro em 3ª Pessoa Onde Clicar/Tocar & Experiência Mobile Perfeita em Retrato e Paisagem)
+
+* **Balanceamento de Insanidade (`src/ui/modals.js`):**
+  * **Muzzonline** agora dá **`+30% Insanidade`** e **Kaio Wendell** dá **`+25% Insanidade`**.
+* **Tiro/Arremesso em 3ª Pessoa Onde Clicar ou Tocar (`src/systems/gameplay.js`, `src/input/controls.js`, `styles/hud.css`):**
+  * Em 3ª pessoa, basta **clicar com o mouse ou tocar com o dedo** em qualquer lugar da tela segurando a **Escopeta**, **Bomba Caseira** ou **Ovo**: o Alyffer vira automaticamente para a direção do toque e dispara exatamente no ponto/mob clicado (com auto-snap inteligente para Onça, Jacaré, PDF e Boss Filipe voando no ar + retícula visual no ponto do clique).
+* **Versão Mobile Completa — Tela Normal (Retrato) e Deitada (Paisagem) (`index.html`, `styles/responsive.css`, `src/core/dom.js`, `src/input/controls.js`, `src/systems/state.js`, `src/core/loop.js`):**
+  * `styles/responsive.css` carregado por último após `tabua.css`, garantindo fidelidade responsiva em celulares com notch (`env(safe-area-inset-*)`).
+  * **Botão rápido de Câmera (`📷 1ª / 3ª`)** na barra superior e ao alcance do polegar direito no mobile (e 1ª pessoa no celular sem aviso de Pointer Lock).
+  * **Barra rápida no mobile:** botões **`🎒 Mochila`**, **`📷 1ª/3ª`**, e botões contextuais automáticos para **`🔄 Recarregar`**, **`🐆 Montar/Descer`**, **`⚡ Viajar / Adubar / Lamber`**, **`💕 Criar`** e **`📱 Celular`**, além de **`⌨️ Comandos (/)`** no menu de Pausa.
+  * **Retrato (em pé):** hotbar de 9 slots adaptável em 100% da largura sem cortar nenhum slot.
+  * **Paisagem (deitado):** barra superior fina em 1 linha, minimapa compacto e **hotbar centralizada entre o joystick esquerdo e os botões direitos**.
+
+## Melhorias da v46 (Comando `/fly` PC + Mobile, Comando `/putasso` & Mais Diálogos no Félix e Marcelo)
+
+* **Comando `/fly` (PC e Celular) (`src/systems/extras.js`, `src/systems/state.js`, `src/core/loop.js`, `src/input/controls.js`, `index.html`, `src/core/dom.js`, `styles/responsive.css`):**
+  * Digite **`/fly`** (ou `/voar`, `/fly on`, `/fly off`) para ativar/desativar o voo livre com `1,55x` de velocidade e passagem livre por cima de cercas, muros e construções (com teto seguro em ambientes internos e até `42 m` ao ar livre).
+  * **PC:** segure **`Espaço`** para subir e **`Shift`** (ou **`C`** / **`Ctrl`**) para descer.
+  * **Celular (Retrato e Paisagem):** botão rápido **`⌨️ /`** direto na barra touch para abrir os comandos em 1 toque; com `/fly` ativo, o botão de pulo vira **`🪽 SUBIR`** (segurar para subir), surge o botão **`⬇️ DESCER`** (segurar para descer) e o atalho **`🪽 Pousar`** para desligar o voo em 1 toque.
+* **Comando `/putasso` (`src/systems/extras.js`):**
+  * Digite **`/putasso`** para colocar o **Filipe** imediatamente no modo **`FILIPE TA PUTASSO!!!` (`500 HP`)** voando na Praça da ETEC (ou restaurar os `500 HP` dele caso já esteja no modo Boss).
+* **Mais diálogos para Félix e Professor Marcelo (`src/ui/modals.js`, `src/core/loop.js`, `src/systems/gameplay.js`):**
+  * **Félix:** **14 falas safadinhas** variadas (*"homi lindo"*, *"homi guloso"*, *"vou te comer, Alyffer"*), com botão **`Conversar com Félix`** disponível mesmo durante as missões e seleção sem repetir a última frase.
+  * **Professor Marcelo:** **17 diálogos no corredor** + **10 gritos na batalha aérea** + **6 falas de plantão no sítio** (sem palavrões, com os bordões **"Oh meu"**, **"Ô pessoal"** e **"Olha o documento que mandei aí no Teams"**), além do botão **`Conversar com Marcelo`** direto no modal.
+
+## Melhorias da v47 (Hitbox Blindada da Bomba Caseira & Arremesso Explosivo de Todos os Mobs!)
+
+* **Hitbox da Bomba Caseira 100% corrigida (`src/core/loop.js`, `src/systems/gameplay.js`):**
+  * Substituída a checagem simples por **4 sub-passos contínuos por frame** com **raio esférico (`0,30 m`)**, impedindo que a bomba atravesse paredes finas, muros, prédios, cercas, pilares, mesas, teto/paredes internas ou mobs em movimento.
+  * Colisão direta adicionada para **todos** os mobs e NPCs do mapa (Onça, Jacaré, Orelha, animais da fazenda, galinhas, Filipe normal e Boss, PDF, Maluquinho e NPCs da ETECAMP).
+* **Explosão jogando os mobs para longe (`src/systems/gameplay.js`, `src/core/loop.js`):**
+  * Raio da explosão ampliado para `6,5 m` com física real de lançamento aéreo (`blastVel`, gravidade, rotação no ar, quique no chão e recuperação suave) para **Onça Pintada**, **Jacaré do Lago**, **Orelha**, **animais da fazenda e galinhas**, **Filipe normal e Boss voador**, **PDF das 5 lutas**, **Menino Maluquinho**, **NPCs da escola** e a **bola de basquete**.

@@ -191,6 +191,23 @@
   transition: width 0.15s ease;
 }
 
+.marcelo-boss-hud {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.marcelo-hud-top {
+  color: #bae6fd;
+}
+
+.marcelo-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8, #a5f3fc);
+  transition: width 0.15s ease;
+}
+
 .jaguar-hud-hint {
   font-size: 0.74rem;
   color: #fde68a;
@@ -1462,4 +1479,36 @@ canvas.fp-no-cursor {
   font-family: "Space Grotesk", sans-serif;
   font-size: 0.72rem;
   color: #fef08a;
+}
+
+/* Retícula rápida ao tocar/clicar para atirar em 3ª pessoa */
+.tap-aim-reticle {
+  position: fixed;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2.5px solid #facc15;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.85), inset 0 0 6px rgba(250, 204, 21, 0.6);
+  transform: translate(-50%, -50%) scale(0.55);
+  pointer-events: none;
+  z-index: 24;
+  animation: tapAimPop 0.34s ease-out forwards;
+}
+
+.tap-aim-reticle::before,
+.tap-aim-reticle::after {
+  content: "";
+  position: absolute;
+  background: #fef08a;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.tap-aim-reticle::before { width: 12px; height: 2px; }
+.tap-aim-reticle::after { width: 2px; height: 12px; }
+
+@keyframes tapAimPop {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.5); }
+  55% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.12); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.45); }
 }

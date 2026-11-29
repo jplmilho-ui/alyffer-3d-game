@@ -10,9 +10,9 @@
   <link rel="stylesheet" href="styles/base.css" />
   <link rel="stylesheet" href="styles/hud.css" />
   <link rel="stylesheet" href="styles/modals.css" />
-  <link rel="stylesheet" href="styles/responsive.css" />
   <link rel="stylesheet" href="styles/phone.css" />
   <link rel="stylesheet" href="styles/tabua.css" />
+  <link rel="stylesheet" href="styles/responsive.css" />
 </head>
 <body>
   <div id="gameContainer"></div>
@@ -89,6 +89,9 @@
         <button id="inventoryHudBtn" class="hud-btn wide" type="button" title="Abrir Inventário &amp; Ferramentas (I)">
           🎒 <span class="btn-label">Mochila</span>
         </button>
+        <button id="cameraHudBtn" class="hud-btn wide" type="button" title="Alternar Câmera 1ª / 3ª Pessoa (F4)" aria-label="Alternar Câmera">
+          📷 <span id="cameraHudLabel" class="btn-label">3ª</span>
+        </button>
         <button id="calendarHudBtn" class="hud-btn" type="button" title="Calendário &amp; Horários 402 (K)" aria-label="Calendário">📅</button>
         <button id="guideHudBtn" class="hud-btn" type="button" title="Guia de Locais &amp; Missões (G)" aria-label="Guia">🗺️</button>
         <button id="ordersHudBtn" class="hud-btn" type="button" title="Ver Encomendas (O)" aria-label="Pedidos">📦</button>
@@ -136,13 +139,22 @@
     <!-- Barra de Combate da Onça -->
     <div id="jaguarHudBar" class="jaguar-hud-bar hidden" aria-live="assertive">
       <div class="jaguar-hud-top">
-        <strong>🐆 ONÇA PINTADA INVADIU O SÍTIO!</strong>
+        <strong id="jaguarHudTitle">🐆 ONÇA PINTADA INVADIU O SÍTIO!</strong>
         <span id="jaguarHpText">100 / 100 HP</span>
       </div>
       <div class="jaguar-bar-bg">
         <div id="jaguarHpFill" class="jaguar-bar-fill"></div>
       </div>
-      <div class="jaguar-hud-hint">Selecione a <strong>ENXADA (1–9)</strong> na Hotbar e aperte <strong>E</strong> (ou clique) para golpear • <strong>Espaço</strong> para pular!</div>
+      <div id="marceloBossHud" class="marcelo-boss-hud hidden">
+        <div class="jaguar-hud-top marcelo-hud-top">
+          <strong>PROFESSOR MARCELO</strong>
+          <span id="marceloBossHpText">750 / 750 HP</span>
+        </div>
+        <div class="jaguar-bar-bg" style="margin-bottom:0">
+          <div id="marceloBossHpFill" class="marcelo-bar-fill"></div>
+        </div>
+      </div>
+      <div id="jaguarHudHint" class="jaguar-hud-hint">Selecione a <strong>ENXADA (1–9)</strong> na Hotbar e aperte <strong>E</strong> (ou clique) para golpear • <strong>Espaço</strong> para pular!</div>
     </div>
 
     <!-- Balão do Menino Maluquinho (Terminal à Noite) -->
@@ -162,6 +174,10 @@
           <span class="ctx-key danger">X</span>
           <span class="kick-label">🦵 Chutar o Orelha</span>
         </button>
+        <button id="pdfUltimateBtn" class="context-prompt danger hidden" type="button" title="Usar Habilidade PDF Ultimate (Tecla U)">
+          <span class="ctx-key danger">U</span>
+          <span id="pdfUltimateLabel">💥 PDF Ultimate</span>
+        </button>
         <button id="quickBuySeedBtn" class="context-prompt hidden" type="button" title="Comprar +5 Sementes rápido para plantar agora">
           <span class="ctx-key">🌱</span>
           <span>Comprar +5 Sementes</span>
@@ -177,15 +193,32 @@
           <span class="joy-dir right">▶</span>
           <div id="joystickKnob" class="joystick-knob"></div>
         </div>
-        <div class="action-pads">
-          <button id="touchJump" class="t-btn action jump" type="button" aria-label="Pular">
-            <span class="touch-action-emoji">⬆️</span>
-            <span>PULAR</span>
-          </button>
-          <button id="touchAction" class="t-btn action primary" type="button">
-            <span id="touchActionEmoji" class="touch-action-emoji">🌱</span>
-            <span id="touchActionLabel">AGIR</span>
-          </button>
+        <div class="touch-right-cluster">
+          <div class="touch-quick-row">
+            <button id="touchFlyOffBtn" class="t-btn mini-pill-btn active-mode hidden" type="button" aria-label="Desativar Modo Voar">🪽 <span class="t-mini-lbl">Pousar</span></button>
+            <button id="touchReloadBtn" class="t-btn mini-pill-btn hidden" type="button" aria-label="Recarregar Escopeta">🔄 <span class="t-mini-lbl">Recarr.</span></button>
+            <button id="touchMountBtn" class="t-btn mini-pill-btn hidden" type="button" aria-label="Montar ou Descer da Onça">🐆 <span id="touchMountLabel" class="t-mini-lbl">Montar</span></button>
+            <button id="touchSpecialFBtn" class="t-btn mini-pill-btn hidden" type="button" aria-label="Ação Especial">⚡ <span id="touchSpecialFLabel" class="t-mini-lbl">Usar</span></button>
+            <button id="touchBreedBtn" class="t-btn mini-pill-btn hidden" type="button" aria-label="Reproduzir Animal">💕 <span class="t-mini-lbl">Criar</span></button>
+            <button id="touchPhoneBtn" class="t-btn mini-pill-btn hidden" type="button" aria-label="Abrir Celular">📱</button>
+            <button id="touchCmdBtn" class="t-btn mini-pill-btn" type="button" aria-label="Abrir Comandos">⌨️ <span class="t-mini-lbl">/</span></button>
+            <button id="touchCamBtn" class="t-btn mini-pill-btn" type="button" aria-label="Mudar Câmera 1ª ou 3ª Pessoa">📷 <span id="touchCamLabel" class="t-mini-lbl">3ª</span></button>
+            <button id="touchBagBtn" class="t-btn mini-pill-btn" type="button" aria-label="Abrir Mochila e Inventário">🎒 <span class="t-mini-lbl">Mochila</span></button>
+          </div>
+          <div class="action-pads">
+            <button id="touchFlyDownBtn" class="t-btn action fly-down hidden" type="button" aria-label="Descer Voando">
+              <span class="touch-action-emoji">⬇️</span>
+              <span>DESCER</span>
+            </button>
+            <button id="touchJump" class="t-btn action jump" type="button" aria-label="Pular">
+              <span id="touchJumpEmoji" class="touch-action-emoji">⬆️</span>
+              <span id="touchJumpLabel">PULAR</span>
+            </button>
+            <button id="touchAction" class="t-btn action primary" type="button">
+              <span id="touchActionEmoji" class="touch-action-emoji">🌱</span>
+              <span id="touchActionLabel">AGIR</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -461,6 +494,7 @@
       <div class="backup-row">
         <button id="exportSaveBtn" class="mini-btn green" type="button">💾 Exportar Save (JSON)</button>
         <button id="importSaveBtn" class="mini-btn" type="button">📂 Importar Save</button>
+        <button id="openCmdPauseBtn" class="mini-btn" type="button">⌨️ Comandos (/)</button>
         <input id="importSaveInput" type="file" accept="application/json,.json" class="hidden" />
       </div>
 

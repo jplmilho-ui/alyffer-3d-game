@@ -88,13 +88,15 @@ function buildTerminalAndStation() {
   ground.receiveShadow = true;
   terminalGroup.add(ground);
 
-  // Rio Jundiaí estendido com margens cimentadas correndo atrás da ferrovia
+  // Rio Jundiaí estendido com textura de correnteza animada e margens cimentadas!
+  termRiverWaterTex = createCreekWaterTexture();
   const river = new THREE.Mesh(
     new THREE.PlaneGeometry(9.4, 240),
     new THREE.MeshStandardMaterial({
-      color: 0x0369a1,
-      roughness: 0.22,
-      metalness: 0.25,
+      map: termRiverWaterTex,
+      color: 0x38bdf8,
+      roughness: 0.18,
+      metalness: 0.24,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -411,9 +413,15 @@ function buildTerminalAndStation() {
   // Bancas do Produtor no Terminal at (-1.0, 0.26, 5.2) — Estrutura completa com 4 pilares, toldo listrado, caixotes e placa!
   const stall = new THREE.Group();
   stall.position.set(-1.0, 0.26, 5.2);
-  const stallWoodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.82 });
+  const stallWoodMat = new THREE.MeshStandardMaterial({
+    map: createWoodPlankTexture("#78350f", "#451a03", 3, 2),
+    roughness: 0.82,
+  });
   const stallTrimMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.85 });
-  const stallTopMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.72 });
+  const stallTopMat = new THREE.MeshStandardMaterial({
+    map: createWoodPlankTexture("#b45309", "#78350f", 3, 1),
+    roughness: 0.74,
+  });
   const stallGreenMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.62 });
   const stallCreamMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.7 });
   const crateMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 });
@@ -497,7 +505,7 @@ function buildTerminalAndStation() {
   const stallSign = new THREE.Mesh(
     new THREE.BoxGeometry(3.8, 0.72, 0.12),
     new THREE.MeshBasicMaterial({
-      map: createWoodSignTexture("BANCAS DO TERMINAL", "Vender Colheita & Encomendas", "#14532d", "#fef08a"),
+      map: createWoodSignTexture("BANCAS DO TERMINAL", "", "#14532d", "#fef08a"),
     })
   );
   stallSign.position.set(0, 2.98, 0.72);
@@ -516,14 +524,17 @@ function buildTerminalAndStation() {
   const pRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.58 });
   const pWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
   const pSteelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.68, roughness: 0.25 });
-  const pWoodDark = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.8 });
+  const pWoodDark = new THREE.MeshStandardMaterial({
+    map: createWoodPlankTexture("#7c2d12", "#4a1909", 2, 2),
+    roughness: 0.8,
+  });
   const pGlassMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.36, roughness: 0.1 });
 
   const pBase = new THREE.Mesh(new THREE.BoxGeometry(3.66, 0.14, 1.66), pWoodDark);
   pBase.position.y = 0.07;
   const pCounter = new THREE.Mesh(
     new THREE.BoxGeometry(3.58, 1.0, 1.56),
-    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.76 })
+    new THREE.MeshStandardMaterial({ map: createWoodPlankTexture("#92400e", "#5c2708", 2, 2), roughness: 0.76 })
   );
   pCounter.position.y = 0.62;
   pCounter.castShadow = true;
@@ -614,7 +625,7 @@ function buildTerminalAndStation() {
   const pSign = new THREE.Mesh(
     new THREE.BoxGeometry(3.4, 0.68, 0.12),
     new THREE.MeshBasicMaterial({
-      map: createWoodSignTexture("PASTEL & CALDO DE CANA", "Energia + Insanidade -", "#991b1b", "#fef08a"),
+      map: createWoodSignTexture("PASTEL & CALDO DE CANA", "", "#991b1b", "#fef08a"),
     })
   );
   pSign.position.set(0, 2.95, 0.68);
@@ -863,7 +874,7 @@ function buildTerminalAndStation() {
   const stShopSign = new THREE.Mesh(
     new THREE.BoxGeometry(3.75, 0.74, 0.14),
     new THREE.MeshBasicMaterial({
-      map: createWoodSignTexture("LOJA DA ESTAÇÃO CLP", "Escopeta • Celular • Enxadas • Itens", "#1e3a8a", "#fef08a"),
+      map: createWoodSignTexture("LOJA DA ESTAÇÃO CLP", "", "#1e3a8a", "#fef08a"),
     })
   );
   stShopSign.position.set(0, 3.26, 0.88);
@@ -935,7 +946,7 @@ function buildTerminalAndStation() {
   const rubiBoard = new THREE.Mesh(
     new THREE.BoxGeometry(0.24, 1.05, 7.2),
     new THREE.MeshBasicMaterial({
-      map: createWoodSignTexture("CAMPO LIMPO PAULISTA", "Estação Ferroviária • Sentido Botujuru", "#1e3a8a", "#ffffff"),
+      map: createWoodSignTexture("CAMPO LIMPO PAULISTA", "", "#1e3a8a", "#ffffff"),
     })
   );
   rubiBoard.position.set(11.8, 5.55, 0);
@@ -954,6 +965,11 @@ function buildTerminalAndStation() {
   );
   nextTrainBoard.position.set(17.5, 5.8, -1.0);
   terminalGroup.add(nextTrainBoard);
+  [16.55, 18.45].forEach((hx) => {
+    const hRod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 6), steelMat);
+    hRod.position.set(hx, 6.48, -1.0);
+    terminalGroup.add(hRod);
+  });
 
   // PASSARELA ELEVADA + TORRE DE ELEVADOR ENVIDRAÇADA + ESCADA APOIADA NO CHÃO (BUG DA IMAGEM 6 CORRIGIDO!)
   const overpassDeck = new THREE.Mesh(new THREE.BoxGeometry(21.2, 0.42, 3.0), concreteMat);
@@ -1164,7 +1180,7 @@ function buildTerminalAndStation() {
       if (title) {
         const sign = new THREE.Mesh(
           new THREE.PlaneGeometry(Math.min(w - 0.8, 4.8), 0.72),
-          new THREE.MeshBasicMaterial({ map: createWoodSignTexture(title, sub, awningHex, "#ffffff") })
+          new THREE.MeshBasicMaterial({ map: createWoodSignTexture(title, "", awningHex, "#ffffff") })
         );
         sign.position.set(0, 3.42, d * 0.5 + 0.06);
         g.add(sign);
@@ -1299,7 +1315,10 @@ function buildTerminalAndStation() {
       hg.rotation.y = rotY;
       let hMat = bgWallMatCache.get(wallHex);
       if (!hMat) {
-        hMat = new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.86 });
+        hMat = new THREE.MeshStandardMaterial({
+          map: createStuccoWallTexture(wallHex, "#d6ccb8", 2, 2),
+          roughness: 0.86,
+        });
         bgWallMatCache.set(wallHex, hMat);
       }
       const body = new THREE.Mesh(bgUnitBox, hMat);
@@ -1564,6 +1583,12 @@ function createNpcModel({
   hoodie = false,
   etecShirt = false,
   teacherShirt = false,
+  growthJacket = false,
+  pabloMustache = false,
+  acne = false,
+  smallMustache = false,
+  athleticBody = false,
+  cargoPants = false,
   redGlasses = false,
   squareGlasses = false,
   metalRectGlasses = false,
@@ -1590,13 +1615,26 @@ function createNpcModel({
   const buckleMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.7, roughness: 0.25 });
 
   // ===================== TORSO, GOLA, CINTO & DETALHES DE ROUPA =====================
-  const torsoW = slimBody ? 0.56 : 0.86;
-  const torsoD = slimBody ? 0.34 : 0.46;
+  const torsoW = slimBody ? 0.56 : athleticBody ? 0.96 : 0.86;
+  const torsoD = slimBody ? 0.34 : athleticBody ? 0.5 : 0.46;
   const torso = new THREE.Mesh(new THREE.BoxGeometry(torsoW, 1.04, torsoD), shirtMat);
   torso.position.y = 1.42;
   torso.castShadow = true;
   torso.receiveShadow = true;
   npc.add(torso);
+  if (athleticBody) {
+    // Peitoral e ombros marcados (forte e atlético, sem exagero — deixa vão no centro se tiver zíper!)
+    const pecOff = growthJacket ? 0.245 : 0.22;
+    const pecW = growthJacket ? 0.34 : 0.36;
+    [-pecOff, pecOff].forEach((px) => {
+      const pec = new THREE.Mesh(new THREE.BoxGeometry(pecW, 0.32, 0.075), shirtMat);
+      pec.position.set(px, 1.63, torsoD * 0.5 + 0.018);
+      npc.add(pec);
+    });
+    const trap = new THREE.Mesh(new THREE.BoxGeometry(torsoW * 0.72, 0.14, torsoD * 0.82), shirtMat);
+    trap.position.set(0, 1.94, 0);
+    npc.add(trap);
+  }
 
   // Gola da camiseta / blusa + barra inferior
   const collar = new THREE.Mesh(new THREE.BoxGeometry(torsoW * 0.56, 0.1, torsoD + 0.03), shirtAccentMat);
@@ -1606,7 +1644,7 @@ function createNpcModel({
   npc.add(collar, hem);
 
   // Cinto + fivela metálica (exceto se estiver de sobretudo fechado ou moletom solto)
-  if (!trenchCoat && !hoodie) {
+  if (!trenchCoat && !hoodie && !growthJacket) {
     const belt = new THREE.Mesh(new THREE.BoxGeometry(torsoW + 0.03, 0.09, torsoD + 0.03), beltMat);
     belt.position.set(0, 0.89, 0);
     const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.04), buckleMat);
@@ -1701,6 +1739,44 @@ function createNpcModel({
     npc.add(collarL, collarR, pocket, pen);
   }
 
+
+  // Jaqueta Corta-Vento Preta "ES MA GA / Growth" do PH (frente com zíper + 2 bolsos; costas com caveira branca + ES MA GA; capuz preto!)
+  if (growthJacket) {
+    const jBlack = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.72 });
+    const jDark = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.78 });
+    const jZip = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.28 });
+
+    // Capuz preto atrás do pescoço/ombros
+    const gHoodBack = new THREE.Mesh(new THREE.BoxGeometry(torsoW * 0.72, 0.36, 0.24), jBlack);
+    gHoodBack.position.set(0, 1.86, -torsoD * 0.5 - 0.09);
+    gHoodBack.rotation.x = 0.24;
+    const gHoodCollar = new THREE.Mesh(new THREE.BoxGeometry(torsoW * 0.7, 0.16, torsoD + 0.08), jBlack);
+    gHoodCollar.position.set(0, 1.93, -0.01);
+
+    // FRENTE: Zíper vertical prateado no meio + puxador + 2 bolsos laterais com aba!
+    const zipZ = torsoD * 0.5 + (athleticBody ? 0.024 : 0.014);
+    const zipLine = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.96, 0.026), jZip);
+    zipLine.position.set(0, 1.43, zipZ);
+    const zipPull = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.036), jZip);
+    zipPull.position.set(0, 1.84, zipZ + 0.01);
+    [-0.26, 0.26].forEach((px) => {
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.03), jDark);
+      pocket.position.set(px, 1.13, torsoD * 0.5 + 0.015);
+      const pTrim = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.03, 0.036), jZip);
+      pTrim.position.set(px, 1.24, torsoD * 0.5 + 0.018);
+      npc.add(pocket, pTrim);
+    });
+
+    // COSTAS: Estampa gigante Caveira Branca + ES MA GA + Growth Supplements (exatamente como na foto!)
+    const backPrint = new THREE.Mesh(
+      new THREE.PlaneGeometry(torsoW * 0.96, 0.98),
+      new THREE.MeshBasicMaterial({ map: createPhJacketBackTexture() })
+    );
+    backPrint.rotation.y = Math.PI;
+    backPrint.position.set(0, 1.42, -torsoD * 0.5 - 0.016);
+    npc.add(gHoodBack, gHoodCollar, zipLine, zipPull, backPrint);
+  }
+
   // ===================== CABEÇA EXPRESSIVA (MANTENDO O PADRÃO CABEÇUDO DA B****** E T*******!) =====================
   const headScale = bigHead ? 1.62 : 1.0;
   const headGroup = new THREE.Group();
@@ -1763,6 +1839,55 @@ function createNpcModel({
   );
   mouth.position.set(0, -0.16, 0.314);
   headGroup.add(nose, mouth);
+  // Espinhas / acne no rosto (Muzzonline!)
+  if (acne) {
+    const pimpleRedMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.55 });
+    const pimpleTipMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+    [
+      [-0.21, -0.05, 0.314, 0.022, true],
+      [-0.17, -0.11, 0.314, 0.018, false],
+      [0.2, -0.04, 0.314, 0.024, true],
+      [0.23, -0.1, 0.314, 0.017, false],
+      [0.14, -0.13, 0.314, 0.016, false],
+      [-0.08, 0.19, 0.314, 0.02, true],
+      [0.09, 0.21, 0.314, 0.018, false],
+      [-0.03, -0.23, 0.314, 0.019, true],
+      [0.08, -0.22, 0.314, 0.016, false],
+    ].forEach(([px, py, pz, pr, hasTip]) => {
+      const bump = new THREE.Mesh(new THREE.SphereGeometry(pr, 7, 6), pimpleRedMat);
+      bump.scale.set(1, 1, 0.55);
+      bump.position.set(px, py, pz);
+      headGroup.add(bump);
+      if (hasTip) {
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(pr * 0.42, 6, 5), pimpleTipMat);
+        tip.position.set(px, py, pz + pr * 0.48);
+        headGroup.add(tip);
+      }
+    });
+  }
+
+  // Bigodinho fino e estiloso (PDF e Pão!)
+  if (smallMustache) {
+    const smMat = new THREE.MeshStandardMaterial({ color: 0x161412, roughness: 0.85 });
+    const smMid = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.036, 0.032), smMat);
+    smMid.position.set(0, -0.112, 0.322);
+    headGroup.add(smMid);
+  }
+
+  // Bigode estilo Pablo Escobar (grosso, preto e levemente caído nas pontas!)
+  if (pabloMustache) {
+    const mustMat = new THREE.MeshStandardMaterial({ color: 0x0f0d0c, roughness: 0.85 });
+    const mMid = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.075, 0.055), mustMat);
+    mMid.position.set(0, -0.102, 0.326);
+    const mLeft = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.052), mustMat);
+    mLeft.position.set(-0.135, -0.125, 0.322);
+    mLeft.rotation.z = 0.42;
+    const mRight = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.052), mustMat);
+    mRight.position.set(0.135, -0.125, 0.322);
+    mRight.rotation.z = -0.42;
+    headGroup.add(mMid, mLeft, mRight);
+  }
+
 
   // Helper de óculos com armação vazada e lentes translúcidas (suporta retangular metálico fino!)
   const addGlasses = (frameHex, opts = {}) => {
@@ -1919,6 +2044,70 @@ function createNpcModel({
         headGroup.add(backCurl);
       });
     }
+  } else if (hairStyle === "curly_middle_part") {
+    // Cabelo enrolado dividido ao meio na testa com parte traseira cheia, uniforme e sem falhas (PDF!)
+    const crownBase = new THREE.Mesh(new THREE.SphereGeometry(0.39, 14, 12), hairMat);
+    crownBase.scale.set(1.06, 0.56, 1.05);
+    crownBase.position.set(0, 0.355, -0.04);
+    headGroup.add(crownBase);
+
+    // Base sólida traseira e superior-lateral (cobre 100% da nuca sem deixar buracos de pele nem z-fighting!)
+    const backCap = new THREE.Mesh(new THREE.BoxGeometry(0.67, 0.42, 0.075), hairMat);
+    backCap.position.set(0, 0.11, -0.352);
+    headGroup.add(backCap);
+
+    // Cachos no topo e transição limpa para trás
+    [
+      [-0.22, 0.42, -0.05, 0.135],
+      [0.22, 0.42, -0.05, 0.135],
+      [-0.14, 0.43, -0.21, 0.14],
+      [0.14, 0.43, -0.21, 0.14],
+      [0, 0.42, -0.24, 0.145],
+      [-0.26, 0.37, 0.11, 0.13],
+      [0.26, 0.37, 0.11, 0.13],
+    ].forEach(([cx, cy, cz, r]) => {
+      const c = new THREE.Mesh(new THREE.SphereGeometry(r, 9, 8), hairMat);
+      c.position.set(cx, cy, cz);
+      headGroup.add(c);
+    });
+
+    // Cortina enrolada dividida nitidamente ao meio na testa
+    [
+      [-0.13, 0.32, 0.285, 0.105],
+      [-0.24, 0.26, 0.275, 0.11],
+      [-0.31, 0.19, 0.225, 0.105],
+      [0.13, 0.32, 0.285, 0.105],
+      [0.24, 0.26, 0.275, 0.11],
+      [0.31, 0.19, 0.225, 0.105],
+    ].forEach(([cx, cy, cz, r]) => {
+      const bangCurl = new THREE.Mesh(new THREE.SphereGeometry(r, 9, 8), hairMat);
+      bangCurl.position.set(cx, cy, cz);
+      headGroup.add(bangCurl);
+    });
+
+    // Laterais preenchidas e alinhadas com os cachos de trás
+    [-0.345, 0.345].forEach((sx) => {
+      [0.24, 0.1, -0.02].forEach((sy) => {
+        const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.112, 8, 8), hairMat);
+        s1.position.set(sx, sy, 0.04);
+        const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.118, 8, 8), hairMat);
+        s2.position.set(sx, sy, -0.15);
+        headGroup.add(s1, s2);
+      });
+    });
+
+    // Nuca/traseira com 3 fileiras uniformes de cachos fechando 100% atrás da cabeça!
+    [
+      [0.29, -0.345, 0.132],
+      [0.15, -0.36, 0.132],
+      [0.0, -0.355, 0.125],
+    ].forEach(([by, bz, br]) => {
+      [-0.25, -0.085, 0.085, 0.25].forEach((bx) => {
+        const bc = new THREE.Mesh(new THREE.SphereGeometry(br, 9, 8), hairMat);
+        bc.position.set(bx, by, bz);
+        headGroup.add(bc);
+      });
+    });
   } else if (hairStyle === "curly_big") {
     // Cabelo grande e encaracolado volumoso na cabeça (Félix) — sem cair longo abaixo da cabeça!
     const crownBase = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), hairMat);
@@ -1982,33 +2171,43 @@ function createNpcModel({
     sideR.position.set(0.34, -0.13, -0.07);
     headGroup.add(top, fringe, backLong, sideL, sideR);
   } else {
-    const top = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.2, 0.66), hairMat);
-    top.position.set(0, 0.33, -0.02);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.34, 0.14), hairMat);
-    back.position.set(0, 0.12, -0.28);
-    const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.44), hairMat);
-    sideL.position.set(-0.32, 0.18, -0.05);
-    const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.44), hairMat);
-    sideR.position.set(0.32, 0.18, -0.05);
+    // Cabelo curto (Pão & PH) sem NENHUMA face coplanar com a cabeça ou entre peças (zero z-fighting/piscada!)
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.69), hairMat);
+    top.position.set(0, 0.355, -0.005); // Y: 0.275..0.435, Z: -0.35..+0.34 (afastado da cabeça +-0.31!)
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.69, 0.34, 0.07), hairMat);
+    back.position.set(0, 0.105, -0.35); // Y: -0.065..0.275, Z: -0.385..-0.315 (não encosta na cabeça nem no topo!)
+    const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.23, 0.48), hairMat);
+    sideL.position.set(-0.352, 0.16, -0.072); // X: -0.3795..-0.3245, Y: 0.045..0.275, Z: -0.312..+0.168
+    const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.23, 0.48), hairMat);
+    sideR.position.set(0.352, 0.16, -0.072);
     headGroup.add(top, back, sideL, sideR);
   }
 
   npc.add(headGroup);
 
-  // ===================== BRAÇOS COM MANGAS, ANTEBRAÇOS & MÃOS =====================
-  const armW = slimBody ? 0.14 : 0.22;
-  const armX = slimBody ? 0.37 : 0.56;
+  // ===================== BRAÇOS COM MANGAS, ANTEBRAÇOS & MÃOS (COM MÚSCULOS À MOSTRA SE athleticBody!) =====================
+  const armW = slimBody ? 0.14 : athleticBody ? 0.25 : 0.22;
+  const armX = slimBody ? 0.37 : athleticBody ? 0.62 : 0.56;
   const makeNpcArm = (sx) => {
     const ag = new THREE.Group();
     ag.position.set(sx * armX, 1.86, 0);
-    ag.rotation.z = sx * -0.06;
-    const isLongSleeve = trenchCoat || hoodie;
-    const sleeveH = isLongSleeve ? 0.68 : 0.34;
+    ag.rotation.z = sx * (athleticBody ? -0.09 : -0.06);
+    const isLongSleeve = trenchCoat || hoodie || growthJacket;
+    const sleeveH = isLongSleeve ? 0.68 : athleticBody ? 0.24 : 0.34;
     const sleeveMat = etecShirt ? new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.68 }) : shirtMat;
     const sleeve = new THREE.Mesh(new THREE.BoxGeometry(armW + 0.03, sleeveH, armW + 0.03), sleeveMat);
     sleeve.position.y = -sleeveH * 0.5;
     sleeve.castShadow = true;
     ag.add(sleeve);
+    if (athleticBody && isLongSleeve) {
+      // Ombro e braço marcados por cima da manga longa da jaqueta (PH fortinho!)
+      const jDelt = new THREE.Mesh(new THREE.SphereGeometry(armW * 0.66, 10, 8), sleeveMat);
+      jDelt.position.set(0, -0.07, 0);
+      const jBicep = new THREE.Mesh(new THREE.SphereGeometry(armW * 0.6, 10, 8), sleeveMat);
+      jBicep.scale.set(1.06, 1.28, 1.08);
+      jBicep.position.set(0, -0.32, 0.02);
+      ag.add(jDelt, jBicep);
+    }
 
     if (hoodie) {
       const cuff = new THREE.Mesh(new THREE.BoxGeometry(armW + 0.02, 0.07, armW + 0.02), shirtAccentMat);
@@ -2017,10 +2216,24 @@ function createNpcModel({
     }
 
     if (!isLongSleeve) {
-      const forearm = new THREE.Mesh(new THREE.BoxGeometry(armW, 0.36, armW), skinMat);
-      forearm.position.y = -sleeveH - 0.18;
-      forearm.castShadow = true;
-      ag.add(forearm);
+      if (athleticBody) {
+        // Bíceps definido e antebraço forte à mostra saindo da manga curta!
+        const deltoid = new THREE.Mesh(new THREE.SphereGeometry(armW * 0.62, 10, 8), sleeveMat);
+        deltoid.position.set(0, -0.06, 0);
+        const bicep = new THREE.Mesh(new THREE.SphereGeometry(armW * 0.58, 10, 8), skinMat);
+        bicep.scale.set(1.06, 1.32, 1.12);
+        bicep.position.set(0, -0.34, 0.02);
+        bicep.castShadow = true;
+        const forearm = new THREE.Mesh(new THREE.BoxGeometry(armW * 0.9, 0.34, armW * 0.9), skinMat);
+        forearm.position.y = -0.56;
+        forearm.castShadow = true;
+        ag.add(deltoid, bicep, forearm);
+      } else {
+        const forearm = new THREE.Mesh(new THREE.BoxGeometry(armW, 0.36, armW), skinMat);
+        forearm.position.y = -sleeveH - 0.18;
+        forearm.castShadow = true;
+        ag.add(forearm);
+      }
     }
     const hand = new THREE.Mesh(new THREE.BoxGeometry(armW * 0.92, 0.14, armW * 0.95), skinMat);
     hand.position.y = -0.76;
@@ -2050,26 +2263,46 @@ function createNpcModel({
     rArm.add(book);
   }
 
-  // ===================== PERNAS & TÊNIS COM SOLADO =====================
-  const legW = slimBody ? 0.18 : 0.28;
-  const legX = slimBody ? 0.14 : 0.21;
-  [-1, 1].forEach((sx) => {
+  // ===================== PERNAS (C/ BOLSOS CARGO OPCIONAIS) & TÊNIS COM SOLADO =====================
+  const legW = slimBody ? 0.18 : cargoPants ? 0.32 : 0.28;
+  const legX = slimBody ? 0.14 : athleticBody ? 0.23 : 0.21;
+  const cargoPocketMat = cargoPants
+    ? new THREE.MeshStandardMaterial({ color: new THREE.Color(pantsColor).multiplyScalar(0.82), roughness: 0.86 })
+    : null;
+  const makeNpcLeg = (sx) => {
+    const lg = new THREE.Group();
+    lg.position.set(sx * legX, 0.86, 0);
     const leg = new THREE.Mesh(new THREE.BoxGeometry(legW, 0.72, legW), pantsMat);
-    leg.position.set(sx * legX, 0.5, 0);
+    leg.position.y = -0.36;
     leg.castShadow = true;
     const cuff = new THREE.Mesh(
       new THREE.BoxGeometry(legW + 0.02, 0.06, legW + 0.02),
       new THREE.MeshStandardMaterial({ color: new THREE.Color(pantsColor).multiplyScalar(0.8), roughness: 0.85 })
     );
-    cuff.position.set(sx * legX, 0.17, 0);
-    const shoeUpper = new THREE.Mesh(new THREE.BoxGeometry(legW + 0.04, 0.12, 0.36), shoeMat);
-    shoeUpper.position.set(sx * legX, 0.1, 0.05);
+    cuff.position.y = -0.69;
+    const shoeUpper = new THREE.Mesh(new THREE.BoxGeometry(legW + 0.03, 0.12, 0.36), shoeMat);
+    shoeUpper.position.set(0, -0.76, 0.05);
     shoeUpper.castShadow = true;
-    const shoeSole = new THREE.Mesh(new THREE.BoxGeometry(legW + 0.06, 0.05, 0.38), soleMat);
-    shoeSole.position.set(sx * legX, 0.025, 0.05);
-    npc.add(leg, cuff, shoeUpper, shoeSole);
-  });
+    const shoeSole = new THREE.Mesh(
+      new THREE.BoxGeometry(legW + 0.05, 0.05, 0.38),
+      shoeColor === 0x111111 ? new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 }) : soleMat
+    );
+    shoeSole.position.set(0, -0.835, 0.05);
+    lg.add(leg, cuff, shoeUpper, shoeSole);
+    if (cargoPants && cargoPocketMat) {
+      // Bolsos laterais da calça cargo + aba!
+      const cPock = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.22, 0.22), cargoPocketMat);
+      cPock.position.set(sx * (legW * 0.5 + 0.022), -0.34, 0.02);
+      const cFlap = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.05, 0.23), pantsMat);
+      cFlap.position.set(sx * (legW * 0.5 + 0.024), -0.22, 0.02);
+      lg.add(cPock, cFlap);
+    }
+    return lg;
+  };
+  const lLeg = makeNpcLeg(-1);
+  const rLeg = makeNpcLeg(1);
+  npc.add(lLeg, rLeg);
 
-  npc.userData = { headGroup, lArm, rArm };
+  npc.userData = { headGroup, lArm, rArm, lLeg, rLeg, shirtMat, skinMat };
   return npc;
 }
