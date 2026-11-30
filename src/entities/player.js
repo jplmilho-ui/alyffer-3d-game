@@ -140,79 +140,279 @@ function createGenericHeldItemRig(isFirstPerson = false) {
   pouchGroup.add(pouchBag, pouchTag, pouchTop);
   pouchGroup.visible = false;
 
-  // 6. Plantações, Colheitas, Produtos Animais e Pratos
+  // 6. Plantações, Colheitas, Produtos Animais, Peixes, Queijo, Armaduras & Pratos (3D Detalhados!)
   const prodMainMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.6 });
   const prodLeafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.72 });
 
+  // 6A) Alfaces (roseta em camadas crespas!)
   const leafyGroup = new THREE.Group();
-  const leafCore = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16 * s, 1), prodMainMat);
-  const leafOuter1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.13 * s, 0), prodLeafMat);
-  leafOuter1.position.set(0.09 * s, -0.02 * s, 0.05 * s);
-  const leafOuter2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.13 * s, 0), prodLeafMat);
-  leafOuter2.position.set(-0.09 * s, -0.02 * s, -0.04 * s);
-  leafyGroup.add(leafCore, leafOuter1, leafOuter2);
+  const leafCore = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11 * s, 1), prodMainMat);
+  leafCore.scale.set(1.0, 0.85, 1.0);
+  leafyGroup.add(leafCore);
+  for (let lf = 0; lf < 6; lf++) {
+    const ang = (lf / 6) * Math.PI * 2;
+    const petal = new THREE.Mesh(new THREE.BoxGeometry(0.11 * s, 0.14 * s, 0.032 * s), lf % 2 === 0 ? prodMainMat : prodLeafMat);
+    petal.position.set(Math.cos(ang) * 0.105 * s, 0.015 * s, Math.sin(ang) * 0.105 * s);
+    petal.rotation.y = -ang + Math.PI / 2;
+    petal.rotation.x = 0.52;
+    leafyGroup.add(petal);
+  }
   leafyGroup.visible = false;
 
-  const roundGroup = new THREE.Group();
-  const rBall = new THREE.Mesh(new THREE.SphereGeometry(0.15 * s, 10, 8), prodMainMat);
-  const rCap = new THREE.Mesh(new THREE.ConeGeometry(0.06 * s, 0.08 * s, 5), prodLeafMat);
-  rCap.position.y = 0.15 * s;
-  roundGroup.add(rBall, rCap);
-  roundGroup.visible = false;
+  // 6B) Tomate (achatado brilhante com cálice estrelado verde + cabinho!)
+  const tomatoGroup = new THREE.Group();
+  const tomBody = new THREE.Mesh(new THREE.SphereGeometry(0.135 * s, 12, 10), prodMainMat);
+  tomBody.scale.set(1.08, 0.86, 1.08);
+  tomatoGroup.add(tomBody);
+  for (let cl = 0; cl < 5; cl++) {
+    const ca = (cl / 5) * Math.PI * 2;
+    const calyx = new THREE.Mesh(new THREE.BoxGeometry(0.028 * s, 0.012 * s, 0.095 * s), prodLeafMat);
+    calyx.position.set(Math.cos(ca) * 0.04 * s, 0.112 * s, Math.sin(ca) * 0.04 * s);
+    calyx.rotation.y = -ca;
+    calyx.rotation.z = 0.18;
+    tomatoGroup.add(calyx);
+  }
+  const tomStem = new THREE.Mesh(new THREE.CylinderGeometry(0.012 * s, 0.015 * s, 0.055 * s, 6), prodLeafMat);
+  tomStem.position.y = 0.14 * s;
+  tomatoGroup.add(tomStem);
+  tomatoGroup.visible = false;
 
+  // 6C) Morango (formato de baga cônica suave + sementinhas douradas + folhinhas!)
+  const strawberryGroup = new THREE.Group();
+  const sbSeedMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.5 });
+  const stTop = new THREE.Mesh(new THREE.SphereGeometry(0.11 * s, 10, 8), prodMainMat);
+  stTop.position.y = 0.03 * s;
+  const stTip = new THREE.Mesh(new THREE.ConeGeometry(0.105 * s, 0.16 * s, 10), prodMainMat);
+  stTip.rotation.x = Math.PI;
+  stTip.position.y = -0.06 * s;
+  strawberryGroup.add(stTop, stTip);
+  for (let sd = 0; sd < 8; sd++) {
+    const sa = (sd / 8) * Math.PI * 2;
+    const sy = sd % 2 === 0 ? 0.02 * s : -0.04 * s;
+    const sr = sd % 2 === 0 ? 0.105 * s : 0.075 * s;
+    const seed = new THREE.Mesh(new THREE.BoxGeometry(0.014 * s, 0.018 * s, 0.014 * s), sbSeedMat);
+    seed.position.set(Math.cos(sa) * sr, sy, Math.sin(sa) * sr);
+    strawberryGroup.add(seed);
+  }
+  for (let cl = 0; cl < 5; cl++) {
+    const ca = (cl / 5) * Math.PI * 2;
+    const lf = new THREE.Mesh(new THREE.BoxGeometry(0.034 * s, 0.014 * s, 0.095 * s), prodLeafMat);
+    lf.position.set(Math.cos(ca) * 0.042 * s, 0.125 * s, Math.sin(ca) * 0.042 * s);
+    lf.rotation.y = -ca;
+    lf.rotation.x = 0.25;
+    strawberryGroup.add(lf);
+  }
+  strawberryGroup.visible = false;
+
+  // 6D) Cenoura Reformulada (raiz laranja segmentada c/ ombro arredondado, sulcos e 5 ramos folhosos em leque!)
   const carrotGroup = new THREE.Group();
-  const cRoot = new THREE.Mesh(new THREE.ConeGeometry(0.08 * s, 0.34 * s, 8), prodMainMat);
-  cRoot.rotation.x = Math.PI;
-  cRoot.position.y = -0.04 * s;
-  const cTop = new THREE.Mesh(new THREE.ConeGeometry(0.09 * s, 0.16 * s, 6), prodLeafMat);
-  cTop.position.y = 0.18 * s;
-  carrotGroup.add(cRoot, cTop);
-  carrotGroup.rotation.x = 0.45;
+  const carrotOrangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.62 });
+  const carrotRidgeMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.72 });
+  const carrotLeafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.72 });
+  const carrotLeafDark = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.78 });
+  const cUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.068 * s, 0.052 * s, 0.15 * s, 10), carrotOrangeMat);
+  cUpper.position.y = 0.04 * s;
+  const cShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.068 * s, 10, 8), carrotOrangeMat);
+  cShoulder.scale.set(1.0, 0.55, 1.0);
+  cShoulder.position.y = 0.115 * s;
+  const cLower = new THREE.Mesh(new THREE.CylinderGeometry(0.052 * s, 0.018 * s, 0.18 * s, 10), carrotOrangeMat);
+  cLower.position.y = -0.12 * s;
+  const cPoint = new THREE.Mesh(new THREE.ConeGeometry(0.018 * s, 0.055 * s, 8), carrotOrangeMat);
+  cPoint.rotation.x = Math.PI;
+  cPoint.position.y = -0.235 * s;
+  carrotGroup.add(cUpper, cShoulder, cLower, cPoint);
+  [0.06, -0.02, -0.1, -0.16].forEach((ry, idx) => {
+    const rad = (0.064 - idx * 0.011) * s;
+    const ridge = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.0045 * s, 5, 10), carrotRidgeMat);
+    ridge.rotation.x = Math.PI / 2;
+    ridge.position.y = ry * s;
+    carrotGroup.add(ridge);
+  });
+  [
+    [0, 0, 0, 0.19],
+    [0.022, 0.015, -0.34, 0.17],
+    [-0.022, 0.015, 0.34, 0.17],
+    [0.01, -0.022, -0.22, 0.15],
+    [-0.01, -0.022, 0.22, 0.15],
+  ].forEach(([fx, fz, rz, fh], idx) => {
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008 * s, 0.011 * s, fh * s, 5), carrotLeafDark);
+    stem.position.set(fx * s, (0.14 + fh * 0.42) * s, fz * s);
+    stem.rotation.z = rz;
+    stem.rotation.x = fz * 9;
+    const leafTip = new THREE.Mesh(new THREE.BoxGeometry(0.036 * s, 0.075 * s, 0.014 * s), idx % 2 === 0 ? carrotLeafMat : carrotLeafDark);
+    leafTip.position.set(fx * 1.9 * s, (0.15 + fh * 0.85) * s, fz * 1.8 * s);
+    leafTip.rotation.z = rz * 1.15;
+    leafTip.rotation.y = idx * 0.7;
+    carrotGroup.add(stem, leafTip);
+  });
+  carrotGroup.rotation.x = 0.42;
   carrotGroup.visible = false;
 
+  // 6E) Milho Reformulado (espiga dourada arredondada + anéis de grãos + palhas abraçando!)
   const cornGroup = new THREE.Group();
-  const cob = new THREE.Mesh(new THREE.CylinderGeometry(0.07 * s, 0.085 * s, 0.34 * s, 8), prodMainMat);
-  const husk1 = new THREE.Mesh(new THREE.BoxGeometry(0.05 * s, 0.24 * s, 0.12 * s), prodLeafMat);
-  husk1.position.set(0.07 * s, -0.05 * s, 0);
-  husk1.rotation.z = -0.2;
-  const husk2 = new THREE.Mesh(new THREE.BoxGeometry(0.05 * s, 0.24 * s, 0.12 * s), prodLeafMat);
-  husk2.position.set(-0.07 * s, -0.05 * s, 0);
-  husk2.rotation.z = 0.2;
-  cornGroup.add(cob, husk1, husk2);
+  const cob = new THREE.Mesh(new THREE.CylinderGeometry(0.062 * s, 0.074 * s, 0.3 * s, 10), prodMainMat);
+  cob.position.y = 0.02 * s;
+  const cobTip = new THREE.Mesh(new THREE.SphereGeometry(0.062 * s, 10, 8), prodMainMat);
+  cobTip.scale.set(1, 0.8, 1);
+  cobTip.position.y = 0.17 * s;
+  cornGroup.add(cob, cobTip);
+  [-0.06, 0.0, 0.06, 0.12].forEach((ky) => {
+    const kRing = new THREE.Mesh(new THREE.TorusGeometry(0.068 * s, 0.006 * s, 5, 10), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.6 }));
+    kRing.rotation.x = Math.PI / 2;
+    kRing.position.y = ky * s;
+    cornGroup.add(kRing);
+  });
+  for (let hk = 0; hk < 4; hk++) {
+    const ha = (hk / 4) * Math.PI * 2 + 0.4;
+    const husk = new THREE.Mesh(new THREE.BoxGeometry(0.075 * s, 0.22 * s, 0.022 * s), prodLeafMat);
+    husk.position.set(Math.cos(ha) * 0.076 * s, -0.06 * s, Math.sin(ha) * 0.076 * s);
+    husk.rotation.y = -ha + Math.PI / 2;
+    husk.rotation.x = 0.24;
+    cornGroup.add(husk);
+  }
   cornGroup.rotation.x = 0.35;
   cornGroup.visible = false;
 
+  // 6F) Feixe de Trigo Reformulado (5 hastes finas + espigas cheias no topo + amarração!)
   const wheatGroup = new THREE.Group();
-  for (let w = -1; w <= 1; w++) {
-    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.028 * s, 0.022 * s, 0.42 * s, 6), prodMainMat);
-    stalk.position.set(w * 0.055 * s, 0.02 * s, 0);
-    stalk.rotation.z = w * -0.14;
-    wheatGroup.add(stalk);
-  }
+  const wheatHeadMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.7 });
+  [
+    [-0.055, 0, 0.14], [0.055, 0, -0.14], [0, 0.035, 0], [-0.03, -0.03, 0.08], [0.03, -0.03, -0.08],
+  ].forEach(([wx, wz, rz]) => {
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.012 * s, 0.015 * s, 0.32 * s, 6), prodMainMat);
+    stalk.position.set(wx * s, -0.02 * s, wz * s);
+    stalk.rotation.z = rz;
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.026 * s, 0.02 * s, 0.13 * s, 7), wheatHeadMat);
+    head.position.set(wx * 1.45 * s, 0.16 * s, wz * 1.3 * s);
+    head.rotation.z = rz;
+    wheatGroup.add(stalk, head);
+  });
   const tie = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.095 * s, 0.095 * s, 0.04 * s, 8),
+    new THREE.TorusGeometry(0.068 * s, 0.014 * s, 6, 12),
     new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 })
   );
-  tie.position.y = -0.06 * s;
+  tie.rotation.x = Math.PI / 2;
+  tie.position.y = -0.05 * s;
   wheatGroup.add(tie);
   wheatGroup.rotation.x = 0.35;
   wheatGroup.visible = false;
 
+  // 6G) Ovo Caipira
   const eggGroup = new THREE.Group();
-  const eggMesh = new THREE.Mesh(new THREE.SphereGeometry(0.11 * s, 10, 8), prodMainMat);
-  eggMesh.scale.set(0.85, 1.18, 0.85);
+  const eggMesh = new THREE.Mesh(new THREE.SphereGeometry(0.105 * s, 12, 10), prodMainMat);
+  eggMesh.scale.set(0.84, 1.18, 0.84);
   eggGroup.add(eggMesh);
   eggGroup.visible = false;
 
+  // 6H) Prato Caseiro / Vitamina
   const dishGroup = new THREE.Group();
   const bowl = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.19 * s, 0.12 * s, 0.13 * s, 10),
+    new THREE.CylinderGeometry(0.18 * s, 0.11 * s, 0.11 * s, 12),
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
   );
-  const food = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * s, 0.14 * s, 0.07 * s, 10), prodMainMat);
-  food.position.y = 0.06 * s;
-  dishGroup.add(bowl, food);
+  const food = new THREE.Mesh(new THREE.CylinderGeometry(0.155 * s, 0.135 * s, 0.065 * s, 12), prodMainMat);
+  food.position.y = 0.055 * s;
+  const garnish = new THREE.Mesh(new THREE.DodecahedronGeometry(0.045 * s, 0), prodLeafMat);
+  garnish.position.set(0.03 * s, 0.1 * s, 0);
+  dishGroup.add(bowl, food, garnish);
   dishGroup.visible = false;
+
+  // 6I) Queijo Mineiro Artesanal (roda dourada com casca e fatia!)
+  const cheeseGroup = new THREE.Group();
+  const chWheel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16 * s, 0.16 * s, 0.1 * s, 16, 1, false, 0, Math.PI * 1.72),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55 })
+  );
+  const chCrust = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.164 * s, 0.164 * s, 0.095 * s, 16, 1, true, 0, Math.PI * 1.72),
+    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 })
+  );
+  cheeseGroup.add(chWheel, chCrust);
+  cheeseGroup.rotation.x = 0.35;
+  cheeseGroup.visible = false;
+
+  // 6J) Peixe 3D (Tilápia, Pacu, Peixe Dourado!)
+  const fishGroup = new THREE.Group();
+  const fishBody = new THREE.Mesh(new THREE.SphereGeometry(0.11 * s, 12, 10), prodMainMat);
+  fishBody.scale.set(0.55, 0.92, 1.75);
+  const fishTail = new THREE.Mesh(new THREE.ConeGeometry(0.085 * s, 0.14 * s, 4), prodLeafMat);
+  fishTail.rotation.x = Math.PI / 2;
+  fishTail.scale.set(0.35, 1.0, 1.1);
+  fishTail.position.set(0, 0, -0.22 * s);
+  const fishDorsal = new THREE.Mesh(new THREE.BoxGeometry(0.02 * s, 0.075 * s, 0.16 * s), prodLeafMat);
+  fishDorsal.position.set(0, 0.095 * s, -0.02 * s);
+  const fishEyeMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
+  [-0.055, 0.055].forEach((ex) => {
+    const fishEye = new THREE.Mesh(new THREE.SphereGeometry(0.016 * s, 6, 6), fishEyeMat);
+    fishEye.position.set(ex * s, 0.025 * s, 0.12 * s);
+    fishGroup.add(fishEye);
+  });
+  fishGroup.add(fishBody, fishTail, fishDorsal);
+  fishGroup.rotation.y = 0.4;
+  fishGroup.visible = false;
+
+  // 6K) Espetinho do Macho 3D
+  const skewerGroup = new THREE.Group();
+  const skStick = new THREE.Mesh(new THREE.CylinderGeometry(0.01 * s, 0.01 * s, 0.42 * s, 6), new THREE.MeshStandardMaterial({ color: 0xd6b588, roughness: 0.85 }));
+  skewerGroup.add(skStick);
+  const skMeatMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.72 });
+  const skTomMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.55 });
+  const skCornMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.65 });
+  [[-0.06, skMeatMat], [0.01, skTomMat], [0.07, skMeatMat], [0.13, skCornMat]].forEach(([sy, mat]) => {
+    const cube = new THREE.Mesh(new THREE.BoxGeometry(0.075 * s, 0.055 * s, 0.075 * s), mat);
+    cube.position.y = sy * s;
+    cube.rotation.y = sy * 15;
+    skewerGroup.add(cube);
+  });
+  skewerGroup.rotation.x = 0.45;
+  skewerGroup.visible = false;
+
+  // 6L) Churrasco na Tábua 3D
+  const churrascoGroup = new THREE.Group();
+  const chBoard = new THREE.Mesh(new THREE.BoxGeometry(0.28 * s, 0.028 * s, 0.2 * s), new THREE.MeshStandardMaterial({ color: 0x7c4a21, roughness: 0.82 }));
+  const chSteak = new THREE.Mesh(new THREE.BoxGeometry(0.18 * s, 0.048 * s, 0.13 * s), new THREE.MeshStandardMaterial({ color: 0x6b2210, roughness: 0.65 }));
+  chSteak.position.set(-0.02 * s, 0.036 * s, 0);
+  const chFat = new THREE.Mesh(new THREE.BoxGeometry(0.184 * s, 0.046 * s, 0.022 * s), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6 }));
+  chFat.position.set(-0.02 * s, 0.036 * s, 0.062 * s);
+  churrascoGroup.add(chBoard, chSteak, chFat);
+  churrascoGroup.rotation.x = 0.28;
+  churrascoGroup.visible = false;
+
+  // 6M) Lã de Ovelha, Trufa, Bota Velha & Armadura na Mão!
+  const woolGroup = new THREE.Group();
+  const woolMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.96 });
+  [[0, 0, 0, 0.12], [0.07, 0.04, 0.03, 0.08], [-0.07, 0.02, -0.04, 0.085], [0, -0.05, 0.06, 0.075]].forEach(([wx, wy, wz, wr]) => {
+    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(wr * s, 1), woolMat);
+    puff.position.set(wx * s, wy * s, wz * s);
+    woolGroup.add(puff);
+  });
+  woolGroup.visible = false;
+
+  const truffleGroup = new THREE.Group();
+  const trMat = new THREE.MeshStandardMaterial({ color: 0x5c3416, roughness: 0.95 });
+  [[0, 0, 0, 0.1], [0.06, -0.02, 0.04, 0.07], [-0.05, 0.03, -0.03, 0.065]].forEach(([tx, ty, tz, tr]) => {
+    const bump = new THREE.Mesh(new THREE.DodecahedronGeometry(tr * s, 0), trMat);
+    bump.position.set(tx * s, ty * s, tz * s);
+    truffleGroup.add(bump);
+  });
+  truffleGroup.visible = false;
+
+  const oldBootGroup = new THREE.Group();
+  const obMat = new THREE.MeshStandardMaterial({ color: 0x574335, roughness: 0.92 });
+  const obShaft = new THREE.Mesh(new THREE.BoxGeometry(0.11 * s, 0.19 * s, 0.11 * s), obMat);
+  obShaft.position.set(0, 0.05 * s, -0.03 * s);
+  const obFoot = new THREE.Mesh(new THREE.BoxGeometry(0.12 * s, 0.08 * s, 0.21 * s), obMat);
+  obFoot.position.set(0, -0.04 * s, 0.03 * s);
+  oldBootGroup.add(obShaft, obFoot);
+  oldBootGroup.visible = false;
+
+  const armorHoldGroup = new THREE.Group();
+  const ahPlate = new THREE.Mesh(new THREE.BoxGeometry(0.2 * s, 0.22 * s, 0.07 * s), prodMainMat);
+  const ahTrim = new THREE.Mesh(new THREE.BoxGeometry(0.15 * s, 0.16 * s, 0.085 * s), prodLeafMat);
+  armorHoldGroup.add(ahPlate, ahTrim);
+  armorHoldGroup.visible = false;
+
+  const roundGroup = tomatoGroup;
 
   // 7. Celular 3D do Macho (chassi preto, tela iluminada com ícones e câmera traseira)
   const phoneGroup = new THREE.Group();
@@ -419,14 +619,17 @@ function createGenericHeldItemRig(isFirstPerson = false) {
 
   root.add(
     bucketGroup, shearsGroup, flaskGroup, jarGroup, pouchGroup,
-    leafyGroup, roundGroup, carrotGroup, cornGroup, wheatGroup,
-    eggGroup, dishGroup, phoneGroup,
+    leafyGroup, tomatoGroup, strawberryGroup, carrotGroup, cornGroup, wheatGroup,
+    eggGroup, dishGroup, cheeseGroup, fishGroup, skewerGroup, churrascoGroup,
+    woolGroup, truffleGroup, oldBootGroup, armorHoldGroup, phoneGroup,
     woodCrackerGroup, chocoCupGroup, smallBowlGroup, carrotCakeGroup,
     shotgunGroup, shellGroup, breadGroup, bombGroup
   );
   root.userData = {
     bucketGroup, bMilk, shearsGroup, flaskGroup, flaskLiquidMat, jarGroup, pouchGroup, pouchTagMat,
-    leafyGroup, roundGroup, carrotGroup, cornGroup, wheatGroup, eggGroup, dishGroup, phoneGroup,
+    leafyGroup, tomatoGroup, strawberryGroup, roundGroup, carrotGroup, cornGroup, wheatGroup,
+    eggGroup, dishGroup, cheeseGroup, fishGroup, skewerGroup, churrascoGroup,
+    woolGroup, truffleGroup, oldBootGroup, armorHoldGroup, phoneGroup,
     woodCrackerGroup, chocoCupGroup, smallBowlGroup, sbFillMat, sbCerealGroup, carrotCakeGroup,
     shotgunGroup, shellGroup, breadGroup, bombGroup,
     prodMainMat, prodLeafMat,
@@ -439,7 +642,9 @@ function updateGenericHeldItemRig(rig, itemDef) {
   const u = rig.userData;
   [
     u.bucketGroup, u.shearsGroup, u.flaskGroup, u.jarGroup, u.pouchGroup,
-    u.leafyGroup, u.roundGroup, u.carrotGroup, u.cornGroup, u.wheatGroup, u.eggGroup, u.dishGroup, u.phoneGroup,
+    u.leafyGroup, u.tomatoGroup, u.strawberryGroup, u.carrotGroup, u.cornGroup, u.wheatGroup,
+    u.eggGroup, u.dishGroup, u.cheeseGroup, u.fishGroup, u.skewerGroup, u.churrascoGroup,
+    u.woolGroup, u.truffleGroup, u.oldBootGroup, u.armorHoldGroup, u.phoneGroup,
     u.woodCrackerGroup, u.chocoCupGroup, u.smallBowlGroup, u.carrotCakeGroup,
     u.shotgunGroup, u.shellGroup, u.breadGroup, u.bombGroup,
   ].forEach((p) => { if (p) p.visible = false; });
@@ -490,14 +695,23 @@ function updateGenericHeldItemRig(rig, itemDef) {
     u.prodMainMat.color.setHex(itemDef.color || 0x4ade80);
     u.prodLeafMat.color.setHex(itemDef.accentColor || 0x15803d);
     const style = itemDef.visualStyle || "round";
-    if (style.startsWith("lettuce")) u.leafyGroup.visible = true;
+    if (itemDef.armorSlot) u.armorHoldGroup.visible = true;
+    else if (itemDef.id === "queijo_mineiro") u.cheeseGroup.visible = true;
+    else if (itemDef.id === "tilapia" || itemDef.id === "pacu" || itemDef.id === "peixe_dourado") u.fishGroup.visible = true;
+    else if (itemDef.id === "espetinho_macho") u.skewerGroup.visible = true;
+    else if (itemDef.id === "churrasco_macho") u.churrascoGroup.visible = true;
+    else if (itemDef.id === "la_ovelha") u.woolGroup.visible = true;
+    else if (itemDef.id === "trufa_porco") u.truffleGroup.visible = true;
+    else if (itemDef.id === "bota_velha") u.oldBootGroup.visible = true;
+    else if (style.startsWith("lettuce")) u.leafyGroup.visible = true;
+    else if (style === "strawberry") u.strawberryGroup.visible = true;
     else if (style === "carrot") u.carrotGroup.visible = true;
     else if (style === "corn") u.cornGroup.visible = true;
     else if (style === "wheat") u.wheatGroup.visible = true;
     else if (style === "egg") u.eggGroup.visible = true;
     else if (style === "bread") u.breadGroup.visible = true;
     else if (style === "dish") u.dishGroup.visible = true;
-    else u.roundGroup.visible = true;
+    else u.tomatoGroup.visible = true;
   }
   return true;
 }
@@ -838,6 +1052,73 @@ function createMachoPlayerModel() {
   const lL = makeBaseLeg(-1);
   const rL = makeBaseLeg(1);
 
+  // === ARMADURA 3D EQUIPÁVEL NO PERSONAGEM (CAPACETE, PEITORAL, CALÇA E BOTAS!) ===
+  const makeArmorMat = () => new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: 0.5, metalness: 0.4 });
+  const armorHeadMat = makeArmorMat();
+  const armorChestMat = makeArmorMat();
+  const armorLegsMat = makeArmorMat();
+  const armorBootsMat = makeArmorMat();
+
+  // 1) Capacete 3D (sobre a cabeça)
+  const armorHeadGrp = new THREE.Group();
+  armorHeadGrp.visible = false;
+  const ahTop = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.24, 0.76), armorHeadMat);
+  ahTop.position.set(0, 2.66, 0);
+  const ahBack = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.52, 0.14), armorHeadMat);
+  ahBack.position.set(0, 2.4, -0.34);
+  const ahSideL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.44, 0.68), armorHeadMat);
+  ahSideL.position.set(-0.36, 2.44, -0.02);
+  const ahSideR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.44, 0.68), armorHeadMat);
+  ahSideR.position.set(0.36, 2.44, -0.02);
+  const ahNoseGuard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.08), armorHeadMat);
+  ahNoseGuard.position.set(0, 2.52, 0.37);
+  armorHeadGrp.add(ahTop, ahBack, ahSideL, ahSideR, ahNoseGuard);
+  group.add(armorHeadGrp);
+
+  // 2) Peitoral 3D + Ombreiras nos braços
+  const armorChestGrp = new THREE.Group();
+  armorChestGrp.visible = false;
+  const acBody = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.06, 0.58), armorChestMat);
+  acBody.position.set(0, 1.44, 0);
+  acBody.castShadow = true;
+  const acPlate = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.52, 0.62), armorChestMat);
+  acPlate.position.set(0, 1.56, 0);
+  armorChestGrp.add(acBody, acPlate);
+  group.add(armorChestGrp);
+
+  const acPauldronL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), armorChestMat);
+  acPauldronL.position.set(0, -0.14, 0);
+  acPauldronL.visible = false;
+  leftArmGroup.add(acPauldronL);
+  const acPauldronR = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), armorChestMat);
+  acPauldronR.position.set(0, -0.14, 0);
+  acPauldronR.visible = false;
+  rightArmGroup.add(acPauldronR);
+
+  // 3) Calça 3D (cinturão + protetores de coxa articulados nas pernas!)
+  const armorBelt = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.18, 0.54), armorLegsMat);
+  armorBelt.position.set(0, 0.92, 0);
+  armorBelt.visible = false;
+  group.add(armorBelt);
+  const alThighL = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.44, 0.37), armorLegsMat);
+  alThighL.position.y = -0.21;
+  alThighL.visible = false;
+  lL.hip.add(alThighL);
+  const alThighR = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.44, 0.37), armorLegsMat);
+  alThighR.position.y = -0.21;
+  alThighR.visible = false;
+  rL.hip.add(alThighR);
+
+  // 4) Botas 3D blindadas articuladas nas canelas!
+  const abBootL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.28, 0.48), armorBootsMat);
+  abBootL.position.set(0, -0.31, 0.05);
+  abBootL.visible = false;
+  lL.shinGroup.add(abBootL);
+  const abBootR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.28, 0.48), armorBootsMat);
+  abBootR.position.set(0, -0.31, 0.05);
+  abBootR.visible = false;
+  rL.shinGroup.add(abBootR);
+
   group.userData = {
     modelRoot: group,
     leftArm: leftArmGroup,
@@ -850,6 +1131,11 @@ function createMachoPlayerModel() {
     rightShin: rL.shinGroup,
     leftBoot: lL.boot,
     rightBoot: rL.boot,
+    armorVisuals: {
+      headMat: armorHeadMat, chestMat: armorChestMat, legsMat: armorLegsMat, bootsMat: armorBootsMat,
+      headGrp: armorHeadGrp, chestGrp: armorChestGrp, pauldronL: acPauldronL, pauldronR: acPauldronR,
+      belt: armorBelt, thighL: alThighL, thighR: alThighR, bootL: abBootL, bootR: abBootR,
+    },
     canGroup,
     hoeGroup,
     heldItemGroup,
@@ -1710,4 +1996,37 @@ fpToolGroup.visible = false;
   fpToolGroup.userData = { fpCan, fpHoe, fpHeldItem, fpShotgunGroup };
 }
 camera.add(fpToolGroup);
+
+function syncPlayerArmorVisual() {
+  if (typeof playerMesh === "undefined" || !playerMesh || !playerMesh.userData || !playerMesh.userData.armorVisuals) return;
+  const av = playerMesh.userData.armorVisuals;
+  const armor = (state && state.armor) || {};
+  const applyTierMat = (mat, itemId) => {
+    const piece = itemId && ARMOR_CATALOG[itemId];
+    if (!piece) return false;
+    const tier = ARMOR_TIERS.find((t) => t.id === piece.tier);
+    if (!tier) return false;
+    mat.color.setHex(tier.color);
+    mat.metalness = tier.metalness;
+    mat.roughness = tier.roughness;
+    mat.emissive.setHex(tier.emissive);
+    mat.emissiveIntensity = tier.emissiveIntensity;
+    return true;
+  };
+
+  const hasHead = applyTierMat(av.headMat, armor.head);
+  const hasChest = applyTierMat(av.chestMat, armor.chest);
+  const hasLegs = applyTierMat(av.legsMat, armor.legs);
+  const hasBoots = applyTierMat(av.bootsMat, armor.boots);
+
+  av.headGrp.visible = hasHead;
+  av.chestGrp.visible = hasChest;
+  av.pauldronL.visible = hasChest;
+  av.pauldronR.visible = hasChest;
+  av.belt.visible = hasLegs;
+  av.thighL.visible = hasLegs;
+  av.thighR.visible = hasLegs;
+  av.bootL.visible = hasBoots;
+  av.bootR.visible = hasBoots;
+}
 

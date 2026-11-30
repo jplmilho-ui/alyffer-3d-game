@@ -60,15 +60,20 @@ const state = {
   activeHotbarSlot: 0,
   playerHp: 100,
   maxHp: 100,
+  armor: { head: null, chest: null, legs: null, boots: null },
   isSleeping: false,
   jaguar: {
     active: false,
-    hp: 100,
-    maxHp: 100,
+    hp: 220,
+    maxHp: 220,
     attackCd: 0,
+    lungeCd: 3.5,
     hitFlash: 0,
-    spawnCooldown: 150,
+    spawnCooldown: 30,
     checkAccum: 0,
+    rolledDay: 0,
+    willAttackToday: false,
+    attackedToday: false,
     slowTimer: 0,
     burnTimer: 0,
     targetAnimalId: null,
@@ -81,12 +86,36 @@ const state = {
   tamedJaguarMaxHp: 120,
   tamedJaguarDown: false,
   tamedJaguarRecoverTimer: 0,
+  tamedJaguarInBarn: false,
   ridingJaguar: false,
+  alligatorDefeated: false,
+  alligatorDownPos: { x: 56.0, z: -10.0 },
+  alligatorDownTimer: 0,
+  hasTamedAlligator: false,
+  tamedAlligatorHp: 180,
+  tamedAlligatorMaxHp: 180,
+  tamedAlligatorInBarn: false,
+  ridingAlligator: false,
+  horses: { alazao: false, tordilho: false, negro: false, caramelo: false },
+  ridingHorse: false,
+  activeHorseId: null,
   marceloHired: false,
   marceloDaysLeft: 0,
   ownedHoes: ["comum"],
   activeHoe: "comum",
   landLevel: 0,
+  unlockedPlotIds: [0, 1, 2, 3, 4, 5],
+  landStructures: {
+    estufa: false,
+    queijaria: false,
+    moinho: false,
+    feirinha: false,
+    churrasqueira: false,
+    pesca: false,
+  },
+  feirinhaCash: 0,
+  fishingCd: 0,
+  fishCaughtToday: 0,
   animals: [],
   nextAnimalId: 1,
   maluquinho: {
@@ -159,7 +188,37 @@ const player = {
   radius: 0.45,
   vy: 0,
   jumpOffset: 0,
+  blastVx: 0,
+  blastVz: 0,
+  blastTimer: 0,
 };
+
+
+function getArmorHpBonus() {
+  if (!state.armor || typeof ARMOR_CATALOG === "undefined") return 0;
+  let bonus = 0;
+  ["head", "chest", "legs", "boots"].forEach((k) => {
+    const id = state.armor[k];
+    if (id && ARMOR_CATALOG[id]) bonus += ARMOR_CATALOG[id].hpBonus || 0;
+  });
+  return bonus;
+}
+
+function recalcPlayerMaxHp(adjustCurrentHp = true) {
+  const prevMax = state.maxHp || 100;
+  const newMax = 100 + getArmorHpBonus();
+  state.maxHp = newMax;
+  if (adjustCurrentHp) {
+    if (newMax > prevMax) {
+      state.playerHp = Math.min(newMax, state.playerHp + (newMax - prevMax));
+    } else {
+      state.playerHp = Math.min(newMax, state.playerHp);
+    }
+  } else {
+    state.playerHp = Math.min(newMax, state.playerHp);
+  }
+  if (typeof syncPlayerArmorVisual === "function") syncPlayerArmorVisual();
+}
 
 function getMaxWater() {
   return [8, 12, 18, 25][state.upgrades.canLevel - 1] || 25;
@@ -168,7 +227,8 @@ function getMaxWater() {
 function getGrowthMultiplier() {
   const base = 1 + (state.upgrades.fertLevel - 1) * 0.25;
   const irrBonus = state.upgrades.autoWaterLevel >= 2 ? 1.15 : 1.0;
-  return base * irrBonus;
+  const estufaBonus = state.landStructures && state.landStructures.estufa ? 1.25 : 1.0;
+  return base * irrBonus * estufaBonus;
 }
 
 function getDoubleHarvestChance() {
@@ -188,7 +248,7 @@ function getFarmBounds() {
 }
 
 const ANIMAL_PENS = {
-  cow: { minX: 19.0, maxX: 29.8, minZ: -2.4, maxZ: 9.8 },
+  cow: { minX: 19.0, maxX: 29.8, minZ: -3.8, maxZ: 7.8 },
   pig: { minX: -29.8, maxX: -19.0, minZ: 15.6, maxZ: 25.8 },
   sheep: { minX: -11.4, maxX: 4.8, minZ: 17.2, maxZ: 25.8 },
 };
@@ -198,7 +258,7 @@ function getAnimalPenBounds(type) {
 }
 
 function getMaxAnimals() {
-  return 6 + state.landLevel * 5;
+  return 8 + state.landLevel * 8;
 }
 
 function getAnimalSpawnPos(type = "cow") {
@@ -230,6 +290,36 @@ function syncLandExpansion() {
   if (expansionEastGroup) expansionEastGroup.visible = state.landLevel >= 2;
   if (westOriginalFenceGroup) westOriginalFenceGroup.visible = state.landLevel < 1;
   if (eastOriginalFenceGroup) eastOriginalFenceGroup.visible = state.landLevel < 2;
+  if (typeof westLandForSaleSign !== "undefined" && westLandForSaleSign) westLandForSaleSign.visible = state.landLevel < 1;
+  if (typeof eastLandForSaleSign !== "undefined" && eastLandForSaleSign) eastLandForSaleSign.visible = state.landLevel < 2;
+  if (typeof landStructureMeshes !== "undefined") {
+    LAND_STRUCTURE_KEYS.forEach((sid) => {
+      const def = LAND_STRUCTURES[sid];
+      const m = landStructureMeshes[sid];
+      if (!m) return;
+      const landUnlocked = (state.landLevel || 0) >= def.landReq;
+      const built = !!(state.landStructures && state.landStructures[sid]);
+      if (m.lotGroup) m.lotGroup.visible = landUnlocked && !built;
+      if (m.builtGroup) m.builtGroup.visible = landUnlocked && built;
+    });
+  }
+  if (typeof syncHorsesVisual === "function") syncHorsesVisual();
+  if (typeof syncSpecialPetsVisual === "function") syncSpecialPetsVisual();
+}
+
+
+const MAX_DAILY_FISH = 10;
+
+function getSeedUnlockStatus(cropId) {
+  if (cropId === "alface_guloso") {
+    const unlocked = (state.landLevel || 0) >= 1 || (Array.isArray(state.titles) && state.titles.includes("Homem Guloso"));
+    return { unlocked, reqText: "Requer Pasto Oeste ou Título Homem Guloso" };
+  }
+  if (cropId === "alface_dourado") {
+    const unlocked = (state.landLevel || 0) >= 2 || (state.reputation || 1) >= 6;
+    return { unlocked, reqText: "Requer Fazenda Leste ou ⭐ Reputação 6" };
+  }
+  return { unlocked: true, reqText: "" };
 }
 
 function getSellPriceMultiplier() {
@@ -283,27 +373,87 @@ function generateCityOrders() {
   state.orders = orders;
 }
 
+function ensureUnlockedPlotIds() {
+  if (!Array.isArray(state.unlockedPlotIds) || state.unlockedPlotIds.length === 0) {
+    const ids = [];
+    const baseCount = Math.min(36, 6 + (state.upgrades.plotTier || 0) * 3);
+    for (let i = 0; i < baseCount; i++) ids.push(i);
+    const westCount = state.landLevel >= 1 ? Math.min(12, (state.upgrades.westPlotTier || 0) * 3) : 0;
+    for (let i = 0; i < westCount; i++) ids.push(36 + i);
+    const eastCount = state.landLevel >= 2 ? Math.min(12, (state.upgrades.eastPlotTier || 0) * 3) : 0;
+    for (let i = 0; i < eastCount; i++) ids.push(48 + i);
+    state.unlockedPlotIds = ids;
+  }
+  return state.unlockedPlotIds;
+}
+
+function getZoneUnlockedCount(landReq = 0) {
+  const ids = ensureUnlockedPlotIds();
+  if (landReq === 1) return state.landLevel >= 1 ? ids.filter((id) => id >= 36 && id < 48).length : 0;
+  if (landReq === 2) return state.landLevel >= 2 ? ids.filter((id) => id >= 48 && id < 60).length : 0;
+  return ids.filter((id) => id >= 0 && id < 36).length;
+}
+
+function getSinglePlotPrice(plot) {
+  if (!plot) return 60;
+  const req = plot.landReq || 0;
+  if (req === 1) {
+    const bought = getZoneUnlockedCount(1);
+    return 250 + bought * 65;
+  }
+  if (req === 2) {
+    const bought = getZoneUnlockedCount(2);
+    return 460 + bought * 110;
+  }
+  const extraBase = Math.max(0, getZoneUnlockedCount(0) - 6);
+  return 60 + extraBase * 20;
+}
+
+function unlockSinglePlot(plot) {
+  if (!plot) return false;
+  const ids = ensureUnlockedPlotIds();
+  if (!ids.includes(plot.index)) {
+    ids.push(plot.index);
+  }
+  syncUnlockedPlots();
+  spawnParticles(new THREE.Vector3(plot.x, 0.55, plot.z), 0xfacc15, 18);
+  spawnParticles(new THREE.Vector3(plot.x, 0.45, plot.z), 0x4ade80, 14);
+  spawnFloatingText(new THREE.Vector3(plot.x, 1.1, plot.z), `🌱 Canteiro #${plot.index + 1} Liberado!`, "#4ade80");
+  return true;
+}
+
+function unlockNextPlotsInZone(landReq = 0, count = 3) {
+  const ids = ensureUnlockedPlotIds();
+  let unlockedNow = 0;
+  for (let i = 0; i < plots.length && unlockedNow < count; i++) {
+    const p = plots[i];
+    if ((p.landReq || 0) === landReq && !ids.includes(p.index)) {
+      ids.push(p.index);
+      unlockedNow++;
+    }
+  }
+  syncUnlockedPlots();
+  return unlockedNow;
+}
+
 function getUnlockedPlotCount() {
-  const baseC = Math.min(36, 6 + (state.upgrades.plotTier || 0) * 3);
-  const westC = state.landLevel >= 1 ? Math.min(12, (state.upgrades.westPlotTier || 0) * 3) : 0;
-  const eastC = state.landLevel >= 2 ? Math.min(12, (state.upgrades.eastPlotTier || 0) * 3) : 0;
-  return baseC + westC + eastC;
+  return getZoneUnlockedCount(0) + getZoneUnlockedCount(1) + getZoneUnlockedCount(2);
 }
 
 function syncUnlockedPlots() {
-  const baseCount = Math.min(36, 6 + (state.upgrades.plotTier || 0) * 3);
-  const westCount = state.landLevel >= 1 ? Math.min(12, (state.upgrades.westPlotTier || 0) * 3) : 0;
-  const eastCount = state.landLevel >= 2 ? Math.min(12, (state.upgrades.eastPlotTier || 0) * 3) : 0;
+  const ids = ensureUnlockedPlotIds();
+  const idSet = new Set(ids);
   syncLandExpansion();
   plots.forEach((p, idx) => {
     if (p.landReq === 1) {
       p.group.visible = state.landLevel >= 1;
-      p.unlocked = state.landLevel >= 1 && idx - 36 < westCount;
+      p.unlocked = state.landLevel >= 1 && idSet.has(idx);
     } else if (p.landReq === 2) {
       p.group.visible = state.landLevel >= 2;
-      p.unlocked = state.landLevel >= 2 && idx - 48 < eastCount;
+      p.unlocked = state.landLevel >= 2 && idSet.has(idx);
     } else {
-      p.unlocked = idx < baseCount;
+      p.group.visible = true;
+      p.unlocked = idSet.has(idx);
     }
     refreshPlotAppearance(p);
   });
@@ -361,6 +511,10 @@ function saveGame() {
       tamedJaguarHp: state.tamedJaguarHp,
       tamedJaguarDown: state.tamedJaguarDown,
       tamedJaguarRecoverTimer: state.tamedJaguarRecoverTimer,
+      tamedJaguarInBarn: state.tamedJaguarInBarn,
+      hasTamedAlligator: state.hasTamedAlligator,
+      tamedAlligatorHp: state.tamedAlligatorHp,
+      tamedAlligatorInBarn: state.tamedAlligatorInBarn,
       marceloHired: state.marceloHired,
       marceloDaysLeft: state.marceloDaysLeft,
       basementStep: state.basementStep,
@@ -370,6 +524,11 @@ function saveGame() {
       ownedHoes: state.ownedHoes,
       activeHoe: state.activeHoe,
       landLevel: state.landLevel,
+      unlockedPlotIds: ensureUnlockedPlotIds(),
+      landStructures: state.landStructures,
+      feirinhaCash: state.feirinhaCash,
+      fishCaughtToday: state.fishCaughtToday,
+      horses: state.horses,
       animals: state.animals.filter((a) => a.alive),
       nextAnimalId: state.nextAnimalId,
       upgrades: state.upgrades,
@@ -377,6 +536,7 @@ function saveGame() {
       slots: state.slots,
       chestSlots: state.chestSlots,
       activeHotbarSlot: state.activeHotbarSlot,
+      armor: state.armor,
       shotgunMag: state.shotgunMag,
       dailyGoals: state.dailyGoals,
       phone: state.phone,
@@ -432,6 +592,10 @@ function loadSavedGame() {
     if (typeof data.tamedJaguarHp === "number") state.tamedJaguarHp = THREE.MathUtils.clamp(data.tamedJaguarHp, 0, state.tamedJaguarMaxHp);
     if (typeof data.tamedJaguarDown === "boolean") state.tamedJaguarDown = data.tamedJaguarDown;
     if (typeof data.tamedJaguarRecoverTimer === "number") state.tamedJaguarRecoverTimer = Math.max(0, data.tamedJaguarRecoverTimer);
+    if (typeof data.tamedJaguarInBarn === "boolean") state.tamedJaguarInBarn = data.tamedJaguarInBarn;
+    if (typeof data.hasTamedAlligator === "boolean") state.hasTamedAlligator = data.hasTamedAlligator;
+    if (typeof data.tamedAlligatorHp === "number") state.tamedAlligatorHp = THREE.MathUtils.clamp(data.tamedAlligatorHp, 0, state.tamedAlligatorMaxHp);
+    if (typeof data.tamedAlligatorInBarn === "boolean") state.tamedAlligatorInBarn = data.tamedAlligatorInBarn;
     if (state.tamedJaguarDown && tamedJaguarEntity) {
       tamedJaguarEntity.mesh.rotation.z = Math.PI / 2;
       tamedJaguarEntity.mesh.position.y = 0.45;
@@ -448,6 +612,17 @@ function loadSavedGame() {
     }
     if (typeof data.activeHoe === "string" && HOES[data.activeHoe]) state.activeHoe = data.activeHoe;
     if (typeof data.landLevel === "number") state.landLevel = data.landLevel;
+    if (data.landStructures && typeof data.landStructures === "object") {
+      Object.assign(state.landStructures, data.landStructures);
+    }
+    if (typeof data.feirinhaCash === "number") state.feirinhaCash = Math.max(0, data.feirinhaCash);
+    if (typeof data.fishCaughtToday === "number") state.fishCaughtToday = Math.max(0, Math.floor(data.fishCaughtToday));
+    if (data.horses && typeof data.horses === "object") Object.assign(state.horses, data.horses);
+    if (Array.isArray(data.unlockedPlotIds) && data.unlockedPlotIds.length) {
+      state.unlockedPlotIds = data.unlockedPlotIds.filter((n) => typeof n === "number" && n >= 0 && n < 60);
+    } else {
+      state.unlockedPlotIds = null;
+    }
     if (Array.isArray(data.animals)) {
       state.animals = data.animals.filter((a) => a && ANIMAL_TYPES[a.type]).map((a) => ({ ...a, alive: true }));
     }
@@ -494,7 +669,17 @@ function loadSavedGame() {
           state.slots[i] = { id: s.id, qty: Math.floor(s.qty) };
         }
       }
-      if (typeof data.activeHotbarSlot === "number") {
+      if (data.armor && typeof data.armor === "object") {
+      ["head", "chest", "legs", "boots"].forEach((k) => {
+        const id = data.armor[k];
+        state.armor[k] = id && ARMOR_CATALOG[id] && ARMOR_CATALOG[id].slot === k ? id : null;
+      });
+    } else {
+      state.armor = { head: null, chest: null, legs: null, boots: null };
+    }
+    recalcPlayerMaxHp(false);
+    state.playerHp = state.maxHp;
+    if (typeof data.activeHotbarSlot === "number") {
         state.activeHotbarSlot = THREE.MathUtils.clamp(Math.floor(data.activeHotbarSlot), 0, HOTBAR_SIZE - 1);
       }
       if (typeof data.shotgunMag === "number" && Number.isFinite(data.shotgunMag)) {
@@ -647,10 +832,14 @@ function resetToNewFarm() {
   state.activeTitle = "Estudante ETEC";
   state.selectedCrop = "alface_crespa";
   state.equippedTool = "water";
+  state.armor = { head: null, chest: null, legs: null, boots: null };
+  state.maxHp = 100;
   state.playerHp = 100;
+  if (typeof syncPlayerArmorVisual === "function") syncPlayerArmorVisual();
   state.isSleeping = false;
   state.jaguar = {
-    active: false, hp: 100, maxHp: 100, attackCd: 0, hitFlash: 0, spawnCooldown: 150, checkAccum: 0,
+    active: false, hp: 220, maxHp: 220, attackCd: 0, lungeCd: 3.5, hitFlash: 0, spawnCooldown: 30, checkAccum: 0,
+    rolledDay: 0, willAttackToday: false, attackedToday: false,
     slowTimer: 0, burnTimer: 0, targetAnimalId: null,
   };
   state.jaguarDefeated = false;
@@ -660,7 +849,17 @@ function resetToNewFarm() {
   state.tamedJaguarMaxHp = 120;
   state.tamedJaguarDown = false;
   state.tamedJaguarRecoverTimer = 0;
+  state.tamedJaguarInBarn = false;
   state.ridingJaguar = false;
+  state.alligatorDefeated = false;
+  state.alligatorDownTimer = 0;
+  state.hasTamedAlligator = false;
+  state.tamedAlligatorHp = 180;
+  state.tamedAlligatorInBarn = false;
+  state.ridingAlligator = false;
+  state.horses = { alazao: false, tordilho: false, negro: false, caramelo: false };
+  state.ridingHorse = false;
+  state.activeHorseId = null;
   if (tamedJaguarEntity) {
     tamedJaguarEntity.mesh.rotation.z = 0;
     tamedJaguarEntity.mesh.position.y = 0;
@@ -673,6 +872,18 @@ function resetToNewFarm() {
   state.ownedHoes = ["comum"];
   state.activeHoe = "comum";
   state.landLevel = 0;
+  state.unlockedPlotIds = [0, 1, 2, 3, 4, 5];
+  state.landStructures = {
+    estufa: false,
+    queijaria: false,
+    moinho: false,
+    feirinha: false,
+    churrasqueira: false,
+    pesca: false,
+  };
+  state.feirinhaCash = 0;
+  state.fishingCd = 0;
+  state.fishCaughtToday = 0;
   state.animals = [];
   state.nextAnimalId = 1;
   rebuildLivestockMeshes();
@@ -789,10 +1000,14 @@ function updateHUD() {
   if (typeof updateTrackerHUD === "function") updateTrackerHUD();
   const filipeBossActive = state.location === "etec" && typeof filipeEntity !== "undefined" && filipeEntity && filipeEntity.bossMode;
   const pdfBossActive = state.location === "etec" && typeof pdfFightEntity !== "undefined" && pdfFightEntity && pdfFightEntity.active;
+  const gatorBossActive = state.location === "yard" && typeof alligatorEntity !== "undefined" && alligatorEntity && alligatorEntity.alive && alligatorEntity.aggro;
   if (hpPill && hpBar && hpText) {
-    const showHp = state.jaguar.active || filipeBossActive || pdfBossActive || state.playerHp < state.maxHp;
+    const hasArmorBonus = state.maxHp > 100;
+    const showHp = hasArmorBonus || state.jaguar.active || gatorBossActive || filipeBossActive || pdfBossActive || state.playerHp < state.maxHp;
     hpPill.classList.toggle("hidden", !showHp);
-    hpText.textContent = `${Math.max(0, Math.round(state.playerHp))}`;
+    hpText.textContent = hasArmorBonus
+      ? `${Math.max(0, Math.round(state.playerHp))}/${state.maxHp}`
+      : `${Math.max(0, Math.round(state.playerHp))}`;
     hpBar.style.width = `${Math.max(0, Math.min(100, (state.playerHp / state.maxHp) * 100))}%`;
   }
   if (tamedJagPill && tamedJagBar && tamedJagText) {
@@ -814,9 +1029,10 @@ function updateHUD() {
   }
   if (jaguarHudBar && jaguarHpFill && jaguarHpText) {
     const showJag = state.location === "yard" && state.jaguar.active && state.mode === "playing";
+    const showGatorBoss = gatorBossActive && !showJag && state.mode === "playing";
     const showFilipeBoss = filipeBossActive && state.mode === "playing";
     const showPdfBoss = pdfBossActive && !showFilipeBoss && state.mode === "playing";
-    jaguarHudBar.classList.toggle("hidden", !(showJag || showFilipeBoss || showPdfBoss));
+    jaguarHudBar.classList.toggle("hidden", !(showJag || showGatorBoss || showFilipeBoss || showPdfBoss));
     if (showPdfBoss) {
       if (typeof jaguarHudTitle !== "undefined" && jaguarHudTitle) {
         jaguarHudTitle.textContent = `⚔️ PDF • LUTA ${pdfFightEntity.round}/5`;
@@ -852,14 +1068,24 @@ function updateHUD() {
           marceloBossHpFill.style.width = `${Math.max(0, (marceloFightEntity.hp / marceloFightEntity.maxHp) * 100)}%`;
         }
       }
-    } else if (showJag) {
+    } else if (showGatorBoss) {
       if (typeof jaguarHudTitle !== "undefined" && jaguarHudTitle) {
-        jaguarHudTitle.textContent = "🐆 ONÇA PINTADA INVADIU O SÍTIO!";
+        jaguarHudTitle.textContent = "🐊 JACARÉ";
       }
       if (typeof jaguarHudHint !== "undefined" && jaguarHudHint) {
-        jaguarHudHint.classList.remove("hidden");
-        jaguarHudHint.innerHTML =
-          "Selecione a <strong>ENXADA (1–9)</strong> na Hotbar e aperte <strong>E</strong> (ou clique) para golpear • <strong>Espaço</strong> para pular!";
+        jaguarHudHint.classList.add("hidden");
+      }
+      if (typeof marceloBossHud !== "undefined" && marceloBossHud) {
+        marceloBossHud.classList.add("hidden");
+      }
+      jaguarHpText.textContent = `${Math.max(0, Math.round(alligatorEntity.hp))} / ${alligatorEntity.maxHp} HP`;
+      jaguarHpFill.style.width = `${Math.max(0, (alligatorEntity.hp / alligatorEntity.maxHp) * 100)}%`;
+    } else if (showJag) {
+      if (typeof jaguarHudTitle !== "undefined" && jaguarHudTitle) {
+        jaguarHudTitle.textContent = "🐆 ONÇA";
+      }
+      if (typeof jaguarHudHint !== "undefined" && jaguarHudHint) {
+        jaguarHudHint.classList.add("hidden");
       }
       if (typeof marceloBossHud !== "undefined" && marceloBossHud) {
         marceloBossHud.classList.add("hidden");

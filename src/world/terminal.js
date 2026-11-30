@@ -243,23 +243,29 @@ function buildTerminalAndStation() {
     addObstacleBox(tx, tz, 2.7, 2.7, terminalObstacles);
   });
 
-  // Plataforma Coberta Super Expandida do Terminal CLP (x = -22.0..+6.0, z = -18.0..+14.0, y = 0.26)
+  // Plataforma Coberta 100% Simétrica do Terminal CLP (x = -22.0..+6.0, z = -17.0..+15.0, centro z = -1.0, y = 0.26)
   const termMainPlaza = new THREE.Mesh(new THREE.BoxGeometry(28.0, 0.26, 32.0), paverMat);
-  termMainPlaza.position.set(-8.0, 0.13, -2.0);
+  termMainPlaza.position.set(-8.0, 0.13, -1.0);
   termMainPlaza.receiveShadow = true;
   terminalGroup.add(termMainPlaza);
 
-  // Guias amarelas sem faces coplanares com a plataforma
   const busCurbFront = new THREE.Mesh(new THREE.BoxGeometry(28.14, 0.28, 0.36), yellowTactile);
-  busCurbFront.position.set(-8.0, 0.145, 13.94);
+  busCurbFront.position.set(-8.0, 0.145, 14.94);
   const busCurbNorth = new THREE.Mesh(new THREE.BoxGeometry(28.14, 0.28, 0.36), yellowTactile);
-  busCurbNorth.position.set(-8.0, 0.145, -17.94);
+  busCurbNorth.position.set(-8.0, 0.145, -16.94);
   const busCurbWest = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 32.14), yellowTactile);
-  busCurbWest.position.set(-21.94, 0.145, -2.0);
+  busCurbWest.position.set(-21.94, 0.145, -1.0);
   terminalGroup.add(busCurbFront, busCurbNorth, busCurbWest);
 
-  // Bancos metálicos de espera + lixeiras no pátio do Terminal (fora das rotas centrais!)
-  [[-19.5, -1.5, Math.PI / 2], [-19.5, -9.5, Math.PI / 2], [-6.5, 11.4, 0]].forEach(([bx, bz, ry]) => {
+  // Bancos metálicos 100% simétricos em volta do eixo z = -1.0
+  [
+    [-19.2, -9.0, Math.PI / 2],
+    [-19.2, 7.0, Math.PI / 2],
+    [3.8, -9.0, -Math.PI / 2],
+    [3.8, 7.0, -Math.PI / 2],
+    [-8.0, -13.0, 0],
+    [-8.0, 11.0, Math.PI],
+  ].forEach(([bx, bz, ry]) => {
     const bg = new THREE.Group();
     bg.position.set(bx, 0.26, bz);
     bg.rotation.y = ry;
@@ -278,20 +284,16 @@ function buildTerminalAndStation() {
     addObstacleBox(bx, bz, horiz ? 0.7 : 2.7, horiz ? 2.7 : 0.7, terminalObstacles);
   });
 
-  // COBERTURA SÓLIDA E OPACA DO TERMINAL (Telhado metálico ondulado + forro branco + vigas + faixa azul + LEDs!)
   const addSolidTerminalCanopy = (cx, cz, w, d, yBase = 7.4) => {
-    // Forro sólido inferior (branco claro, sempre opaco!)
     const soffit = new THREE.Mesh(new THREE.BoxGeometry(w - 0.16, 0.14, d - 0.16), underRoofMat);
     soffit.position.set(cx, yBase, cz);
     soffit.receiveShadow = true;
 
-    // Telhado metálico ondulado sólido acima
     const deck = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.26, d + 0.12), roofTopCorrugMat);
     deck.position.set(cx, yBase + 0.46, cz);
     deck.castShadow = true;
     deck.receiveShadow = true;
 
-    // 4 testeiras / platibandas azuis contornando a borda (sem sobrepor faces internas!)
     const fFront = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.58, 0.16), roofMat);
     fFront.position.set(cx, yBase + 0.28, cz + d * 0.5 + 0.06);
     const fBack = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.58, 0.16), roofMat);
@@ -303,7 +305,6 @@ function buildTerminalAndStation() {
 
     terminalGroup.add(soffit, deck, fFront, fBack, fLeft, fRight);
 
-    // Treliças metálicas e calhas de LED sob o forro
     const numTrusses = Math.max(3, Math.floor(w / 6.5));
     for (let i = 0; i <= numTrusses; i++) {
       const tx = cx - w * 0.44 + (i / numTrusses) * (w * 0.88);
@@ -317,15 +318,13 @@ function buildTerminalAndStation() {
       }
     }
   };
-  // Cobertura contínua principal cobrindo toda a praça (z = -18..+14) + baia do 402 (z = -26..-18)!
-  addSolidTerminalCanopy(-8.0, -2.0, 29.6, 32.2, 7.45);
-  addSolidTerminalCanopy(-14.5, -22.2, 18.5, 8.2, 6.85);
+  addSolidTerminalCanopy(-8.0, -1.0, 29.6, 32.2, 7.45);
+  addSolidTerminalCanopy(-14.5, -21.2, 18.5, 8.2, 6.85);
 
-  // Colunas estruturais com base cimentada + capitel metálico
   [
-    [-20.8, 12.8], [-10.5, 12.8], [0.5, 12.8],
-    [-20.8, -2.0], [4.2, -2.0],
-    [-20.8, -16.8], [-8.5, -16.8], [4.2, -16.8],
+    [-20.4, 13.4], [-8.0, 13.4], [4.4, 13.4],
+    [-20.4, -1.0],
+    [-20.4, -15.4], [-8.0, -15.4], [4.4, -15.4],
   ].forEach(([px, pz]) => {
     const colBase = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.55, 12), concreteMat);
     colBase.position.set(px, 0.52, pz);
@@ -338,21 +337,20 @@ function buildTerminalAndStation() {
     addObstacleBox(px, pz, 0.65, 0.65, terminalObstacles);
   });
 
-  // Placa Principal iluminada do Terminal (bem destacada da fachada frontal)
   const termSignFrame = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.56, 0.24), fenceIronMat);
-  termSignFrame.position.set(-7.5, 7.95, 14.32);
+  termSignFrame.position.set(-8.0, 7.95, 15.32);
   const termSign = new THREE.Mesh(
     new THREE.PlaneGeometry(10.5, 1.38),
     new THREE.MeshBasicMaterial({
       map: createWoodSignTexture("TERMINAL URBANO CAMPO LIMPO PTA", "Av. Alfried Krupp", "#1e3a8a", "#ffffff"),
     })
   );
-  termSign.position.set(-7.5, 7.95, 14.46);
+  termSign.position.set(-8.0, 7.95, 15.46);
   terminalGroup.add(termSignFrame, termSign);
 
   // Guarita Azul & Branca Reformulada (janelas de vidro escuro, telhadinho projetado, porta e balcão interno!)
   const guarita = new THREE.Group();
-  guarita.position.set(3.2, 0, 15.6);
+  guarita.position.set(3.2, 0, 16.6);
   const gBase = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.15, 2.3), blueTrimMat);
   gBase.position.y = 0.575;
   gBase.castShadow = true;
@@ -373,7 +371,7 @@ function buildTerminalAndStation() {
   gRoofTop.position.y = 2.7;
   guarita.add(gBase, gMid, gWinF, gWinL, gWinR, gDoorB, gRoof, gRoofTop);
   terminalGroup.add(guarita);
-  addObstacleBox(3.2, 15.6, 2.6, 2.4, terminalObstacles);
+  addObstacleBox(3.2, 16.6, 2.6, 2.4, terminalObstacles);
 
   // Ônibus 402 PAU ARCADO na baia dos fundos bem espaçosa at (-15.0, 0, -22.2)
   const busTerm402 = createBusModel("402 PAU ARCADO", "Via Estrada do Garcia", 0x16a34a);
@@ -385,7 +383,7 @@ function buildTerminalAndStation() {
 
   // Relógio/Painel Digital 3D no Terminal CLP indicando quanto tempo falta pro 402 sair!
   const termClockPedestal = new THREE.Group();
-  termClockPedestal.position.set(-10.8, 0.26, -17.6);
+  termClockPedestal.position.set(-10.8, 0.26, -16.4);
   [-0.9, 0.9].forEach((px) => {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 2.7, 8), blueTrimMat);
     leg.position.set(px, 1.35, 0);
@@ -396,23 +394,24 @@ function buildTerminalAndStation() {
   termBusClock.group.position.set(0, 3.1, 0);
   termClockPedestal.add(termBusClock.group);
   terminalGroup.add(termClockPedestal);
-  addObstacleBox(-10.8, -17.6, 2.2, 0.6, terminalObstacles);
+  addObstacleBox(-10.8, -16.4, 2.2, 0.6, terminalObstacles);
 
 
   // Ônibus 401 Botujuru & Ônibus Municipal bem espaçados na pista oeste (x = -28.5)
   const busTerm401 = createBusModel("401 BOTUJURU", "Rápido Luxo Campinas", 0xea580c);
-  busTerm401.position.set(-28.5, 0, 6.5);
+  busTerm401.position.set(-28.5, 0, 5.5);
   terminalGroup.add(busTerm401);
-  addObstacleBox(-28.5, 6.5, 2.7, 6.8, terminalObstacles);
+  addObstacleBox(-28.5, 5.5, 2.7, 6.8, terminalObstacles);
 
   const busMun = createBusModel("206 VILA SÃO JOSÉ", "Circular CLP", 0x0284c7);
-  busMun.position.set(-28.5, 0, -6.5);
+  busMun.position.set(-28.5, 0, -7.5);
   terminalGroup.add(busMun);
-  addObstacleBox(-28.5, -6.5, 2.7, 6.8, terminalObstacles);
+  addObstacleBox(-28.5, -7.5, 2.7, 6.8, terminalObstacles);
 
-  // Bancas do Produtor no Terminal at (-1.0, 0.26, 5.2) — Estrutura completa com 4 pilares, toldo listrado, caixotes e placa!
+  // Tenda de Vendas de Alimentos na Plataforma da Estação em (13.2, 0.95, -9.0), virada p/ Leste (+X)!
   const stall = new THREE.Group();
-  stall.position.set(-1.0, 0.26, 5.2);
+  stall.position.set(13.2, 0.95, -9.0);
+  stall.rotation.y = Math.PI / 2;
   const stallWoodMat = new THREE.MeshStandardMaterial({
     map: createWoodPlankTexture("#78350f", "#451a03", 3, 2),
     roughness: 0.82,
@@ -516,11 +515,12 @@ function buildTerminalAndStation() {
     stall.add(br);
   });
   terminalGroup.add(stall);
-  addObstacleBox(-1.0, 5.2, 4.5, 2.0, terminalObstacles);
+  addObstacleBox(13.2, -9.0, 2.0, 4.5, terminalObstacles);
 
-  // Quiosque do Pastel & Caldo de Cana at (-13.8, 0.26, 5.2) — 4 pilares, estufa de pastéis, moenda de cana e placa!
+  // Tenda do Pastel & Caldo de Cana na Plataforma da Estação em (13.2, 0.95, +7.0), virada p/ Leste (+X) — simétrica à Tenda de Alimentos!
   const pastelStall = new THREE.Group();
-  pastelStall.position.set(-13.8, 0.26, 5.2);
+  pastelStall.position.set(13.2, 0.95, 7.0);
+  pastelStall.rotation.y = Math.PI / 2;
   const pRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.58 });
   const pWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
   const pSteelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.68, roughness: 0.25 });
@@ -636,7 +636,7 @@ function buildTerminalAndStation() {
     pastelStall.add(br);
   });
   terminalGroup.add(pastelStall);
-  addObstacleBox(-13.8, 5.2, 3.7, 1.85, terminalObstacles);
+  addObstacleBox(13.2, 7.0, 1.9, 3.8, terminalObstacles);
 
   // Estação Ferroviária Campo Limpo Paulista Larga (x = 10.0..21.5, z = -24.0..+22.0, y = 0.95)
   const stationPlatform = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.95, 46.0), concreteMat);
@@ -644,19 +644,14 @@ function buildTerminalAndStation() {
   stationPlatform.receiveShadow = true;
   terminalGroup.add(stationPlatform);
 
-  // DUAS Rampas Largas & Suaves conectando Praça (y = 0.26 em x = 6.0) à Estação (y = 0.95 em x = 10.0)
-  // Rampa Principal Central (10.2m largura: z = -5.6..+4.6) + Rampa Sul (5.2m largura: z = +8.4..+13.6)
-  const addStationRamp = (cz, lenZ) => {
-    const rMesh = new THREE.Mesh(new THREE.BoxGeometry(4.12, 0.22, lenZ), concreteMat);
-    rMesh.position.set(8.0, 0.495, cz);
-    rMesh.rotation.z = 0.171;
-    rMesh.receiveShadow = true;
-    terminalGroup.add(rMesh);
-  };
-  addStationRamp(-0.5, 10.2);
-  addStationRamp(11.0, 5.2);
+  // Rampa Única Central Larga e 100% Simétrica (z = -6.0..+4.0, centro z = -1.0 — sem rampinha sobrando!)
+  const mainRamp = new THREE.Mesh(new THREE.BoxGeometry(4.12, 0.22, 10.0), concreteMat);
+  mainRamp.position.set(8.0, 0.495, -1.0);
+  mainRamp.rotation.z = 0.171;
+  mainRamp.receiveShadow = true;
+  terminalGroup.add(mainRamp);
 
-  // Guarda-corpos visuais apenas entre/fora das rampas p/ sinalizar claramente as aberturas de acesso
+  // Dois guarda-corpos 100% simétricos (exatos 18.0m no Norte e 18.0m no Sul!)
   const addStationRail = (cz, lenZ) => {
     const curb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, lenZ), concreteMat);
     curb.position.set(9.8, 0.62, cz);
@@ -666,9 +661,8 @@ function buildTerminalAndStation() {
     terminalGroup.add(bar);
     addObstacleBox(9.8, cz, 0.55, lenZ, terminalObstacles);
   };
-  addStationRail(-14.8, 18.4); // z = -24.0..-5.6
-  addStationRail(6.5, 3.8);    // z = +4.6..+8.4
-  addStationRail(17.8, 8.4);   // z = +13.6..+22.0
+  addStationRail(-15.0, 18.0); // z = -24.0..-6.0 (18m)
+  addStationRail(13.0, 18.0);  // z = +4.0..+22.0 (18m)
   // Limite leste da plataforma junto aos trilhos (deixa ~10.8m úteis de plataforma!)
   addObstacleBox(23.1, -1.0, 3.6, 48.0, terminalObstacles);
 
@@ -782,9 +776,10 @@ function buildTerminalAndStation() {
   terminalGroup.add(hallGrp);
   addObstacleBox(14.2, 19.0, 4.6, 4.8, terminalObstacles);
 
-  // LOJA DA ESTAÇÃO CLP (Enxadas Especiais, Celular, Balde & Tesoura) em (14.2, 0.95, -9.8)
+  // LOJA DA ESTAÇÃO CLP (Celular, Balde & Tesoura) alinhada na plataforma em (13.2, 0.95, +13.0), virada p/ Leste (+X)!
   const stShopGroup = new THREE.Group();
-  stShopGroup.position.set(14.2, 0.95, -9.8);
+  stShopGroup.position.set(13.2, 0.95, 13.0);
+  stShopGroup.rotation.y = Math.PI / 2;
   const stBlueMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.6 });
   const stNavyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.35 });
   const stYellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.48 });
@@ -813,24 +808,7 @@ function buildTerminalAndStation() {
   stBackWall.position.set(0, 1.96, -0.84);
   stShopGroup.add(stBackWall);
 
-  [
-    { x: -1.15, col: 0xf97316, em: 0xea580c },
-    { x: -0.38, col: 0x38bdf8, em: 0x0284c7 },
-    { x: 0.38, col: 0xfacc15, em: 0xeab308 },
-    { x: 1.15, col: 0x67e8f9, em: 0x06b6d4 },
-  ].forEach((dHoe) => {
-    const hHandle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.028, 0.86, 6),
-      new THREE.MeshStandardMaterial({ color: 0x7c4a21, roughness: 0.85 })
-    );
-    hHandle.position.set(dHoe.x, 1.94, -0.75);
-    const hBlade = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.18, 0.05),
-      new THREE.MeshStandardMaterial({ color: dHoe.col, emissive: dHoe.em, emissiveIntensity: 0.45, metalness: 0.65, roughness: 0.25 })
-    );
-    hBlade.position.set(dHoe.x + 0.08, 2.34, -0.73);
-    stShopGroup.add(hHandle, hBlade);
-  });
+  // Enxadas decorativas removidas (agora vendidas exclusivamente na Loja de Enxadas em frente ao sítio!)
 
   const stShopAwning = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 2.46), blueTrimMat);
   stShopAwning.position.set(0, 2.82, 0.04);
@@ -886,33 +864,14 @@ function buildTerminalAndStation() {
   });
 
   terminalGroup.add(stShopGroup);
-  addObstacleBox(14.2, -9.8, 3.8, 2.0, terminalObstacles);
+  addObstacleBox(13.2, 13.0, 2.0, 3.8, terminalObstacles);
 
   // Linha tátil amarela na plataforma + bancos de espera + catracas decorativas na entrada sul!
   const tactile = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 45.6), yellowTactile);
   tactile.position.set(21.1, 0.98, -1.0);
   terminalGroup.add(tactile);
 
-  [4.0, 12.2].forEach((bz) => {
-    const sb = new THREE.Group();
-    sb.position.set(14.6, 0.95, bz);
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 2.8), blueTrimMat);
-    seat.position.y = 0.46;
-    seat.castShadow = true;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 2.8), blueTrimMat);
-    back.position.set(-0.27, 0.76, 0);
-    back.castShadow = true;
-    [-1.05, 1.05].forEach((lz) => {
-      const l = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.46, 0.1), steelMat);
-      l.position.set(0, 0.23, lz);
-      sb.add(l);
-    });
-    sb.add(seat, back);
-    terminalGroup.add(sb);
-    addObstacleBox(14.6, bz, 0.72, 2.9, terminalObstacles);
-  });
-
-  // COBERTURA SÓLIDA DA ESTAÇÃO LINHA 7-RUBI (Telha ondulada + forro + testeira Rubi + luminárias LED!)
+  // COBERTURA SÓLIDA E 100% SIMÉTRICA DA ESTAÇÃO LINHA 7-RUBI (centro z = -1.0!)
   const stSoffit = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.14, 30.8), underRoofMat);
   stSoffit.position.set(16.0, 6.82, -1.0);
   const stRoof = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.24, 31.2), roofTopCorrugMat);
@@ -924,36 +883,35 @@ function buildTerminalAndStation() {
   stFasciaE.position.set(20.84, 7.04, -1.0);
   terminalGroup.add(stSoffit, stRoof, stFasciaW, stFasciaE);
 
-  [-11.0, -3.5, 4.0, 11.5].forEach((lz) => {
+  [-11.5, -4.5, 2.5, 9.5].forEach((lz) => {
     const sLed = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 3.2), ledStripMat);
     sLed.position.set(16.0, 6.72, lz);
     terminalGroup.add(sLed);
   });
 
-  [-13.5, -6.2, 5.2, 13.8].forEach((pz) => {
+  [-13.4, -6.2, 4.2, 11.4].forEach((pz) => {
     const pBase = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.35, 0.54), concreteMat);
-    pBase.position.set(11.8, 1.12, pz);
+    pBase.position.set(11.0, 1.12, pz);
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5.85, 0.28), steelMat);
-    pillar.position.set(11.8, 4.05, pz);
+    pillar.position.set(11.0, 4.05, pz);
     pillar.castShadow = true;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 0.24), steelMat);
-    arm.position.set(14.5, 6.72, pz);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.22, 0.24), steelMat);
+    arm.position.set(14.0, 6.72, pz);
     terminalGroup.add(pBase, pillar, arm);
-    addObstacleBox(11.8, pz, 0.55, 0.55, terminalObstacles);
+    addObstacleBox(11.0, pz, 0.55, 0.55, terminalObstacles);
   });
 
-  // Placa dupla-face da Estação + Painel de Próximo Trem!
   const rubiBoard = new THREE.Mesh(
     new THREE.BoxGeometry(0.24, 1.05, 7.2),
     new THREE.MeshBasicMaterial({
       map: createWoodSignTexture("CAMPO LIMPO PAULISTA", "", "#1e3a8a", "#ffffff"),
     })
   );
-  rubiBoard.position.set(11.8, 5.55, 0);
+  rubiBoard.position.set(11.0, 5.55, -1.0);
   terminalGroup.add(rubiBoard);
-  [-2.6, 2.6].forEach((hz) => {
+  [-3.6, 1.6].forEach((hz) => {
     const rod = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.15, 0.1), steelMat);
-    rod.position.set(11.8, 6.45, hz);
+    rod.position.set(11.0, 6.45, hz);
     terminalGroup.add(rod);
   });
 
@@ -1020,26 +978,26 @@ function buildTerminalAndStation() {
 
   // Escada removida p/ visão limpa da casinha histórica da estação (acesso à passarela pela torre de elevador!)
 
-  // Via Férrea Detalhada (brita + 64 dormentes instanciados + trilhos de aço + postes/fios de catenária!)
+  // Via Férrea 100% Simétrica e Sem Flicker (centro exato x = 26.9, camadas Y separadas!)
   const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.78, roughness: 0.28 });
   const ballast = new THREE.Mesh(
-    new THREE.BoxGeometry(9.6, 0.14, 220),
+    new THREE.BoxGeometry(8.6, 0.14, 220),
     new THREE.MeshStandardMaterial({ map: createWornConcreteTexture(), color: 0x6b6258, roughness: 1.0 })
   );
-  ballast.position.set(26.8, 0.07, 0);
+  ballast.position.set(26.9, 0.085, 0); // y = 0.015..0.155 (estritamente acima do piso 0.00 -> ZERO flicker!)
   terminalGroup.add(ballast);
 
-  // Dormentes de concreto sob as 2 vias em InstancedMesh ao longo dos 220m
-  const sleeperGeo = new THREE.BoxGeometry(2.35, 0.1, 0.24);
+  // Dormentes simétricos (1.40m ao longo de todos os 220m, y = 0.155..0.235 — estritamente sobre a brita!)
+  const sleeperGeo = new THREE.BoxGeometry(2.36, 0.08, 0.24);
   const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.95 });
-  const sleeperCount = 156;
+  const sleeperCount = 157;
   const sleeperInst = new THREE.InstancedMesh(sleeperGeo, sleeperMat, sleeperCount * 2);
   const _slDummy = new THREE.Object3D();
   let slIdx = 0;
   for (let i = 0; i < sleeperCount; i++) {
-    const sz = -104 + i * 1.34;
+    const sz = -109.2 + i * 1.4;
     [25.0, 28.8].forEach((sx) => {
-      _slDummy.position.set(sx, 0.14, sz);
+      _slDummy.position.set(sx, 0.195, sz);
       _slDummy.updateMatrix();
       sleeperInst.setMatrixAt(slIdx++, _slDummy.matrix);
     });
@@ -1047,14 +1005,15 @@ function buildTerminalAndStation() {
   sleeperInst.instanceMatrix.needsUpdate = true;
   terminalGroup.add(sleeperInst);
 
+  // 4 trilhos de aço simétricos (26.9 ± 2.6 e ± 1.2, y = 0.235..0.375 — apoiados limpos sobre os dormentes!)
   [24.3, 25.7, 28.1, 29.5].forEach((rx) => {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 220), railMat);
-    rail.position.set(rx, 0.22, 0);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 220), railMat);
+    rail.position.set(rx, 0.305, 0);
     terminalGroup.add(rail);
   });
 
-  // Postes e cabos da rede aérea (catenária) ao longo da ferrovia!
-  [-90, -70, -50, -30, -10, 10, 30, 50, 70, 90].forEach((cz) => {
+  // Postes e cabos da rede aérea com espaçamento simétrico de 20m (-100..+100)!
+  [-100, -80, -60, -40, -20, 0, 20, 40, 60, 80, 100].forEach((cz) => {
     const mast = new THREE.Mesh(new THREE.BoxGeometry(0.22, 6.8, 0.22), steelMat);
     mast.position.set(31.2, 3.4, cz);
     const cant = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.14, 0.14), steelMat);
@@ -1062,14 +1021,15 @@ function buildTerminalAndStation() {
     terminalGroup.add(mast, cant);
   });
   [25.0, 28.8].forEach((wx) => {
-    const wire = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 210), fenceIronMat);
+    const wire = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 220), fenceIronMat);
     wire.position.set(wx, 5.7, 0);
     terminalGroup.add(wire);
   });
 
   const trainTerm = createTrain7RubiModel("7-RUBI • BOTUJURU");
-  trainTerm.position.set(25.0, 0.12, 0);
+  trainTerm.position.set(25.0, 0.12, -1.0);
   terminalGroup.add(trainTerm);
+  addObstacleBox(25.0, -1.0, 3.3, 27.2, terminalObstacles, { hitHeight: 4.5 });
   // ===================== CENÁRIO COMPLETO EM VOLTA DO TERMINAL & ESTAÇÃO CLP =====================
   {
     const envGroup = new THREE.Group();

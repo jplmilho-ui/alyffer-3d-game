@@ -312,48 +312,120 @@ function buildBedroomInterior() {
   interiorGroup.add(shelfGroup);
   addObstacleBox(-3.6, -7.45, 2.3, 0.72, interiorObstacles);
 
-  // Escrivaninha da ETEC Reformulada em (-8.4, 0, -0.55) — gaveteiro, laptop aceso, luminária, mochila detalhada & cadeira!
-  const deskGroup = new THREE.Group();
-  deskGroup.position.set(-8.4, 0, -0.55);
-  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.1, 1.15), woodLightMat);
-  deskTop.position.y = 0.92;
-  deskTop.castShadow = true;
-  const drawerUnit = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.86, 1.05), woodMat);
-  drawerUnit.position.set(-0.72, 0.43, 0);
-  [0.24, 0.58].forEach((dy) => {
-    const pull = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.05), steelMat);
-    pull.position.set(-0.72, dy, 0.54);
-    deskGroup.add(pull);
-  });
-  [[0.94, -0.46], [0.94, 0.46]].forEach(([lx, lz]) => {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.1), darkMetalMat);
-    leg.position.set(lx, 0.45, lz);
-    deskGroup.add(leg);
-  });
-  // Laptop aberto brilhando + caderno + copo de canetas + luminária de mesa
-  const lapBase = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.03, 0.38), darkMetalMat);
-  lapBase.position.set(-0.1, 0.985, 0.04);
-  const lapLid = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.36, 0.03), darkMetalMat);
-  lapLid.position.set(-0.1, 1.15, -0.15);
-  lapLid.rotation.x = -0.2;
-  const lapScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.48, 0.3),
-    new THREE.MeshBasicMaterial({ map: createTvScreenTexture("ETEC • TCC", "Estudando em Pau Arcado", "#4ade80") })
-  );
-  lapScreen.position.set(-0.1, 1.15, -0.13);
-  lapScreen.rotation.x = -0.2;
-  const notebook = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.045, 0.32), new THREE.MeshStandardMaterial({ color: 0x2563eb }));
-  notebook.position.set(0.58, 0.99, 0.14);
-  notebook.rotation.y = -0.22;
-  const penCup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.14, 8), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
-  penCup.position.set(0.78, 1.04, -0.32);
-  const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.62, 0.28), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.78 }));
-  backpack.position.set(0.68, 0.31, 0.38);
-  const bpPocket = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.08), new THREE.MeshStandardMaterial({ color: 0x7f1d1d }));
-  bpPocket.position.set(0.68, 0.2, 0.53);
-  deskGroup.add(deskTop, drawerUnit, lapBase, lapLid, lapScreen, notebook, penCup, backpack, bpPocket);
-  interiorGroup.add(deskGroup);
-  addObstacleBox(-8.4, -0.55, 2.2, 1.25, interiorObstacles);
+  // Escrivaninha da ETEC Reformulada e Invertida em (-8.15, 0, 0.25) — encostada limpa na parede sul, virada pro quarto com CADEIRA!
+  {
+    const deskGroup = new THREE.Group();
+    deskGroup.position.set(-8.15, 0, 0.25);
+    deskGroup.rotation.y = Math.PI; // Invertida para o outro lado (costas na divisória z=0.88, frente p/ dentro do quarto -Z!)
+
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.09, 1.12), woodLightMat);
+    deskTop.position.y = 0.92;
+    deskTop.castShadow = true;
+    deskTop.receiveShadow = true;
+    const deskModesty = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.52, 0.06), woodMat);
+    deskModesty.position.set(0, 0.62, -0.48);
+
+    const drawerUnit = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.88, 1.02), woodMat);
+    drawerUnit.position.set(-0.74, 0.44, 0);
+    drawerUnit.castShadow = true;
+    [0.2, 0.46, 0.72].forEach((dy) => {
+      const face = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.22, 0.03), woodLightMat);
+      face.position.set(-0.74, dy, 0.515);
+      const pull = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.03, 0.045), steelMat);
+      pull.position.set(-0.74, dy, 0.545);
+      deskGroup.add(face, pull);
+    });
+    [[0.96, -0.45], [0.96, 0.45]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.89, 0.08), darkMetalMat);
+      leg.position.set(lx, 0.445, lz);
+      leg.castShadow = true;
+      deskGroup.add(leg);
+    });
+    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.9), darkMetalMat);
+    rightBar.position.set(0.96, 0.16, 0);
+
+    const mousePad = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.012, 0.26), darkMetalMat);
+    mousePad.position.set(0.56, 0.97, 0.12);
+    const mouseMesh = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.035, 0.12), steelMat);
+    mouseMesh.position.set(0.56, 0.99, 0.12);
+    const lapBase = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.028, 0.38), darkMetalMat);
+    lapBase.position.set(0.08, 0.98, 0.05);
+    const lapLid = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.36, 0.028), darkMetalMat);
+    lapLid.position.set(0.08, 1.15, -0.15);
+    lapLid.rotation.x = -0.18;
+    const lapScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.5, 0.3),
+      new THREE.MeshBasicMaterial({ map: createTvScreenTexture("ETEC • TCC", "Estudando em Pau Arcado", "#4ade80") })
+    );
+    lapScreen.position.set(0.08, 1.15, -0.132);
+    lapScreen.rotation.x = -0.18;
+    const notebook = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.28), new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.65 }));
+    notebook.position.set(-0.62, 0.985, 0.12);
+    notebook.rotation.y = 0.18;
+    const penCup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.13, 8), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 }));
+    penCup.position.set(-0.82, 1.03, -0.26);
+    const dlBase = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.035, 10), darkMetalMat);
+    dlBase.position.set(0.84, 0.98, -0.32);
+    const dlStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.44, 6), steelMat);
+    dlStem.position.set(0.84, 1.2, -0.32);
+    const dlHead = new THREE.Mesh(
+      new THREE.ConeGeometry(0.11, 0.14, 10),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0xfef08a, emissiveIntensity: 0.25, roughness: 0.4 })
+    );
+    dlHead.position.set(0.76, 1.4, -0.26);
+    dlHead.rotation.z = 0.55;
+
+    // Mochila vermelha apoiada limpa ao LADO DIREITO fora da mesa (zero colisão com os pés!)
+    const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.26), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.78 }));
+    backpack.position.set(1.32, 0.28, -0.15);
+    backpack.rotation.y = -0.35;
+    backpack.castShadow = true;
+    const bpPocket = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.07), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.8 }));
+    bpPocket.position.set(1.36, 0.19, -0.02);
+    bpPocket.rotation.y = -0.35;
+
+    // Cadeira de Escritório / Estudo na frente do laptop!
+    const chairGrp = new THREE.Group();
+    chairGrp.position.set(0.14, 0, 0.76);
+    chairGrp.rotation.y = 0.08;
+    const chSeatMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.78 });
+    const chPost = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.44, 8), darkMetalMat);
+    chPost.position.y = 0.26;
+    const chSeat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.09, 0.54), chSeatMat);
+    chSeat.position.y = 0.5;
+    chSeat.castShadow = true;
+    const chBackStem = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.48, 0.05), darkMetalMat);
+    chBackStem.position.set(0, 0.74, 0.26);
+    const chBack = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.46, 0.08), chSeatMat);
+    chBack.position.set(0, 0.94, 0.24);
+    chBack.castShadow = true;
+    [-0.29, 0.29].forEach((ax) => {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.42), darkMetalMat);
+      arm.position.set(ax, 0.7, 0.02);
+      const armLeg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), darkMetalMat);
+      armLeg.position.set(ax, 0.6, 0.02);
+      chairGrp.add(arm, armLeg);
+    });
+    for (let w = 0; w < 4; w++) {
+      const wa = (w / 4) * Math.PI * 2 + Math.PI / 4;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.34), darkMetalMat);
+      spoke.position.set(Math.cos(wa) * 0.14, 0.07, Math.sin(wa) * 0.14);
+      spoke.rotation.y = -wa + Math.PI / 2;
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8), steelMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(Math.cos(wa) * 0.28, 0.035, Math.sin(wa) * 0.28);
+      chairGrp.add(spoke, wheel);
+    }
+    chairGrp.add(chPost, chSeat, chBackStem, chBack);
+
+    deskGroup.add(
+      deskTop, deskModesty, drawerUnit, rightBar,
+      mousePad, mouseMesh, lapBase, lapLid, lapScreen, notebook, penCup,
+      dlBase, dlStem, dlHead, backpack, bpPocket, chairGrp
+    );
+    interiorGroup.add(deskGroup);
+    addObstacleBox(-8.15, 0.0, 2.5, 1.85, interiorObstacles);
+  }
 
   // Alçapão Secreto do Porão (invisível até completar os 2 passos escondidos!)
   secretTrapdoorMesh = new THREE.Group();

@@ -647,6 +647,7 @@ let tamedJaguarEntity;
 let marceloYardEntity;
 let jessyEntity;
 let alligatorEntity = null;
+let tamedAlligatorEntity = null;
 let maluquinhoEntity;
 let filipeEntity = null;
 const filipeFireballs = [];
@@ -656,6 +657,13 @@ let marceloBeamMesh = null;
 const thrownBombs = [];
 const shockwaveEffects = [];
 let pdfFightEntity = null;
+let francelinoEntity = null;
+let westLandForSaleSign = null, eastLandForSaleSign = null;
+const landStructureMeshes = {};
+const landSignHitMeshes = [];
+const lotSignHitMeshes = [];
+let windmillBladePivot = null;
+const horseEntities = {};
 const pdfProjectiles = [];
 const LAKE_CENTER_X = 63.0;
 const LAKE_CENTER_Z = -10.0;
@@ -1088,7 +1096,8 @@ function createBusModel(lineTitle = "402 PAU ARCADO", subTitle = "Rápido Campin
   return bus;
 }
 
-function createTrain7RubiModel(label = "LINHA 7-RUBI") {
+function createTrain7RubiModel(label = "LINHA 7-RUBI", opts = {}) {
+  const lowPantograph = !!(opts && opts.lowPantograph);
   const train = new THREE.Group();
   const steelMat = new THREE.MeshStandardMaterial({
     map: createCorrugatedMetalTexture("#cbd5e1", 1, 8),
@@ -1185,19 +1194,31 @@ function createTrain7RubiModel(label = "LINHA 7-RUBI") {
       carGrp.add(ac, acVent);
     });
 
-    // Pantógrafo no teto do vagão 1
+    // Pantógrafo no teto do vagão 1 (recolhido ligeiramente em Botujuru p/ tocar o fio abaixo da passarela!)
     if (carIdx === 0) {
       const pBase = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.14, 1.3), darkTrimMat);
       pBase.position.set(0, 4.02, 0);
-      const pArm1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.55), trainRedMat);
-      pArm1.position.set(0, 4.46, -0.3);
-      pArm1.rotation.x = 0.62;
-      const pArm2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.55), trainRedMat);
-      pArm2.position.set(0, 5.1, -0.25);
-      pArm2.rotation.x = -0.62;
-      const pBar = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.07, 0.12), steelMat);
-      pBar.position.set(0, 5.46, 0.32);
-      carGrp.add(pBase, pArm1, pArm2, pBar);
+      if (lowPantograph) {
+        const pArm1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.35), trainRedMat);
+        pArm1.position.set(0, 4.18, -0.3);
+        pArm1.rotation.x = 0.24;
+        const pArm2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.35), trainRedMat);
+        pArm2.position.set(0, 4.32, -0.25);
+        pArm2.rotation.x = -0.24;
+        const pBar = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.07, 0.12), steelMat);
+        pBar.position.set(0, 4.38, 0.26);
+        carGrp.add(pBase, pArm1, pArm2, pBar);
+      } else {
+        const pArm1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.55), trainRedMat);
+        pArm1.position.set(0, 4.46, -0.3);
+        pArm1.rotation.x = 0.62;
+        const pArm2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.55), trainRedMat);
+        pArm2.position.set(0, 5.1, -0.25);
+        pArm2.rotation.x = -0.62;
+        const pBar = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.07, 0.12), steelMat);
+        pBar.position.set(0, 5.46, 0.32);
+        carGrp.add(pBase, pArm1, pArm2, pBar);
+      }
     }
 
     // Cabines aerodinâmicas nas duas pontas do trem!

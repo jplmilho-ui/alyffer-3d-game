@@ -175,8 +175,16 @@ window.addEventListener("keydown", (e) => {
       if (heldRKey && heldRKey.id === "escopeta" && typeof startShotgunReload === "function") {
         if (startShotgunReload()) return;
       }
-      if (state.ridingJaguar) {
+      if (state.ridingAlligator) {
+        dismountTamedAlligator();
+      } else if (state.ridingHorse) {
+        dismountHorse();
+      } else if (state.ridingJaguar) {
         dismountTamedJaguar();
+      } else if (typeof canMountTamedAlligator === "function" && canMountTamedAlligator()) {
+        mountTamedAlligator();
+      } else if (typeof findNearbyOwnedHorse === "function" && findNearbyOwnedHorse(3.3)) {
+        mountHorse(findNearbyOwnedHorse(3.3).def.id);
       } else if (canMountTamedJaguar()) {
         mountTamedJaguar();
       } else {
@@ -367,9 +375,14 @@ renderer.domElement.addEventListener("pointerdown", (e) => {
       if (state.location === "yard") {
         pointerNDC.set(0, 0);
         raycaster.setFromCamera(pointerNDC, camera);
-        const hits = raycaster.intersectObjects(plotHitMeshes, false);
-        if (hits.length > 0) {
-          const plot = plots[hits[0].object.userData.plotIndex];
+        const visPlotHits = raycaster
+          .intersectObjects(plotHitMeshes, false)
+          .filter((h) => {
+            const pl = plots[h.object.userData.plotIndex];
+            return pl && (!pl.group || pl.group.visible);
+          });
+        if (visPlotHits.length > 0) {
+          const plot = plots[visPlotHits[0].object.userData.plotIndex];
           if (plot && Math.hypot(player.pos.x - plot.x, player.pos.z - plot.z) <= 4.0) {
             interactWithPlot(plot);
             return;
@@ -526,10 +539,62 @@ function handleCanvasPointerEnd(e, isCancel) {
       attackAlligatorWithHoe();
       return;
     }
+    // Clique direto em Placa de Terreno à Venda ou Placa de Construção de Estrutura!
     pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
     pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
-    const hits = raycaster.intersectObjects(plotHitMeshes, false);
+    if (typeof landSignHitMeshes !== "undefined" && landSignHitMeshes.length > 0) {
+      const landHits = raycaster.intersectObjects(landSignHitMeshes, false).filter((h) => {
+        const lid = h.object.userData.landId;
+        return (lid === 1 && state.landLevel < 1) || (lid === 2 && state.landLevel < 2);
+      });
+      if (landHits.length > 0) {
+        const lid = landHits[0].object.userData.landId;
+        const sx = lid === 1 ? -33.15 : 33.15;
+        const sz = lid === 1 ? 0 : 12.1;
+        if (Math.hypot(player.pos.x - sx, player.pos.z - sz) <= 10.0) {
+          openShopModal({ mode: "land", landId: lid });
+        } else {
+          showToast("🥾", "CHEGA MAIS PERTO", "Aproxime-se da placa do terreno para comprar!");
+        }
+        return;
+      }
+    }
+    if (typeof lotSignHitMeshes !== "undefined" && lotSignHitMeshes.length > 0) {
+      const lotHits = raycaster.intersectObjects(lotSignHitMeshes, false).filter((h) => {
+        const sid = h.object.userData.structureId;
+        const def = sid && LAND_STRUCTURES[sid];
+        return def && state.landLevel >= def.landReq && !(state.landStructures && state.landStructures[sid]);
+      });
+      if (lotHits.length > 0) {
+        const sid = lotHits[0].object.userData.structureId;
+        const def = LAND_STRUCTURES[sid];
+        if (Math.hypot(player.pos.x - def.x, player.pos.z - def.z) <= 10.0) {
+          openShopModal({ mode: "structure_buy", structureId: sid });
+        } else {
+          showToast("🥾", "CHEGA MAIS PERTO", `Aproxime-se da placa de ${def.name} para construir!`);
+        }
+        return;
+      }
+    }
+
+    // Se o jogador estiver em um terreno bloqueado e tocar/clicar, abre SOMENTE a compra daquele terreno!
+    if (typeof getLockedLandAt === "function") {
+      const curLockedLand = getLockedLandAt(player.pos.x, player.pos.z);
+      if (curLockedLand) {
+        openShopModal({ mode: "land", landId: curLockedLand });
+        return;
+      }
+    }
+    pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointerNDC, camera);
+    const hits = raycaster
+      .intersectObjects(plotHitMeshes, false)
+      .filter((h) => {
+        const pl = plots[h.object.userData.plotIndex];
+        return pl && (!pl.group || pl.group.visible);
+      });
     if (hits.length > 0) {
       const plotIndex = hits[0].object.userData.plotIndex;
       const plot = plots[plotIndex];
@@ -836,7 +901,11 @@ if (typeof touchMountBtn !== "undefined" && touchMountBtn) {
     e.preventDefault();
     e.stopPropagation();
     if (state.mode !== "playing") return;
-    if (state.ridingJaguar) dismountTamedJaguar(true);
+    if (state.ridingAlligator) dismountTamedAlligator();
+    else if (state.ridingHorse) dismountHorse();
+    else if (state.ridingJaguar) dismountTamedJaguar(true);
+    else if (typeof canMountTamedAlligator === "function" && canMountTamedAlligator()) mountTamedAlligator();
+    else if (typeof findNearbyOwnedHorse === "function" && findNearbyOwnedHorse(3.3)) mountHorse(findNearbyOwnedHorse(3.3).def.id);
     else if (canMountTamedJaguar()) mountTamedJaguar();
   });
 }

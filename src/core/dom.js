@@ -110,6 +110,9 @@ const kaioShopBox = document.getElementById("kaioShopBox");
 const npcActionBtn = document.getElementById("npcActionBtn");
 
 const closeShopBtn = document.getElementById("closeShopBtn");
+const shopModalPanel = document.getElementById("shopModalPanel");
+const shopModalBadge = document.getElementById("shopModalBadge");
+const shopModalTitle = document.getElementById("shopModalTitle");
 const shopMoneyVal = document.getElementById("shopMoneyVal");
 const shopItemsList = document.getElementById("shopItemsList");
 

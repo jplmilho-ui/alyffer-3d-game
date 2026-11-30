@@ -107,7 +107,7 @@ function updateMinimap(dt, force = false) {
     minX = fb.minX - 2;
     maxX = 72;
     minZ = -30;
-    maxZ = 49;
+    maxZ = 64;
   } else if (loc === "room") {
     minX = -11; maxX = 11; minZ = -9; maxZ = 9;
   } else if (loc === "basement") {
@@ -152,9 +152,22 @@ function updateMinimap(dt, force = false) {
     drawRect(0, -20.5, 13, 10, "#92400e");
     drawRect(21.5, -16.5, 4.5, 2.5, "#16a34a");
     drawRect(21.8, 39.8, 5, 2.5, "#2563eb");
+    drawRect(1.5, 56.2, 6.8, 4.6, "#0ea5e9");
+    drawRect(23.5, 56.2, 6.8, 4.6, "#ea580c");
     drawDot(WELL_POS.x, WELL_POS.z, 3.2, "#38bdf8");
     drawDot(COOP_POS.x, COOP_POS.z, 3.2, "#f59e0b");
     drawRect(CHEST_POS.x, CHEST_POS.z, 2.4, 3.0, "#facc15");
+    // Estruturas Exclusivas construídas nos terrenos (Pasto Oeste & Fazenda Leste)
+    if (typeof LAND_STRUCTURE_KEYS !== "undefined" && state.landStructures) {
+      const sCols = { estufa: "#38bdf8", queijaria: "#facc15", moinho: "#f8fafc", feirinha: "#ef4444", churrasqueira: "#f97316", pesca: "#0ea5e9" };
+      for (let si = 0; si < LAND_STRUCTURE_KEYS.length; si++) {
+        const sid = LAND_STRUCTURE_KEYS[si];
+        const sDef = LAND_STRUCTURES[sid];
+        if (state.landLevel >= sDef.landReq && state.landStructures[sid]) {
+          drawRect(sDef.x, sDef.z, 3.8, 3.8, sCols[sid] || "#a3e635");
+        }
+      }
+    }
     // Canteiros
     for (let i = 0; i < plots.length; i++) {
       const p = plots[i];
@@ -162,9 +175,11 @@ function updateMinimap(dt, force = false) {
       const col = p.stage === "ready" ? "#facc15" : p.stage === "growing" ? "#4ade80" : p.stage === "tilled" ? "#a16207" : "#4d7c0f";
       drawRect(p.x, p.z, 2.0, 2.0, col);
     }
-    // Lago de Pau Arcado + Trilha + Jessy + Jacaré
-    drawRect(55.6, 23, 3.6, 48, "#785a3a");
+    // Lago de Pau Arcado + Jessy + Jacaré (sem trilha lateral!)
     drawDot(LAKE_CENTER_X, LAKE_CENTER_Z, Math.max(5.8, LAKE_WATER_RADIUS * scale), "#0284c7", "#c2a378");
+    if (state.hasTamedAlligator && typeof tamedAlligatorEntity !== "undefined" && tamedAlligatorEntity && tamedAlligatorEntity.mesh.visible) {
+      drawDot(tamedAlligatorEntity.mesh.position.x, tamedAlligatorEntity.mesh.position.z, 3.3, "#10b981", "#fef08a");
+    }
     if (jessyEntity) drawDot(jessyEntity.worldPos.x, jessyEntity.worldPos.z, 3.0, "#38bdf8", "#ffffff");
     if (alligatorEntity && alligatorEntity.alive) {
       drawDot(alligatorEntity.mesh.position.x, alligatorEntity.mesh.position.z, 3.2, "#22c55e", "#facc15");
@@ -174,7 +189,7 @@ function updateMinimap(dt, force = false) {
     if (state.hasTamedJaguar && tamedJaguarEntity) drawDot(tamedJaguarEntity.mesh.position.x, tamedJaguarEntity.mesh.position.z, 3.3, "#22c55e", "#fff");
     if (state.jaguar.active && jaguarEntity) drawDot(jaguarEntity.mesh.position.x, jaguarEntity.mesh.position.z, 4.2, "#ef4444", "#fef08a");
   } else if (loc === "terminal") {
-    drawRect(-7.5, -2, 28, 30, "#475569");
+    drawRect(-8.0, -1, 28, 32, "#475569");
     drawRect(15.75, -1, 11.5, 46, "#64748b");
     drawDot(TERM_BUS_BACK_POS.x, TERM_BUS_BACK_POS.z, 3.8, "#3b82f6", "#fff");
     drawDot(TERM_SELL_POS.x, TERM_SELL_POS.z, 3.6, "#22c55e", "#fff");
@@ -530,6 +545,13 @@ function executeGameCommand(rawStr) {
       bomba: "bomba_caseira",
       bomba_caseira: "bomba_caseira",
       bomb: "bomba_caseira",
+      queijo: "queijo_mineiro",
+      espetinho: "espetinho_macho",
+      churrasco: "churrasco_macho",
+      tilapia: "tilapia",
+      pacu: "pacu",
+      peixe_dourado: "peixe_dourado",
+      bota: "bota_velha",
     };
 
     const resolvedId = ITEM_ALIASES[rawArg] || rawArg;
@@ -658,6 +680,18 @@ function executeGameCommand(rawStr) {
       showToast("🪽", "MODO VOAR DESATIVADO", "Você voltou para a gravidade normal!");
     }
     updateHUD();
+  } else if (cmd === "onca" || cmd === "jaguar") {
+    if (state.location !== "yard") {
+      switchLocation("yard", 0, -11.5, 0, 0.2, 0.48, 16.5);
+    }
+    state.jaguarDefeated = false;
+    state.jaguar.spawnCooldown = 0;
+    state.jaguar.pityTicks = 0;
+    if (!state.jaguar.active && typeof spawnJaguar === "function") {
+      spawnJaguar();
+    } else {
+      showToast("🐆", "ONÇA JÁ ESTÁ NO SÍTIO!", "Ela já está rondando a fazenda!");
+    }
   } else if (cmd === "putasso" || cmd === "filipe_putasso" || cmd === "boss_filipe") {
     if (typeof filipeEntity === "undefined" || !filipeEntity) {
       sfx.play("error");

@@ -44,6 +44,28 @@ function buildItemCatalog() {
     };
   });
 
+  if (typeof ARMOR_KEYS !== "undefined") {
+    ARMOR_KEYS.forEach((aId) => {
+      const a = ARMOR_CATALOG[aId];
+      const tier = ARMOR_TIERS.find((t) => t.id === a.tier) || { color: 0x94a3b8, accent: 0x475569 };
+      ITEM_CATALOG[a.id] = {
+        id: a.id,
+        armorSlot: a.slot,
+        armorTier: a.tier,
+        hpBonus: a.hpBonus,
+        name: a.name,
+        shortName: a.shortName,
+        emoji: a.emoji,
+        subEmoji: a.subEmoji,
+        category: "armor",
+        stackable: false,
+        color: tier.color,
+        accentColor: tier.accent,
+        desc: `Armadura (+${a.hpBonus} Vida Máxima). Equipe nos slots do inventário.`,
+      };
+    });
+  }
+
   ITEM_CATALOG.tesoura = {
     id: "tesoura",
     name: STATION_TOOLS.tesoura.name,
@@ -268,10 +290,12 @@ function buildItemCatalog() {
       color: c.color,
       accentColor: c.leafColor,
       visualStyle: c.style,
-      foodEffect: rec ? rec.eatEffect : null,
+      foodEffect: rec ? rec.eatEffect : c.eatEffect || null,
       desc: rec
         ? `Prato caseiro! Segure na mão e aperte E para comer (${rec.eatEffect.msg}) ou venda no Terminal CLP.`
-        : `Colheita/Produto para vender no Terminal CLP ou cozinhar em casa${breedHints[cropId] || ""}.`,
+        : c.eatEffect
+          ? `Especialidade da fazenda! Segure e aperte E para comer (${c.eatEffect.msg}) ou venda no Terminal CLP.`
+          : `Colheita/Produto para vender no Terminal CLP ou cozinhar em casa${breedHints[cropId] || ""}.`,
     };
   });
 }
@@ -561,6 +585,14 @@ function cycleHotbarSlot(dir) {
 function buySeedPack(cropId, amount = 1) {
   const crop = CROPS[cropId];
   if (!crop) return false;
+  if (typeof getSeedUnlockStatus === "function") {
+    const u = getSeedUnlockStatus(cropId);
+    if (!u.unlocked) {
+      sfx.play("error");
+      showToast("🔒", `${crop.name} bloqueada`, u.reqText);
+      return false;
+    }
+  }
   const totalCost = crop.seedCost * amount;
   if (state.money < totalCost) {
     sfx.play("error");
@@ -746,6 +778,13 @@ function returnCursorItemToInventory() {
   const def = getItemDef(item.id);
   if (!def) return;
 
+  if (item.originContainer === "armor" && item.originArmorSlot && state.armor && !state.armor[item.originArmorSlot]) {
+    state.armor[item.originArmorSlot] = item.id;
+    if (typeof recalcPlayerMaxHp === "function") recalcPlayerMaxHp(true);
+    renderHotbarUI();
+    updateHUD();
+    return;
+  }
   const origArr = item.originContainer === "chest" ? state.chestSlots : state.slots;
   const maxLen = item.originContainer === "chest" ? CHEST_SIZE : INVENTORY_SIZE;
   if (origArr && typeof item.originSlot === "number" && item.originSlot >= 0 && item.originSlot < maxLen) {
@@ -769,11 +808,92 @@ function returnCursorItemToInventory() {
   }
 }
 
+function equipArmorFromInventorySlot(slotIdx) {
+  const sl = state.slots[slotIdx];
+  if (!sl) return false;
+  const def = getItemDef(sl.id);
+  if (!def || !def.armorSlot) return false;
+  if (!state.armor) state.armor = { head: null, chest: null, legs: null, boots: null };
+  const prevId = state.armor[def.armorSlot];
+  state.armor[def.armorSlot] = sl.id;
+  state.slots[slotIdx] = prevId ? { id: prevId, qty: 1 } : null;
+  if (typeof recalcPlayerMaxHp === "function") recalcPlayerMaxHp(true);
+  sfx.play("upgrade");
+  syncLegacyFromSlots();
+  renderHotbarUI();
+  updateHUD();
+  renderInventoryModal();
+  saveGame();
+  return true;
+}
+
+function unequipArmorSlotToBag(armorKey) {
+  if (!state.armor || !state.armor[armorKey]) return false;
+  const eqId = state.armor[armorKey];
+  const empty = findFirstEmptySlot(HOTBAR_SIZE, INVENTORY_SIZE);
+  const targetSlot = empty !== -1 ? empty : findFirstEmptySlot(0, HOTBAR_SIZE);
+  if (targetSlot === -1) {
+    sfx.play("error");
+    showToast("🎒", "Mochila lotada", "Libere 1 slot para remover a armadura.");
+    return false;
+  }
+  state.slots[targetSlot] = { id: eqId, qty: 1 };
+  state.armor[armorKey] = null;
+  if (typeof recalcPlayerMaxHp === "function") recalcPlayerMaxHp(true);
+  sfx.play("phone_tap");
+  syncLegacyFromSlots();
+  renderHotbarUI();
+  updateHUD();
+  renderInventoryModal();
+  saveGame();
+  return true;
+}
+
+function handleArmorSlotClick(armorKey, e) {
+  if (!state.armor) state.armor = { head: null, chest: null, legs: null, boots: null };
+  const curEquipped = state.armor[armorKey];
+
+  if (e && e.shiftKey && !invCursorItem) {
+    if (curEquipped) unequipArmorSlotToBag(armorKey);
+    return;
+  }
+
+  if (!invCursorItem) {
+    if (!curEquipped) return;
+    invCursorItem = { id: curEquipped, qty: 1, originContainer: "armor", originArmorSlot: armorKey };
+    state.armor[armorKey] = null;
+    if (typeof recalcPlayerMaxHp === "function") recalcPlayerMaxHp(true);
+    sfx.play("phone_tap");
+    updateInvCursorVisual(e ? e.clientX : undefined, e ? e.clientY : undefined);
+  } else {
+    const curDef = getItemDef(invCursorItem.id);
+    if (!curDef || curDef.armorSlot !== armorKey) {
+      sfx.play("error");
+      return;
+    }
+    state.armor[armorKey] = invCursorItem.id;
+    invCursorItem = curEquipped ? { id: curEquipped, qty: 1, originContainer: "armor", originArmorSlot: armorKey } : null;
+    if (typeof recalcPlayerMaxHp === "function") recalcPlayerMaxHp(true);
+    sfx.play("upgrade");
+    updateInvCursorVisual(e ? e.clientX : undefined, e ? e.clientY : undefined);
+  }
+
+  syncLegacyFromSlots();
+  renderHotbarUI();
+  updateHUD();
+  renderInventoryModal();
+  saveGame();
+}
+
 function quickTransferSlot(slotIdx) {
   const sl = state.slots[slotIdx];
   if (!sl) return;
   const def = getItemDef(sl.id);
   if (!def) return;
+  if (def.armorSlot) {
+    equipArmorFromInventorySlot(slotIdx);
+    return;
+  }
 
   const isHotbar = slotIdx < HOTBAR_SIZE;
   const start = isHotbar ? HOTBAR_SIZE : 0;
@@ -905,7 +1025,7 @@ function handleInventorySlotRightClick(slotIdx, e) {
 
 function sortBackpackSlots() {
   returnCursorItemToInventory();
-  const catOrder = { tool: 0, seed: 1, supply: 2, crop: 3, animal: 4, dish: 5 };
+  const catOrder = { tool: 0, armor: 1, seed: 2, supply: 3, crop: 4, animal: 5, dish: 6 };
   const merged = new Map();
   const uniques = [];
   for (let i = HOTBAR_SIZE; i < INVENTORY_SIZE; i++) {
@@ -965,6 +1085,7 @@ function renderMcInventoryGrid() {
     inspector.className = "inv-inspector";
     const catLabels = {
       tool: "Ferramenta",
+      armor: "Armadura",
       seed: "Semente",
       supply: "Insumo",
       crop: "Colheita",
@@ -981,6 +1102,7 @@ function renderMcInventoryGrid() {
             ? `Quantidade: <strong>${inspectData.qty}x</strong>`
             : "Item único";
     const canQuickUse = !invCursorItem && (inspectDef.id === "vaselina" || !!inspectDef.foodEffect);
+    const canQuickEquipArmor = !invCursorItem && !!inspectDef.armorSlot && invSelectedInspectSlot >= 0 && !!state.slots[invSelectedInspectSlot];
     const canQuickMove = !invCursorItem && invSelectedInspectSlot >= 0 && !!state.slots[invSelectedInspectSlot];
     inspector.innerHTML = `
       <div class="inv-insp-icon">${inspectDef.emoji}${inspectDef.subEmoji ? `<span class="mc-slot-subemoji">${inspectDef.subEmoji}</span>` : ""}</div>
@@ -989,6 +1111,7 @@ function renderMcInventoryGrid() {
         <div class="inv-insp-sub">${qtyInfo}${priceExtra} — ${inspectDef.desc}</div>
       </div>
       <div class="inv-insp-actions">
+        ${canQuickEquipArmor ? `<button type="button" class="mini-btn green" id="invQuickArmorBtn">🛡️ Equipar</button>` : ""}
         ${canQuickUse ? `<button type="button" class="mini-btn green" id="invQuickUseBtn">${inspectDef.id === "vaselina" ? "🧴 Usar" : "🍽️ Comer"}</button>` : ""}
         ${canQuickMove ? `<button type="button" class="mini-btn" id="invQuickMoveBtn">${invSelectedInspectSlot < HOTBAR_SIZE ? "↓ p/ Mochila" : "↑ p/ Hotbar"}</button>` : ""}
       </div>
@@ -1017,9 +1140,96 @@ function renderMcInventoryGrid() {
         renderInventoryModal();
       });
     }
+    const armBtn = inspector.querySelector("#invQuickArmorBtn");
+    if (armBtn) armBtn.addEventListener("click", () => equipArmorFromInventorySlot(invSelectedInspectSlot));
     const mvBtn = inspector.querySelector("#invQuickMoveBtn");
     if (mvBtn) mvBtn.addEventListener("click", () => quickTransferSlot(invSelectedInspectSlot));
     inventoryList.appendChild(inspector);
+  }
+
+  // === PAINEL DE ARMADURA ESTILO MINECRAFT (4 SLOTS + STATUS DE VIDA & PERSONAGEM) ===
+  if (typeof ARMOR_SLOTS !== "undefined") {
+    if (!state.armor) state.armor = { head: null, chest: null, legs: null, boots: null };
+    const bonusHp = typeof getArmorHpBonus === "function" ? getArmorHpBonus() : 0;
+    const eqCount = ARMOR_SLOTS.filter((s) => !!state.armor[s.key]).length;
+
+    const mcTopPanel = document.createElement("div");
+    mcTopPanel.className = "inv-mc-armor-panel";
+
+    const armorCol = document.createElement("div");
+    armorCol.className = "inv-mc-armor-col";
+
+    ARMOR_SLOTS.forEach((slotDef) => {
+      const eqId = state.armor[slotDef.key];
+      const itemDef = eqId ? getItemDef(eqId) : null;
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = `mc-slot inv-armor-slot${itemDef ? " equipped" : " empty"}`;
+      cell.dataset.armorSlot = slotDef.key;
+      if (itemDef) {
+        cell.title = `${itemDef.name} (+${itemDef.hpBonus} HP) — Clique para retirar ou trocar`;
+        cell.innerHTML = `
+          <span class="mc-slot-icon">${itemDef.emoji}${itemDef.subEmoji ? `<span class="mc-slot-subemoji">${itemDef.subEmoji}</span>` : ""}</span>
+          <span class="mc-slot-qty armor-hp-tag">+${itemDef.hpBonus}</span>
+        `;
+      } else {
+        cell.title = `Slot de ${slotDef.label} (Vazio)`;
+        cell.innerHTML = `<span class="armor-slot-ghost">${slotDef.emoji}</span>`;
+      }
+
+      if (itemDef) {
+        cell.draggable = true;
+        cell.addEventListener("dragstart", (e) => {
+          if (invCursorItem) returnCursorItemToInventory();
+          if (e.dataTransfer) {
+            e.dataTransfer.setData("text/plain", `armor:${slotDef.key}`);
+            e.dataTransfer.effectAllowed = "move";
+          }
+        });
+      }
+      cell.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        cell.classList.add("drag-over");
+      });
+      cell.addEventListener("dragleave", () => cell.classList.remove("drag-over"));
+      cell.addEventListener("drop", (e) => {
+        e.preventDefault();
+        cell.classList.remove("drag-over");
+        const raw = e.dataTransfer ? e.dataTransfer.getData("text/plain") : "";
+        const fromIdx = Number(raw);
+        if (Number.isInteger(fromIdx) && fromIdx >= 0 && fromIdx < INVENTORY_SIZE) {
+          const src = state.slots[fromIdx];
+          const srcDef = src ? getItemDef(src.id) : null;
+          if (srcDef && srcDef.armorSlot === slotDef.key) {
+            equipArmorFromInventorySlot(fromIdx);
+          } else {
+            sfx.play("error");
+          }
+        }
+      });
+      cell.addEventListener("click", (e) => handleArmorSlotClick(slotDef.key, e));
+      cell.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        if (state.armor[slotDef.key]) unequipArmorSlotToBag(slotDef.key);
+      });
+      armorCol.appendChild(cell);
+    });
+
+    const charBox = document.createElement("div");
+    charBox.className = "inv-mc-char-box";
+    charBox.innerHTML = `
+      <div class="inv-mc-avatar-frame">
+        <picture><source srcset="assets/profile.webp" type="image/webp" /><img src="assets/profile.jpg" alt="Alyffer" /></picture>
+      </div>
+      <div class="inv-mc-stats">
+        <div class="inv-mc-name">Alyffer "Macho"</div>
+        <div class="inv-mc-stat-line">❤️ Vida: <strong>${Math.round(state.playerHp)} / ${state.maxHp}</strong></div>
+        <div class="inv-mc-stat-line">🛡️ Armadura: <strong>+${bonusHp} HP</strong> (${eqCount}/4)</div>
+      </div>
+    `;
+
+    mcTopPanel.append(armorCol, charBox);
+    inventoryList.appendChild(mcTopPanel);
   }
 
   const buildSlotEl = (slotIdx, isHotbar) => {
@@ -1070,7 +1280,32 @@ function renderMcInventoryGrid() {
     cell.addEventListener("drop", (e) => {
       e.preventDefault();
       cell.classList.remove("drag-over");
-      const fromIdx = Number(e.dataTransfer ? e.dataTransfer.getData("text/plain") : -1);
+      const rawDrag = e.dataTransfer ? e.dataTransfer.getData("text/plain") : "";
+      if (rawDrag.startsWith("armor:")) {
+        const aKey = rawDrag.slice(6);
+        const eqId = state.armor && state.armor[aKey];
+        if (!eqId) return;
+        const dst = state.slots[slotIdx];
+        const dstDef = dst ? getItemDef(dst.id) : null;
+        if (!dst) {
+          state.slots[slotIdx] = { id: eqId, qty: 1 };
+          state.armor[aKey] = null;
+        } else if (dstDef && dstDef.armorSlot === aKey) {
+          state.slots[slotIdx] = { id: eqId, qty: 1 };
+          state.armor[aKey] = dst.id;
+        } else {
+          return;
+        }
+        if (typeof recalcPlayerMaxHp === "function") recalcPlayerMaxHp(true);
+        sfx.play("phone_tap");
+        syncLegacyFromSlots();
+        renderHotbarUI();
+        updateHUD();
+        renderInventoryModal();
+        saveGame();
+        return;
+      }
+      const fromIdx = Number(rawDrag);
       if (!Number.isInteger(fromIdx) || fromIdx < 0 || fromIdx >= INVENTORY_SIZE || fromIdx === slotIdx) return;
       const src = state.slots[fromIdx];
       const dst = state.slots[slotIdx];
@@ -1260,7 +1495,7 @@ function handleChestGridRightClick(containerName, slotIdx, e) {
 function sortChestSlots() {
   returnCursorItemToInventory();
   const arr = getContainerSlots("chest");
-  const catOrder = { tool: 0, seed: 1, supply: 2, crop: 3, animal: 4, dish: 5 };
+  const catOrder = { tool: 0, armor: 1, seed: 2, supply: 3, crop: 4, animal: 5, dish: 6 };
   const merged = new Map();
   const uniques = [];
   for (let i = 0; i < CHEST_SIZE; i++) {

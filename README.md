@@ -513,3 +513,164 @@ alyffer-3d-game/
   * Colisão direta adicionada para **todos** os mobs e NPCs do mapa (Onça, Jacaré, Orelha, animais da fazenda, galinhas, Filipe normal e Boss, PDF, Maluquinho e NPCs da ETECAMP).
 * **Explosão jogando os mobs para longe (`src/systems/gameplay.js`, `src/core/loop.js`):**
   * Raio da explosão ampliado para `6,5 m` com física real de lançamento aéreo (`blastVel`, gravidade, rotação no ar, quique no chão e recuperação suave) para **Onça Pintada**, **Jacaré do Lago**, **Orelha**, **animais da fazenda e galinhas**, **Filipe normal e Boss voador**, **PDF das 5 lutas**, **Menino Maluquinho**, **NPCs da escola** e a **bola de basquete**.
+
+## Melhorias da v48 (Física Real de Parede/Chão da Bomba, Fios Abaixo da Passarela, Grades Sólidas & Trilhos Contínuos até o Horizonte!)
+
+* **Bomba Caseira sem atravessar paredes ou chão (`src/core/loop.js`, `src/systems/gameplay.js`, `src/world/etec.js`, `src/world/terminal.js`):**
+  * Física reconstruída com **6 sub-passos contínuos por frame**: a bomba **quica em paredes/muros/prédios/grades/trens** (com altura dinâmica relativa ao piso, inclusive nas plataformas `y = 4,2m` e passarela `y = 8,4m`), **cai no chão e explode** com raio ampliado (`7,2 m`) lançando todos os mobs para longe.
+  * `getFloorYAt` atualizado com a altura exata dos **trilhos (`y = 3,45 m`)** e dos **taludes gramados Oeste e Leste (`3,35 m – 4,18 m`)**, além de colliders sólidos nos **trens da Linha 7-Rubi**.
+* **Fios elétricos fora do meio da passarela (`src/world/etec.js`, `src/core/engine.js`):**
+  * Rede aérea (catenária) reposicionada para **`y = 7,85 m`** (passando limpa **por baixo** da laje da passarela em `8,06 m`, com isoladores presos sob a ponte) e pantógrafos dos trens de Botujuru ajustados para tocar o fio sem varar o piso.
+* **Grades da passarela e escadas 100% sólidas (`src/world/etec.js`, `src/core/loop.js`):**
+  * Adicionado suporte a `minY` / `maxY` e sub-passos no movimento do jogador; todas as grades da passarela (`y = 8,40 m`), escadas e pontas das plataformas receberam hitboxes grossas voltadas para fora (`1,45 m`), impedindo qualquer queda através das grades.
+* **Trilhos contínuos até o horizonte (`src/world/etec.js`):**
+  * Corrigido o talude gramado Oeste (`y = 4,18 m`) que enterrava os trilhos (`y = 3,35 m`): agora há uma vala ferroviária rebaixada com muretas laterais, e brita, **334 dormentes por via**, **4 trilhos de aço**, postes e fios continuam sem interrupção por **`464 m`** (`x = -222` até `x = +242`) até sumirem na neblina do horizonte.
+
+## Melhorias da v49 (Correção Definitiva da Explosão da Bomba, Passagem nos Muros/Grades & Novo NPC Mendigo Francelino "Pica-Pau")
+
+* **Correção definitiva da Bomba Caseira (`src/core/audio.js`, `src/systems/gameplay.js`):**
+  * Corrigido o erro `ReferenceError: tone is not defined` dentro de `sfx.play("explosion")` (e também em `ki_blast`, `kamehameha` e `pdf_ultimate`) em `src/core/audio.js`, adicionando `playNoise(...)` e corrigindo todas as chamadas para `playTone(...)`. Agora toda bomba quica em paredes, cai no chão, **explode com som, onda de choque e partículas** e **joga todos os mobs para longe**!
+* **Passagem pelos muros e acesso sob a ponte (`src/world/etec.js`, `src/systems/gameplay.js`):**
+  * O muro baixo cinza da calçada ao lado da rampa (`x = 35,9, z = 32,85`) agora é **pulável e subível** (`jumpable: true, standableTopY: 0.96`).
+  * A grade metálica sobre o córrego (`z = 52,8`) recebeu uma **passagem aberta com portãozinho entreaberto** na margem oeste (`x = 34,6..38,2`, e trecho restante pulável), permitindo caminhar livremente até debaixo da ponte do trem.
+* **Novo NPC Mendigo Francelino ("Pica-Pau") (`src/world/etec.js`, `src/core/engine.js`, `src/systems/gameplay.js`, `src/ui/modals.js`, `src/core/loop.js`):**
+  * Posicionado sentado em um abrigo de papelão e cobertor sob a ponte ferroviária (`x = 37,05, z = 64,4`), com roupas rasgadas/remendadas de mendigo, **cabelo ralo** e um quadro de **"SLIDE ANIMADO ★"** com integral impossível ao lado.
+  * Diálogos sobre ser ex-professor de matemática da ETECAMP que não sabia ensinar direito, colocava contas impossíveis, fazia **slides muito bonitos e animados** e era chamado de **Pica-Pau** (`Conversar com Francelino (+20% Insanidade)`).
+
+## Melhorias da v50 (Auto-Explosão + Alcance Maior da Bomba, Ragdoll Sem Afundar no Chão & Buraco do Francelino Embaixo da Estação com Slides e Contas Sempre Erradas!)
+
+* **Bomba Caseira explosiva no jogador e com alcance ampliado (`src/systems/gameplay.js`, `src/systems/state.js`, `src/core/loop.js`):**
+  * Velocidade de arremesso aumentada (`23,0`, vida `3,8 s`) e raio de explosão ampliado para **`11,2 m`** (com onda de choque gigante).
+  * Agora a explosão também **atinge e arremessa o próprio jogador** (com dano proporcional à distância e tela de morte própria `💣💥💀 EXPLODIDO PELA BOMBA DO KAIO!` se zerar o HP).
+* **Ragdoll de todos os mobs corrigido (`src/core/loop.js`):**
+  * Adicionado o cálculo trigonométrico exato `getRagdollGroundOffset(rx, rz, halfH, bodyR)` em **todos os 9 mobs/NPCs** (Orelha, Onça, Jacaré, animais da fazenda, galinhas, Menino Maluquinho, Filipe, PDF e NPCs da escola), garantindo que nenhum mob afunde ou atravesse o chão ao girar ou cair.
+* **Francelino ("Pica-Pau") no Buraco Embaixo da Estação Botujuru (`src/world/etec.js`, `src/systems/gameplay.js`, `src/core/loop.js`, `src/ui/modals.js`):**
+  * Aberta a entrada direta no **buraco sob a Estação Botujuru** ao lado da rampa (`x = 26,3..34,3, z = 51,8..60,2`), com suporte multi-andar em `getFloorYAt`, câmera interna sem atravessar teto/paredes, lâmpada quente, mini projetor e **6 slides coloridos e animados de matemática** nas paredes.
+  * Novo diálogo revelando que o **Francelino usou ChatGPT para passar na prova de professor na ETECAMP**, e **caixa de perguntas de matemática** onde o Francelino **sempre responde errado** com total confiança.
+
+## Melhorias da v51 (Compra Direta de Canteiro Individual & Compra Direta de Terreno Bloqueado sem Abrir a Loja!)
+
+* **Compra focada de Canteiro Selecionado (`src/systems/state.js`, `src/ui/shops.js`, `src/systems/gameplay.js`, `src/input/controls.js`, `index.html`, `src/core/dom.js`):**
+  * Clicar ou apertar **`E`** em qualquer canteiro bloqueado não abre mais a loja completa da Cooperativa Rural: agora abre uma janela compacta dedicada **apenas à compra daquele canteiro específico** (`#X`), desbloqueando exatamente o canteiro escolhido (`state.unlockedPlotIds`, 100% compatível com saves antigos).
+* **Compra focada de Terreno Bloqueado (`src/world/countryside.js`, `src/systems/gameplay.js`, `src/ui/shops.js`, `src/input/controls.js`):**
+  * Corrigido o bug em que canteiros invisíveis dentro do **Pasto Oeste** ou **Fazenda Leste** bloqueados disparavam a loja completa ao entrar ou clicar lá.
+  * Agora, ao entrar em um terreno bloqueado (ou interagir com ele), aparece **somente o terreno correspondente** (Pasto Oeste ou Fazenda Leste) com placa 3D `"À VENDA"` no cenário e janela direta apenas para comprar aquele terreno.
+
+## Melhorias da v52 (Onça Pintada de Volta com Frequência Real & 6 Estruturas Exclusivas nos Terrenos sem Inutilizar Nenhum NPC!)
+
+* **Onça Pintada corrigida (`src/core/loop.js`, `src/systems/state.js`, `src/systems/gameplay.js`, `src/systems/extras.js`):**
+  * Cooldown inicial reduzido de `150 s` para **`35 s`** (e `40–55 s` após sair/dormir), intervalo de checagem reduzido de `18 s` para **`8 s`**, chance aumentada de `5%/9%` para **`28%/42%`** e garantia automática após 3 checagens — a Onça nunca mais fica sumida!
+  * Adicionado o comando **`/onca`** (ou `/jaguar`) para invocar a Onça Pintada na fazenda quando quiser.
+* **6 Estruturas Exclusivas Compráveis diretamente nos Terrenos (`src/data/config.js`, `src/world/countryside.js`, `src/systems/state.js`, `src/ui/shops.js`, `src/systems/gameplay.js`, `src/core/loop.js`):**
+  * **Pasto Oeste (Terreno 1):** **🏡 Estufa de Vidro** (`+25%` crescimento e `2x` umidade, somando com o Adubo do Kaio), **🧀 Queijaria Caipira** (`1x Leite → 1x Queijo Mineiro`, ~`R$ 320` no Terminal) e **🌬️ Moinho de Trigo** 3D giratório (`2x Trigo → 1x Pão Caseiro` em lote).
+  * **Fazenda Leste (Terreno 2):** **🧺 Feirinha do Quintal** (renda passiva diária + venda rápida a `80%`, mantendo o Terminal CLP como melhor lucro), **🍖 Churrasqueira Caipira** (`Espetinho do Macho 🍢` e `Churrasco Completo 🥩` com buffs fortes) e **🎣 Deck de Pesca do Lago** (`Tilápia 🐟`, `Pacu 🐠`, `Peixe Dourado Raro ✨` e `Bota Velha 🥾`).
+  * Nenhum NPC ou mecânica existente foi inutilizado (Kaio continua exclusivo p/ adubo/bomba, Marcelo continua único segurança/vaselina, Onça domada e 402 continuam únicos transportes).
+
+## Melhorias da v53 (Taxa Progressiva nas Lutas do PDF & Correção de Todas as Placas 3D + Placas de Compra de Terreno!)
+
+* **Custo progressivo nas lutas contra o PDF (`src/systems/gameplay.js`, `src/ui/modals.js`):**
+  * Cada luta contra o PDF agora custa dinheiro e dobra a cada nível (`getPdfFightCost`): **Luta 1 = R$ 250**, **Luta 2 = R$ 500**, **Luta 3 = R$ 1.000**, **Luta 4 = R$ 2.000** e **Luta 5 / Revanche = R$ 4.000**.
+  * Exibição clara da taxa no modal do PDF com validação de saldo antes de iniciar a luta.
+* **Todas as placas 3D corrigidas — zero corte por telhado ou poste (`src/world/countryside.js`, `src/core/engine.js`, `src/systems/gameplay.js`, `src/input/controls.js`):**
+  * **Placas dos terrenos/lotes (`Moinho`, `Estufa`, `Queijaria`, `Feirinha`, `Churrasqueira`, `Deck de Pesca`):** reconstruídas com **2 postes apoiados por baixo** + moldura de madeira dupla-face — nenhum poste atravessa mais o texto!
+  * **Queijaria Caipira & Feirinha do Quintal:** telhado e toldo elevados com folga limpa acima das placas emolduradas (sem cortar o texto ao meio).
+  * **Deck de Pesca:** placa agora apoiada em 2 postes firmes sobre o deck (sem flutuar).
+  * **Placas 3D de Compra de Terreno (`COMPRAR PASTO OESTE • R$ 3.500` e `COMPRAR FAZENDA LESTE • R$ 8.500`):** posicionadas direto na borda interna do quintal (`x = -33,15` e `x = +33,15`), interativas tanto com a tecla **`E`** quanto clicando/tocando direto na placa!
+
+## Melhorias da v54 (Reformulação Arquitetônica Completa do Sítio de Pau Arcado!)
+
+* **Queijaria e Estufa viradas para o lado certo + fim dos espaços mortos (`src/world/countryside.js`, `src/data/config.js`):**
+  * **Pasto Oeste ("Polo Agroindustrial & Laticínios"):** **🏡 Estufa de Vidro (`-48, 12`)** e **🧀 Queijaria Caipira (`-48, 21`)** agora ficam alinhadas lado a lado **viradas para Leste (`+X`)**, olhando diretamente para a nova **Praça da Agroindústria** pavimentada em pedra (`x = -41,8, z = 16,5`), com latões de leite, carroça, lampiões e pomar de frutas fechando o fundo Sul (zero vazio morto na frente!).
+  * **🌬️ Moinho de Trigo (`-46,5, -13,0`)** reposicionado entre o Celeiro (que ganhou **Silo Metálico** ao lado) e os 12 canteiros do Oeste, conectado por avenidas de terra batida.
+  * **Fazenda Leste ("Polo Comercial, Churrasco & Pesqueiro"):** **🧺 Feirinha do Quintal (`47,5, 18,5`)** virada para **Oeste (`-X`)** diretamente para a nova **Praça da Feirinha** pavimentada; **🍖 Churrasqueira Caipira (`43,5, -22,0`)** ganhou pátio de pedra com **2 mesas de piquenique** na frente; pomar e carroça de entregas preenchendo as bordas.
+* **Sítio Principal profissionalizado (`src/world/countryside.js`, `src/systems/extras.js`):**
+  * Rede viária conectada ligando a Porteira, Varanda, Poço + Baú (unificados em um **Pátio de Trabalho de pedra**), Cooperativa Rural (com **Silo de Rações** ao lado), todos os currais e as duas expansões.
+  * **Largo da Entrada (Canto Sudeste — antes vazio):** agora conta com pátio de pedra, **Carroça Caipira carregada**, **Mesa de Piquenique** e **Pomar de Laranjeiras/Macieiras**, além de **lampiões rurais** nos cruzamentos e marcadores das novas estruturas no **Minimapa 2D**.
+
+## Melhorias da v55 (Zero Flicker no Chão, Texturas 1:1 sem Esticar, Caminhos Perfeitos Borda-com-Borda & Porta da Estufa Corrigida!)
+
+* **Zero Z-fighting / flickering no chão (`src/world/countryside.js`):**
+  * Hierarquia de altura limpa e exata: terreno base `y = 0,000`, gramados principal e das expansões exatamente sem sobreposição em **`y = 0,014`**, todas as estradas de terra em **`y = 0,036`** (divididas borda-com-borda em **0 sobreposições** nos cruzamentos!) e todos os pátios de pedra sólidos com topo em **`y = 0,062`**.
+  * Adicionados `createWorldTiledPlaneGeo` e `createWorldTiledTopBoxGeo`: **todas as estradas horizontais, verticais e pátios usam UV proporcional 1:1** — zero textura esticada/borrada!
+* **Caminhos sem cortes, sem sobras e sem passar sob canteiros ou construções (`src/world/countryside.js`, `src/data/config.js`, `src/systems/gameplay.js`, `src/input/controls.js`):**
+  * Eliminados todos os cortes verdes entre o sítio principal e as expansões, removidos caminhos sob os canteiros do Pasto Oeste e sob a Estufa, e ajustado o **Moinho (`-47,5, -15,0`)** e a placa da **Fazenda Leste (`33,15, 12,1`)** no final exato da avenida Sul.
+  * Todos os **15 lampiões** e as **carroças** reposicionados com folga limpa fora de estradas e pátios, e registro automático `farmClearRects` impedindo mato/flores/pedras de nascerem em cima de qualquer caminho ou pátio.
+* **Porta da Estufa de Vidro sem Z-fighting (`src/world/countryside.js`):**
+  * Substituída a chapa branca que flickava na base por uma **moldura vazada 3D com maçaneta** posicionada limpa fora do vidro e acima da base de pedra.
+
+## Melhorias da v56 (Grande Celeiro Walk-In com Cavalos Montáveis, Moinho Reposicionado & Auditoria Completa de Cercas, Trilhas, Árvores e Arbustos!)
+
+* **Grande Celeiro / Estábulo de Cavalos no Pasto Oeste (`src/world/countryside.js`, `src/data/config.js`, `src/systems/state.js`, `src/ui/shops.js`, `src/systems/gameplay.js`, `src/core/loop.js`, `src/input/controls.js`):**
+  * **Moinho de Trigo** retirado da frente do Celeiro e movido para **`(-36,8, 21,6)`** ao lado da Praça da Agroindústria, deixando um pátio amplo e livre na frente das portas do Celeiro!
+  * **Celeiro ampliado (`10,4 m × 7,2 m`) e 100% caminhável por dentro**, com portas duplas abertas para fora, piso de madeira, iluminação quente, câmera interna anti-parede e **3 Baias para Cavalos**.
+  * **3 Cavalos 3D compráveis e montáveis (`HORSE_CATALOG`):** **Pé de Pano** (`R$ 1.600`, `+42%` vel.), **Relâmpago** (`R$ 2.100`, `+48%` vel.) e **Trovão** (`R$ 2.600`, `+54%` vel.). Aperte **`E`** no Celeiro para comprar/colocar cavalos nas baias, dar carinho, montar ou guardar na baia, e aperte **`R`** para montar/descer no quintal!
+* **Correção geral de cercas, trilhas, árvores e arbustos (`src/world/countryside.js`, `src/systems/state.js`):**
+  * **Curral das Vacas** movido para `z = -5,4..9,4` (`1,5 m` livre da Avenida Sul) e **Trilha do Lago** movida para `x = 55,4..58,6` (`1,4 m` fora da cerca leste `x = 54`) — **0 cercas em cima de caminhos**.
+  * **Avenidas Oeste e Leste simétricas** (`2,6 m` de largura nas duas expansões, conectadas borda-com-borda em `Av. Norte` e `Av. Sul`).
+  * **Todas as árvores que estavam dentro do Silo/Largo/Churrasco** movidas para fora das cercas; **todos os arbustos (fixos e aleatórios)** agora filtrados contra **todas as cercas (`farmFenceRects`)**, estradas, pátios e construções.
+
+## Melhorias da v57 (Caminho & Deck de Pesca 100% Simétricos, Sem Trilha do Lago, Estábulo p/ Pets Especiais, Onça 25%/dia & Jacaré Boss Domável Mais Poderoso!)
+
+* **Caminho do Lago & Deck de Pesca 100% simétricos (`src/world/countryside.js`, `src/data/config.js`, `src/systems/extras.js`, `src/systems/gameplay.js`):**
+  * **Removida a `Trilha do Lago`** que passava por cima da pedra do lanche do Jessy e cruzava torta no Deck (também removida do Minimapa 2D).
+  * **Caminho Leste (`x = 37,6..50,6`) alargado para `3,2 m` (`z = -12,4..-9,2`, centro `z = -10,8`)**, encaixado borda-com-borda no **Deck de Pesca (`3,2 m` de largura, `x = 50,6..56,2`)** e centralizado no vão da cerca (`z = -13,8..-7,8`), com degrau de entrada, cabeços simétricos e placa lateral fora do caminho.
+* **Estábulo para Pets Especiais — Onça Domada & Jacaré Domado (`src/ui/shops.js`, `src/world/countryside.js`, `src/systems/gameplay.js`, `src/systems/state.js`, `src/core/loop.js`, `src/input/controls.js`):**
+  * O Grande Celeiro agora funciona como **Estábulo & Pets Especiais**, com **tapete aconchegante para a Onça** e **tanquinho de água para o Jacaré** dentro do celeiro (recuperando HP automaticamente enquanto descansam!).
+  * Pelo modal do Estábulo (**`E`**), você pode **Guardar no Estábulo**, **Soltar no Quintal** ou **Montar** tanto a Onça quanto o Jacaré (além das 3 baias de cavalos).
+* **Balanceamento de Chefes & Raridade (`src/core/loop.js`, `src/systems/gameplay.js`, `src/systems/state.js`):**
+  * **🐆 Onça Pintada (mais rara e mais forte):** sorteio único de **25% de chance por dia**; vida aumentada para **`220 HP`**, velocidade maior (`5,4`), **Salto da Onça** (`lunge`) e garrada de **`30 HP`** (recompensa aumentada para `+R$ 120`).
+  * **🐊 Jacaré do Lago (mais poderoso que a Onça & DOMÁVEL!):** fica na dele no lago (só ataca se você invadir a água/margem `< 8,4 m` ou atacá-lo primeiro); **`360 HP` com escamas blindadas (-20% dano recebido)**, barra de chefe própria no HUD, **Bote na Água** e mordida brutal de **`38 HP`**. Ao derrotar (`+R$ 180`), ele fica atordoado na margem para **domar com `E`**, virando um pet tanque (`180 HP`, mordida de `34 HP` contra onças invasoras e montável com `R` nadando sem perder velocidade!).
+
+## Melhorias da v58 (Interface Limpa Sem Subtítulos/Redundâncias, Seletor de Quantidade em Todas as Lojas, Estábulo Ampliado p/ Mais Animais & Trilhos 100% Simétricos Sem Flicker!)
+
+* **Interface limpa, sem subtítulos redundantes e sem spam de notificações (`src/systems/state.js`, `src/world/countryside.js`, `src/ui/shops.js`, `src/ui/modals.js`, `src/systems/gameplay.js`, `src/core/loop.js`):**
+  * Barras de chefe simplificadas para **`🐆 ONÇA`** e **`🐊 JACARÉ`**, **sem subtítulo**.
+  * Placa do celeiro simplificada para **`ESTÁBULO`** (sem subtítulo) e demais placas 3D do sítio limpas de instruções repetitivas.
+  * Textos exagerados, avisos duplicados (`showDayBanner` + `showToast`) e descrições longas reduzidos ao essencial em todas as lojas, prompts e notificações.
+* **Seletor de quantidade em todas as lojas (`src/ui/modals.js`, `src/ui/shops.js`):**
+  * Adicionado o controle reutilizável `createShopQtyControl` (**`−`** `[quantidade]` **`+`** + **`Comprar R$ Total`** atualizado ao vivo) em **Sementes** e **Animais** (Cooperativa Rural), **Baldes** (Estação CLP), **Bombas, Adubo NPK e Super-Adubo** (Kaio), **Vaselina** (Marcelo) e **Balas** (PH).
+* **Estábulo ampliado + mais espaço para animais (`src/world/countryside.js`, `src/data/config.js`, `src/systems/state.js`, `src/systems/gameplay.js`, `src/core/loop.js`):**
+  * Estábulo aumentado de `10,4 m × 7,2 m` para **`14,0 m × 9,6 m`** com vão de entrada mais largo (`4,6 m`), **4 Baias de Cavalos** (incluindo o novo **Caramelo**, Quarto de Milha `+58%` vel.) e alas amplas para a Onça e o Jacaré.
+  * Capacidade de animais aumentada de `6 / 11 / 16` para **`8 / 16 / 24 animais`** (`8 + landLevel * 8`).
+* **Trilhos 100% simétricos e sem flicker (`src/world/etec.js`, `src/world/terminal.js`):**
+  * **Estação Botujuru:** camadas Y rigorosamente separadas (aterros `3,22` < brita `3,25..3,45` = deck da ponte `3,11..3,45` encaixado borda-a-borda < dormentes `3,455..3,535` < trilhos `3,535..3,675`), vigas laterais fora do deck, pilares abaixo do deck e postes simétricos a cada `28 m`.
+  * **Estação Campo Limpo Paulista:** brita centralizada exata em `x = 26,9` (ponto médio das duas vias `25,0` e `28,8`), camadas Y separadas (`0,015..0,155` → `0,155..0,235` → `0,235..0,375`), dormentes a cada `1,40 m` em todos os `220 m` e postes simétricos a cada `20 m`.
+
+## Melhorias da v59 (Rebalanceamento Geral de Progressão, Economia, Pesca & Combate!)
+
+* **Progressão real nas sementes especiais (`src/systems/state.js`, `src/systems/inventory.js`, `src/ui/shops.js`):**
+  * **Alface Guloso** desbloqueia ao comprar o **Pasto Oeste** ou conquistar o título **Homem Guloso** (Félix).
+  * **Alface Dourado** desbloqueia ao comprar a **Fazenda Leste** ou atingir **⭐ Reputação 6** — valorizando todas as 8 culturas iniciais e intermediárias!
+* **Receitas e estruturas 100% lucrativas + Animais valorizados (`src/data/config.js`):**
+  * **Animais:** **Leite Fresco** (`R$ 130 → R$ 195`), **Lã de Ovelha** (`R$ 72 → R$ 145`) e **Trufa da Roça** (`R$ 115 → R$ 210`), reduzindo o retorno dos animais para ~3 dias.
+  * **Cozinha & Estruturas (fim do prejuízo!):** **Pão Caseiro** (`R$ 95 → R$ 195`, lucro `+35%` no Fogão e **`+103%`** no Moinho), **Queijo Mineiro** (`R$ 320 → R$ 390`, `+100%`), **Vitamina** (`R$ 420`, `+46%`), **Risoto de Trufa** (`R$ 660`, `+44%`), **Espetinho do Macho** (`R$ 290 → R$ 580`, `+43%`) e **Churrasco Completo** (`R$ 580 → R$ 740`, `+51%`).
+* **Deck de Pesca balanceado (`src/systems/state.js`, `src/systems/gameplay.js`):**
+  * Cooldown ajustado para **`8,0 s`**, limite de **`10 pescas por dia`** (renovado ao amanhecer) e preços/chances ajustados (**Tilápia R$ 115**, **Pacu R$ 210**, **Peixe Dourado R$ 480**), mantendo a pesca muito boa sem quebrar o late-game.
+* **Cooldown real nas Enxadas (`420 ms`) (`src/systems/gameplay.js`, `src/core/loop.js`):**
+  * Adicionado `consumeHoeAttackCooldown()` (`420 ms`) nos golpes de enxada contra Onça, Jacaré, Filipe e PDF (impedindo spam-click instantâneo), acompanhado de cadência justa nos ataques da Onça (`1,55 s`) e do Jacaré (`1,70 s`).
+* **Preservados intactos:** custos progressivos das lutas do PDF (`R$ 250 → R$ 4.000`) e preços dos canteiros das expansões mantidos exatamente como na v58.
+
+## Melhorias da v60 (Lojas Simétricas de Armaduras & Enxadas em Frente ao Sítio + Slots de Armadura Estilo Minecraft no Inventário!)
+
+* **Duas Lojas Simétricas em Frente ao Sítio (`src/world/countryside.js`, `src/systems/gameplay.js`, `src/ui/shops.js`, `src/core/loop.js`, `src/systems/extras.js`):**
+  * Posicionadas simetricamente em relação à pista de saída (`x = 12,5`) do outro lado da Estrada do Garcia (`z = 56,2`), cada uma com pátio de pedra conectado borda-a-borda à estrada e placa limpa sem subtítulo:
+    * **Esquerda (`x = 1,5, z = 56,2`):** **🛡️ Loja de Armaduras** (manequins 3D e bigorna), vendendo **4 tiers de armadura** (**Couro**, **Ferro**, **Ouro** e **Diamante**) em 4 peças cada (**Capacete**, **Peitoral**, **Calça** e **Botas**).
+    * **Direita (`x = 23,5, z = 56,2`):** **⛏️ Loja de Enxadas** (suporte 3D de enxadas e rebolo), recebendo todas as Enxadas Especiais que foram **removidas da Loja da Estação CLP**.
+  * Limite sul do sítio expandido (`maxZ = 64,0`) com área limpa de matos/arbustos/pedras e ambas as lojas visíveis no Minimapa 2D.
+* **Slots de Armadura Estilo Minecraft no Inventário + Bônus de Vida Máxima + Visual 3D (`src/data/config.js`, `src/systems/state.js`, `src/systems/inventory.js`, `src/entities/player.js`, `styles/tabua.css`):**
+  * **4 slots de armadura** (**Capacete**, **Peitoral**, **Calça** e **Botas**) no topo do Inventário (`I`) ao lado do cartão de status do Alyffer, com clique, arrastar-e-soltar, **Shift+Clique** para equipar/desequipar e botão rápido **`🛡️ Equipar`** no inspetor.
+  * Cada peça aumenta a **Vida Máxima** (`100 HP` base até **`395 HP`** com set completo de Diamante!) e aparece renderizada em **3D no personagem** (substituindo o chapéu quando estiver de capacete).
+
+## Melhorias da v61 (Cenoura & Itens 3D Reformulados, Chão da Passarela Corrigido, Escrivaninha Invertida c/ Cadeira & Terminal CLP 100% Simétrico!)
+
+* **Cenoura e Todos os Itens 3D na Mão Reformulados (`src/entities/player.js`):**
+  * **Cenoura:** substituído o cone verde com cara de casquinha de sorvete por uma raiz laranja segmentada com ombro arredondado, sulcos sutis e **5 ramos folhosos verdes abertos em leque**.
+  * **Outros itens feios/genéricos melhorados:** novos modelos 3D dedicados para **Morango** (sementinhas + coroa de folhas), **Tomate** (cálice estrelado), **Alfaces** (roseta de folhas em camadas), **Milho** (anéis de grãos + palhas abraçando), **Trigo** (5 hastes com espigas cheias), **Queijo Mineiro** (roda fatiada), **Peixes** (corpo, cauda bifurcada, barbatana e olhos), **Espetinho**, **Churrasco na tábua**, **Lã**, **Trufa**, **Bota Velha** e **Armadura na mão**.
+* **Chão da Passarela de Botujuru Limpo (`src/world/etec.js`):**
+  * Coberturas e vigas azuis das Plataformas 1 e 2 encurtadas para começar em `x = 10,4` (folga da passarela `x = 10,2`) e niveladas abaixo do piso da passarela (`topo 8,23 < 8,40`), eliminando totalmente o telhado metálico que atravessava o chão.
+* **Escrivaninha da Casa do Alyffer Invertida e com Cadeira (`src/world/house.js`):**
+  * Escrivaninha invertida 180° (`rotation.y = Math.PI`) e encostada limpa na divisória do quarto com frente voltada para o ambiente, mochila reposicionada fora da perna de metal, adicionados mousepad, mouse, luminária e **Cadeira de Estudo giratória**.
+* **Terminal CLP 100% Simétrico & Tendas na Plataforma (`src/world/terminal.js`, `src/systems/gameplay.js`, `src/systems/extras.js`):**
+  * **Removida a rampinha sul** — agora há **uma única rampa larga central** (`10,0 m`, `z = -6,0..+4,0`, eixo `z = -1,0`) ladeada por dois guarda-corpos iguais de `18,0 m`.
+  * **Tenda de Vendas de Alimentos (`13,2, 0,95, -9,0`)**, **Tenda de Pastel & Caldo de Cana (`13,2, 0,95, +7,0`)** e **Loja da Estação CLP (`13,2, 0,95, +13,0`, sem enxadas decorativas)** alinhadas na plataforma da estação viradas para Leste (`+X`).
+  * Praça principal, cobertura, colunas, bancos, guarita, painel do 402, ônibus oeste, pilares da estação, LEDs, placa e trem todos alinhados simetricamente no eixo `z = -1,0`.

@@ -6,6 +6,17 @@ const noonColor = new THREE.Color(0x7cc6f2);
 const duskColor = new THREE.Color(0xe68a5c);
 const nightColor = new THREE.Color(0x16213e);
 
+
+// Calcula folga vertical exata p/ que NENHUM mob/NPC afunde no chão durante ragdoll ou explosão!
+function getRagdollGroundOffset(rx, rz, halfH = 0.7, bodyR = 0.34) {
+  const upY = Math.cos(rx || 0) * Math.cos(rz || 0);
+  const sinTilt = Math.sqrt(Math.max(0, 1 - upY * upY));
+  if (upY >= 0) {
+    return bodyR * sinTilt;
+  }
+  return -upY * (halfH * 2) + bodyR * sinTilt;
+}
+
 function updateSkyAndTime(dt) {
   state.dayMinutes += dt * 4.5;
   if (state.day >= 7 && state.day % 7 === 0 && state.dayMinutes >= 22 * 60 && state.lambiTriggeredDay !== state.day) {
@@ -234,9 +245,10 @@ function updateGame(dt) {
     const hoeSpeed = state.equippedTool === "hoe" ? (activeHoeData.speedBoost || 1.0) : 1.0;
     const baseSpeed = state.location === "room" ? 5.2 : 7.6;
     const vaselinaBoost = state.vaselinaTimer > 0 ? 1.65 : 1.0;
-    const rideBoost = state.ridingJaguar ? 1.58 : 1.0;
+    const activeHorseEnt = state.ridingHorse && state.activeHorseId && typeof horseEntities !== "undefined" ? horseEntities[state.activeHorseId] : null;
+    const rideBoost = state.ridingJaguar ? 1.58 : state.ridingAlligator ? 1.48 : activeHorseEnt ? activeHorseEnt.def.speedBoost : 1.0;
     const boostMult = (state.isCrazy ? 1.25 : 1.0) * (state.energyTimer > 0 ? 1.32 : 1.0) * vaselinaBoost * hoeSpeed;
-    const waterSlow = inLakeWater && !state.flyMode ? 0.68 : 1.0;
+    const waterSlow = inLakeWater && !state.flyMode && !state.ridingAlligator ? 0.68 : 1.0;
     const flyBoost = state.flyMode ? 1.55 : 1.0;
     const walkSpeed = baseSpeed * boostMult * rideBoost * waterSlow * flyBoost * analogScale;
 
@@ -244,7 +256,7 @@ function updateGame(dt) {
     let minX = -66.0;
     let maxX = 76.0;
     let minZ = -36.0;
-    let maxZ = 49.0;
+    let maxZ = 64.0;
     let activeObstacles = obstacles;
 
     if (state.location === "room") {
@@ -279,47 +291,57 @@ function updateGame(dt) {
       activeObstacles = etecInsideObstacles;
     }
 
-    let finalX = THREE.MathUtils.clamp(player.pos.x + worldMove.x * walkSpeed * dt, minX, maxX);
-    let finalZ = THREE.MathUtils.clamp(player.pos.z + worldMove.z * walkSpeed * dt, minZ, maxZ);
-
-    // 2-pass AABB obstacle push-out (cercas puláveis + carros sólidos com capô/teto pulável!)
+    const totalMoveX = worldMove.x * walkSpeed * dt;
+    const totalMoveZ = worldMove.z * walkSpeed * dt;
+    const moveSteps = Math.hypot(totalMoveX, totalMoveZ) > 0.22 ? 2 : 1;
     const prevWorldY = player.pos.y;
     const canClearFence = player.jumpOffset >= 0.42;
-    for (let iter = 0; iter < 2; iter++) {
-      for (const obs of activeObstacles) {
-        if (obs.isActive && !obs.isActive()) continue;
-        if (obs.jumpable && canClearFence) continue;
-        if (typeof obs.standableTopY === "number" && prevWorldY >= obs.standableTopY - 0.5) continue;
-        if (state.flyMode) {
-          const flyClearH =
-            typeof obs.hitHeight === "number"
-              ? obs.hitHeight
-              : typeof obs.standableTopY === "number"
-                ? obs.standableTopY
-                : obs.jumpable
-                  ? 1.35
-                  : 4.8;
-          if (prevWorldY >= flyClearH - 0.25) continue;
+    let finalX = player.pos.x;
+    let finalZ = player.pos.z;
+
+    for (let ms = 0; ms < moveSteps; ms++) {
+      finalX = THREE.MathUtils.clamp(finalX + totalMoveX / moveSteps, minX, maxX);
+      finalZ = THREE.MathUtils.clamp(finalZ + totalMoveZ / moveSteps, minZ, maxZ);
+
+      // 2-pass AABB obstacle push-out com suporte a `minY`/`maxY` (grades de passarela 100% sólidas!)
+      for (let iter = 0; iter < 2; iter++) {
+        for (const obs of activeObstacles) {
+          if (obs.isActive && !obs.isActive()) continue;
+          if (typeof obs.minY === "number" && prevWorldY + 1.65 < obs.minY) continue;
+          if (typeof obs.maxY === "number" && prevWorldY >= obs.maxY) continue;
+          if (obs.jumpable && canClearFence) continue;
+          if (typeof obs.standableTopY === "number" && prevWorldY >= obs.standableTopY - 0.5) continue;
+          if (state.flyMode) {
+            const flyClearH =
+              typeof obs.hitHeight === "number"
+                ? obs.hitHeight
+                : typeof obs.standableTopY === "number"
+                  ? obs.standableTopY
+                  : obs.jumpable
+                    ? 1.35
+                    : 4.8;
+            if (prevWorldY >= flyClearH - 0.25) continue;
+          }
+          if (
+            finalX + player.radius > obs.minX &&
+            finalX - player.radius < obs.maxX &&
+            finalZ + player.radius > obs.minZ &&
+            finalZ - player.radius < obs.maxZ
+          ) {
+            const dLeft = Math.abs(finalX - obs.minX);
+            const dRight = Math.abs(obs.maxX - finalX);
+            const dTop = Math.abs(finalZ - obs.minZ);
+            const dBot = Math.abs(obs.maxZ - finalZ);
+            const minPen = Math.min(dLeft, dRight, dTop, dBot);
+            if (minPen === dLeft) finalX = obs.minX - player.radius;
+            else if (minPen === dRight) finalX = obs.maxX + player.radius;
+            else if (minPen === dTop) finalZ = obs.minZ - player.radius;
+            else finalZ = obs.maxZ + player.radius;
+          }
         }
-        if (
-          finalX + player.radius > obs.minX &&
-          finalX - player.radius < obs.maxX &&
-          finalZ + player.radius > obs.minZ &&
-          finalZ - player.radius < obs.maxZ
-        ) {
-          const dLeft = Math.abs(finalX - obs.minX);
-          const dRight = Math.abs(obs.maxX - finalX);
-          const dTop = Math.abs(finalZ - obs.minZ);
-          const dBot = Math.abs(obs.maxZ - finalZ);
-          const minPen = Math.min(dLeft, dRight, dTop, dBot);
-          if (minPen === dLeft) finalX = obs.minX - player.radius;
-          else if (minPen === dRight) finalX = obs.maxX + player.radius;
-          else if (minPen === dTop) finalZ = obs.minZ - player.radius;
-          else finalZ = obs.maxZ + player.radius;
-        }
+        finalX = THREE.MathUtils.clamp(finalX, minX, maxX);
+        finalZ = THREE.MathUtils.clamp(finalZ, minZ, maxZ);
       }
-      finalX = THREE.MathUtils.clamp(finalX, minX, maxX);
-      finalZ = THREE.MathUtils.clamp(finalZ, minZ, maxZ);
     }
     player.pos.x = finalX;
     player.pos.z = finalZ;
@@ -334,6 +356,26 @@ function updateGame(dt) {
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     player.facingYaw += diff * Math.min(1, 14 * dt);
+  }
+
+  // Empurrão aéreo no jogador ao levar explosão de Bomba Caseira!
+  if (player.blastTimer > 0) {
+    player.blastTimer = Math.max(0, player.blastTimer - dt);
+    const bMinX = state.location === "room" ? -9.4 : state.location === "basement" ? -10.4 : state.location === "etec_inside" ? -19.4 : state.location === "terminal" ? -38.0 : state.location === "etec" ? -46.5 : -66.0;
+    const bMaxX = state.location === "room" ? 9.4 : state.location === "basement" ? 10.4 : state.location === "etec_inside" ? 19.4 : state.location === "terminal" ? 21.2 : state.location === "etec" ? 94.2 : 76.0;
+    const bMinZ = state.location === "room" ? -7.4 : state.location === "basement" ? -8.4 : state.location === "etec_inside" ? -35.3 : state.location === "terminal" ? -26.6 : state.location === "etec" ? -28.2 : -36.0;
+    const bMaxZ = state.location === "room" ? 7.4 : state.location === "basement" ? 8.4 : state.location === "etec_inside" ? 65.3 : state.location === "terminal" ? 24.0 : state.location === "etec" ? 76.6 : 64.0;
+    const bObs = state.location === "room" ? interiorObstacles : state.location === "basement" ? basementObstacles : state.location === "etec_inside" ? etecInsideObstacles : state.location === "terminal" ? terminalObstacles : state.location === "etec" ? etecObstacles : obstacles;
+    player.pos.x = THREE.MathUtils.clamp(player.pos.x + player.blastVx * dt, bMinX, bMaxX);
+    player.pos.z = THREE.MathUtils.clamp(player.pos.z + player.blastVz * dt, bMinZ, bMaxZ);
+    resolveEntityObstacles(player.pos, player.radius, bObs, null, player.pos.y);
+    const bDamp = Math.pow(0.06, dt);
+    player.blastVx *= bDamp;
+    player.blastVz *= bDamp;
+    if (player.blastTimer <= 0) {
+      player.blastVx = 0;
+      player.blastVz = 0;
+    }
   }
 
   // Física vertical: Modo Voar (/fly — PC e Celular!) ou Pulo normal
@@ -375,12 +417,13 @@ function updateGame(dt) {
   if (state.firstPerson) {
     player.facingYaw = state.camYaw + Math.PI;
   }
-  const rideYOffset = state.ridingJaguar ? 0.37 : 0;
-  const rideGallop = state.ridingJaguar && moving ? Math.sin(state.animTime * 14) * 0.68 : 0;
-  const rideBounce = state.ridingJaguar
-    ? (moving ? Math.abs(rideGallop) * 0.055 : Math.sin(state.animTime * 2.4) * 0.012)
+  const isMountedAny = !!(state.ridingJaguar || state.ridingHorse || state.ridingAlligator);
+  const rideYOffset = state.ridingHorse ? 0.92 : state.ridingJaguar ? 0.37 : state.ridingAlligator ? 0.28 : 0;
+  const rideGallop = isMountedAny && moving ? Math.sin(state.animTime * 14) * 0.68 : 0;
+  const rideBounce = isMountedAny
+    ? (moving ? Math.abs(rideGallop) * 0.06 : Math.sin(state.animTime * 2.4) * 0.015)
     : 0;
-  const rideBackDist = state.ridingJaguar ? -0.13 : 0;
+  const rideBackDist = state.ridingHorse ? -0.06 : state.ridingJaguar ? -0.13 : 0;
   const seatOffX = rideBackDist ? Math.sin(player.facingYaw) * rideBackDist : 0;
   const seatOffZ = rideBackDist ? Math.cos(player.facingYaw) * rideBackDist : 0;
 
@@ -388,6 +431,39 @@ function updateGame(dt) {
   playerMesh.rotation.y = player.facingYaw;
   playerMesh.rotation.z = state.isCrazy && !isAirfryerStatic ? Math.sin(state.animTime * 11) * 0.08 : 0;
 
+  if (state.ridingHorse && state.activeHorseId && typeof horseEntities !== "undefined" && horseEntities[state.activeHorseId]) {
+    const hEnt = horseEntities[state.activeHorseId];
+    hEnt.mesh.visible = state.location === "yard";
+    hEnt.mesh.position.set(player.pos.x, player.pos.y + rideBounce, player.pos.z);
+    hEnt.mesh.rotation.y = player.facingYaw;
+    hEnt.mesh.rotation.x = moving ? Math.cos(state.animTime * 14) * 0.05 : 0;
+    if (hEnt.legs && hEnt.legs.length === 4) {
+      hEnt.legs[0].rotation.x = rideGallop;
+      hEnt.legs[3].rotation.x = rideGallop;
+      hEnt.legs[1].rotation.x = -rideGallop;
+      hEnt.legs[2].rotation.x = -rideGallop;
+    }
+    if (hEnt.tail) hEnt.tail.rotation.y = Math.sin(state.animTime * (moving ? 12 : 4)) * (moving ? 0.32 : 0.14);
+    if (hEnt.headGrp) hEnt.headGrp.rotation.x = moving ? Math.sin(state.animTime * 14) * 0.08 : Math.sin(state.animTime * 2.2) * 0.04;
+  }
+  if (state.location === "yard" && state.landLevel >= 1 && typeof horseEntities !== "undefined") {
+    HORSE_CATALOG.forEach((h, hi) => {
+      const ent = horseEntities[h.id];
+      if (!ent || !ent.mesh.visible) return;
+      if (state.ridingHorse && state.activeHorseId === h.id) return;
+      if (ent.legs) ent.legs.forEach((lg) => (lg.rotation.x = THREE.MathUtils.lerp(lg.rotation.x, 0, 8 * dt)));
+      if (ent.headGrp) {
+        ent.headGrp.rotation.x = Math.sin(state.animTime * 1.8 + hi * 1.7) * 0.08;
+        ent.headGrp.rotation.y = Math.sin(state.animTime * 0.9 + hi * 2.1) * 0.14;
+      }
+      if (ent.tail) ent.tail.rotation.y = Math.sin(state.animTime * 3.2 + hi) * 0.18;
+    });
+  }
+  if (state.ridingAlligator && typeof tamedAlligatorEntity !== "undefined" && tamedAlligatorEntity) {
+    tamedAlligatorEntity.mesh.visible = state.location === "yard";
+    tamedAlligatorEntity.mesh.position.set(player.pos.x, Math.max(player.pos.y, LAKE_WATER_Y - 0.1) + rideBounce * 0.5, player.pos.z);
+    tamedAlligatorEntity.mesh.rotation.set(0, player.facingYaw, 0);
+  }
   if (state.ridingJaguar) {
     const mountJag = getActiveTamedJaguar();
     if (mountJag) {
@@ -438,9 +514,10 @@ function updateGame(dt) {
   if (torsoMesh && skinMat && shirtMat) torsoMesh.material = lambi ? skinMat : shirtMat;
   if (chestDetail) chestDetail.visible = !lambi;
   if (bareChestGroup) bareChestGroup.visible = lambi;
-  if (hatBrim) hatBrim.visible = !lambi;
-  if (hatCrown) hatCrown.visible = !lambi;
-  if (hatBand) hatBand.visible = !lambi;
+  const wearingHelmet = !!(state.armor && state.armor.head);
+  if (hatBrim) hatBrim.visible = !lambi && !wearingHelmet;
+  if (hatCrown) hatCrown.visible = !lambi && !wearingHelmet;
+  if (hatBand) hatBand.visible = !lambi && !wearingHelmet;
   if (lambiHairTop) lambiHairTop.visible = lambi;
   if (lambiEyeGroup) lambiEyeGroup.visible = lambi;
   if (lambiTongueGroup) {
@@ -530,8 +607,8 @@ function updateGame(dt) {
     const inAir = player.jumpOffset > 0.06;
 
     // 1. PERNAS, JOELHOS & BALANÇO DO CORPO (nunca travam ao usar ferramenta andando!)
-    if (state.ridingJaguar) {
-      // Pernas abertas para fora (-Z na esquerda, +Z na direita) abraçando a sela da onça sem atravessar o corpo!
+    if (state.ridingJaguar || state.ridingHorse || state.ridingAlligator) {
+      // Pernas abertas para fora (-Z na esquerda, +Z na direita) abraçando a sela sem atravessar o corpo!
       leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, -0.52, 14 * dt);
       rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, -0.52, 14 * dt);
       leftLeg.rotation.z = THREE.MathUtils.lerp(leftLeg.rotation.z, -0.54, 14 * dt);
@@ -846,7 +923,8 @@ function updateGame(dt) {
         p.waterTimer = Math.max(p.waterTimer, 12);
       }
       if (p.waterTimer > 0) {
-        p.waterTimer = Math.max(0, p.waterTimer - dt);
+        const dryRate = state.landStructures && state.landStructures.estufa ? 0.5 : 1.0;
+        p.waterTimer = Math.max(0, p.waterTimer - dt * dryRate);
         const crop = CROPS[p.cropId];
         const fertSpeed = p.fertilized ? 2.0 : 1.0;
         p.growth += (dt * growMult * fertSpeed) / crop.growTime;
@@ -898,7 +976,7 @@ function updateGame(dt) {
         ch.mesh.position.y += ch.blastVel.y * dt;
         ch.mesh.rotation.x += (ch.blastSpinX || 10) * dt;
         ch.mesh.rotation.z += (ch.blastSpinZ || -9) * dt;
-        const chFloor = Math.max(0, getFloorYAt(ch.mesh.position.x, ch.mesh.position.z));
+        const chFloor = Math.max(0, getFloorYAt(ch.mesh.position.x, ch.mesh.position.z, ch.mesh.position.y)) + getRagdollGroundOffset(ch.mesh.rotation.x, ch.mesh.rotation.z, 0.28, 0.24);
         if (ch.mesh.position.y <= chFloor) {
           ch.mesh.position.y = chFloor;
           if (Math.abs(ch.blastVel.y) > 2.2) {
@@ -908,6 +986,8 @@ function updateGame(dt) {
           }
           ch.blastVel.x *= Math.pow(0.08, dt);
           ch.blastVel.z *= Math.pow(0.08, dt);
+          ch.blastSpinX *= Math.pow(0.05, dt);
+          ch.blastSpinZ *= Math.pow(0.05, dt);
         }
         if (ch.blastTimer <= 0 && ch.mesh.position.y <= chFloor + 0.05) {
           ch.blastTimer = 0;
@@ -969,8 +1049,9 @@ function updateGame(dt) {
         dogOrelha.mesh.rotation.z += dogOrelha.angVel.z * dt;
 
         const oFloorY = getYardEntityFloorY(dogOrelha.mesh.position.x, dogOrelha.mesh.position.z);
-        if (dogOrelha.mesh.position.y <= oFloorY + 0.34) {
-          dogOrelha.mesh.position.y = oFloorY + 0.34;
+        const oMinY = oFloorY + Math.max(0.28, getRagdollGroundOffset(dogOrelha.mesh.rotation.x, dogOrelha.mesh.rotation.z, 0.48, 0.36));
+        if (dogOrelha.mesh.position.y <= oMinY) {
+          dogOrelha.mesh.position.y = oMinY;
           if (Math.abs(dogOrelha.vel.y) > 1.8) {
             dogOrelha.vel.y = Math.abs(dogOrelha.vel.y) * 0.44;
             sfx.play(oFloorY < -0.15 ? "water" : "dig");
@@ -1134,9 +1215,21 @@ function updateGame(dt) {
     if (alligatorEntity) {
       const g = alligatorEntity;
       if (!g.alive) {
-        g.respawnTimer -= dt;
-        if (g.respawnTimer <= 0) {
-          resetAlligator();
+        if (state.alligatorDefeated) {
+          g.mesh.visible = true;
+          state.alligatorDownTimer -= dt;
+          if (state.alligatorDownTimer <= 0) {
+            state.alligatorDefeated = false;
+            g.mesh.visible = false;
+            g.mesh.rotation.set(0, 0, 0);
+            showToast("🐊", "JACARÉ MERGULHOU", "O Jacaré se recuperou e voltou pro fundo do lago antes de ser domado!");
+          }
+        } else {
+          g.mesh.visible = false;
+          g.respawnTimer -= dt;
+          if (g.respawnTimer <= 0) {
+            resetAlligator();
+          }
         }
       } else {
         g.mesh.visible = true;
@@ -1168,7 +1261,7 @@ function updateGame(dt) {
           gPos.y += g.blastVel.y * dt;
           g.mesh.rotation.x += (g.blastSpinX || 8) * dt;
           g.mesh.rotation.z += (g.blastSpinZ || -8) * dt;
-          const gLandY = Math.max(getFloorYAt(gPos.x, gPos.z) + 0.05, LAKE_WATER_Y - 0.12);
+          const gLandY = Math.max(getFloorYAt(gPos.x, gPos.z, gPos.y) + 0.05, LAKE_WATER_Y - 0.12) + getRagdollGroundOffset(g.mesh.rotation.x, g.mesh.rotation.z, 0.34, 0.36);
           if (gPos.y <= gLandY) {
             gPos.y = gLandY;
             if (Math.abs(g.blastVel.y) > 2.4) {
@@ -1180,6 +1273,8 @@ function updateGame(dt) {
             }
             g.blastVel.x *= Math.pow(0.06, dt);
             g.blastVel.z *= Math.pow(0.06, dt);
+            g.blastSpinX *= Math.pow(0.05, dt);
+            g.blastSpinZ *= Math.pow(0.05, dt);
           }
           if (g.blastTimer <= 0 && gPos.y <= gLandY + 0.08) {
             g.blastTimer = 0;
@@ -1187,9 +1282,11 @@ function updateGame(dt) {
             g.mesh.rotation.z = 0;
           }
         } else {
+        if (g.provokedTimer > 0) g.provokedTimer = Math.max(0, g.provokedTimer - dt);
         const distPlayerToLake = Math.hypot(player.pos.x - LAKE_CENTER_X, player.pos.z - LAKE_CENTER_Z);
         const distToPlayer = distXZ(gPos, player.pos);
-        const shouldAggro = !state.isSleeping && state.mode === "playing" && (distPlayerToLake < 10.6 || distToPlayer < 8.8);
+        // Fica na dele no lago: só ataca se o jogador entrar na beira/água do lago (<8.4m) OU se provocar atacando ele!
+        const shouldAggro = !state.isSleeping && state.mode === "playing" && (distPlayerToLake < 8.4 || (g.provokedTimer > 0 && distPlayerToLake < 15.0));
         g.aggro = shouldAggro;
 
         let targetX, targetZ, moveSpeed;
@@ -1207,7 +1304,21 @@ function updateGame(dt) {
             targetZ = player.pos.z;
           }
           const gDistLake = Math.hypot(gPos.x - LAKE_CENTER_X, gPos.z - LAKE_CENTER_Z);
-          moveSpeed = gDistLake < LAKE_WATER_RADIUS ? 6.2 : 4.2;
+          g.lungeCd = Math.max(0, (g.lungeCd || 0) - dt);
+          if (g.lungeCd <= 0 && distToPlayer > 2.5 && distToPlayer < 8.2) {
+            g.lungeCd = 4.6;
+            g.biteAnim = 0.5;
+            sfx.play("roar");
+            sfx.play("splash");
+            const ldx = player.pos.x - gPos.x;
+            const ldz = player.pos.z - gPos.z;
+            const ld = Math.hypot(ldx, ldz) || 1;
+            gPos.x += (ldx / ld) * 2.4;
+            gPos.z += (ldz / ld) * 2.4;
+            spawnParticles(gPos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xbae6fd, 16);
+            spawnFloatingText(gPos.clone().add(new THREE.Vector3(0, 1.3, 0)), "🐊 BOTE DO JACARÉ!!", "#38bdf8");
+          }
+          moveSpeed = gDistLake < LAKE_WATER_RADIUS ? 6.9 : 4.8;
         } else {
           // Patrulha tranquila circulando dentro do lago
           g.patrolAngle += dt * 0.48;
@@ -1280,7 +1391,7 @@ function updateGame(dt) {
 
         // Mordida quando chega perto do jogador!
         if (shouldAggro && distToPlayer < 2.25 && g.attackCd <= 0 && player.jumpOffset < 0.85) {
-          g.attackCd = 1.45;
+          g.attackCd = 1.7;
           g.biteAnim = 0.45;
           sfx.play("roar");
           sfx.play("hit");
@@ -1295,13 +1406,13 @@ function updateGame(dt) {
           player.pos.z = THREE.MathUtils.clamp(player.pos.z + (kdz / kd) * 1.45, -36.0, 49.0);
 
           if (state.ridingJaguar) {
-            damageTamedJaguar(24);
-            state.playerHp = Math.max(0, state.playerHp - 14);
+            damageTamedJaguar(32);
+            state.playerHp = Math.max(0, state.playerHp - 18);
           } else {
-            state.playerHp = Math.max(0, state.playerHp - 28);
-            spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xef4444, 14);
-            spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xbae6fd, 10);
-            spawnFloatingText(player.pos, "🐊 -28 HP!", "#ef4444");
+            state.playerHp = Math.max(0, state.playerHp - 38);
+            spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xef4444, 18);
+            spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xbae6fd, 12);
+            spawnFloatingText(player.pos, "🐊 MORDIDA BRUTAL -38 HP!", "#ef4444");
           }
           updateHUD();
           if (state.playerHp <= 0) {
@@ -1325,17 +1436,18 @@ function updateGame(dt) {
         showToast("🐆", "A ONÇA FUGIU", "A Onça acordou e fugiu para a mata antes de ser domada!");
       }
     } else if (!state.jaguar.active) {
-      state.jaguar.spawnCooldown = Math.max(0, state.jaguar.spawnCooldown - dt);
-      if (state.jaguar.spawnCooldown <= 0 && !state.isSleeping) {
-        state.jaguar.checkAccum += dt;
-        if (state.jaguar.checkAccum >= 18.0) {
-          state.jaguar.checkAccum = 0;
-          // Chance bem mais equilibrada: ataque ocasional, não toda hora!
-          const hasAnimals = state.animals.some((a) => a.alive);
-          const chance = hasAnimals ? 0.09 : 0.05;
-          if (Math.random() < chance) {
-            spawnJaguar();
-          }
+      // Sorteio diário exato: ~25% de chance da Onça Pintada aparecer em cada dia do jogo!
+      if (state.jaguar.rolledDay !== state.day) {
+        state.jaguar.rolledDay = state.day;
+        state.jaguar.willAttackToday = Math.random() < 0.25;
+        state.jaguar.attackedToday = false;
+        state.jaguar.spawnCooldown = 25 + Math.random() * 35;
+      }
+      if (state.jaguar.willAttackToday && !state.jaguar.attackedToday && !state.isSleeping) {
+        state.jaguar.spawnCooldown = Math.max(0, state.jaguar.spawnCooldown - dt);
+        if (state.jaguar.spawnCooldown <= 0) {
+          state.jaguar.attackedToday = true;
+          spawnJaguar();
         }
       }
     } else if (jaguarEntity) {
@@ -1423,7 +1535,7 @@ function updateGame(dt) {
         jpos.y += jaguarEntity.blastVel.y * dt;
         jaguarEntity.mesh.rotation.x += (jaguarEntity.blastSpinX || 9) * dt;
         jaguarEntity.mesh.rotation.z += (jaguarEntity.blastSpinZ || -9) * dt;
-        const jFloor = getYardEntityFloorY(jpos.x, jpos.z);
+        const jFloor = getYardEntityFloorY(jpos.x, jpos.z) + getRagdollGroundOffset(jaguarEntity.mesh.rotation.x, jaguarEntity.mesh.rotation.z, 0.54, 0.4);
         if (jpos.y <= jFloor) {
           jpos.y = jFloor;
           if (Math.abs(jaguarEntity.blastVel.y) > 2.4) {
@@ -1435,6 +1547,8 @@ function updateGame(dt) {
           }
           jaguarEntity.blastVel.x *= Math.pow(0.06, dt);
           jaguarEntity.blastVel.z *= Math.pow(0.06, dt);
+          jaguarEntity.blastSpinX *= Math.pow(0.05, dt);
+          jaguarEntity.blastSpinZ *= Math.pow(0.05, dt);
         }
         if (jaguarEntity.blastTimer <= 0 && jpos.y <= jFloor + 0.08) {
           jaguarEntity.blastTimer = 0;
@@ -1444,7 +1558,17 @@ function updateGame(dt) {
       } else {
         jaguarEntity.mesh.rotation.x = THREE.MathUtils.lerp(jaguarEntity.mesh.rotation.x, 0, 12 * dt);
         jaguarEntity.mesh.rotation.z = THREE.MathUtils.lerp(jaguarEntity.mesh.rotation.z, 0, 12 * dt);
-        const jagSpeed = 4.6 * speedMult;
+        state.jaguar.lungeCd = Math.max(0, (state.jaguar.lungeCd || 0) - dt);
+        if (targetType !== "roam" && state.jaguar.lungeCd <= 0 && dist > 2.6 && dist < 8.5) {
+          state.jaguar.lungeCd = 4.4;
+          sfx.play("roar");
+          const bL = getFarmBounds();
+          jpos.x = THREE.MathUtils.clamp(jpos.x + (dx / dist) * 2.5, bL.minX, bL.maxX);
+          jpos.z = THREE.MathUtils.clamp(jpos.z + (dz / dist) * 2.5, -28.5, 28.5);
+          spawnParticles(jpos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xfacc15, 10);
+          spawnFloatingText(jpos.clone().add(new THREE.Vector3(0, 1.5, 0)), "🐆 SALTO DA ONÇA!", "#f97316");
+        }
+        const jagSpeed = 5.4 * speedMult;
         if (dist > 1.3) {
           const b = getFarmBounds();
           jpos.x = THREE.MathUtils.clamp(jpos.x + (dx / dist) * jagSpeed * dt, b.minX, b.maxX);
@@ -1481,7 +1605,7 @@ function updateGame(dt) {
         const hitTamed = !hitAnimal && tamedActive && tamedDist <= 2.35 && (targetType === "tamed" || tamedDist <= playerDist);
         const hitPlayer = !hitAnimal && !hitTamed && targetType === "player" && playerDist <= 1.85;
         if (hitAnimal || hitTamed || hitPlayer) {
-          state.jaguar.attackCd = 1.35;
+          state.jaguar.attackCd = 1.55;
           sfx.play("roar");
           if (hitAnimal) {
             const a = targetEnt.animal;
@@ -1501,9 +1625,9 @@ function updateGame(dt) {
               damageTamedJaguar(24);
               state.playerHp = Math.max(0, state.playerHp - 12);
             } else {
-              state.playerHp = Math.max(0, state.playerHp - 25);
+              state.playerHp = Math.max(0, state.playerHp - 30);
               spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xef4444, 16);
-              showToast("🐆", "ARRANHÃO DA ONÇA!", `Você perdeu 25 HP! Vida: ${state.playerHp}/${state.maxHp} • Use a Enxada na Hotbar (1–9)!`);
+              spawnFloatingText(player.pos, "🐆 -30 HP", "#ef4444");
             }
             updateHUD();
             if (state.playerHp <= 0) {
@@ -1577,9 +1701,17 @@ function updateGame(dt) {
       }
     }
 
-    // Onça Domada: segue o Alyffer e defende a fazenda (ou fica caída/inativa se HP zerar)
+    // Onça Domada: descansa no Estábulo OU segue o Alyffer e defende a fazenda!
     if (tamedJaguarEntity && state.hasTamedJaguar) {
       const tj = tamedJaguarEntity;
+      if (state.tamedJaguarInBarn) {
+        tj.mesh.visible = state.landLevel >= 1;
+        tj.mesh.position.set(-50.3, 0.14, -21.2);
+        tj.mesh.rotation.set(0, 0.4, 0);
+        setJagTagVisible(tj, false);
+        if (tj.tail) tj.tail.rotation.y = Math.sin(state.animTime * 2.5) * 0.15;
+        state.tamedJaguarHp = Math.min(state.tamedJaguarMaxHp || 120, state.tamedJaguarHp + dt * 4);
+      } else {
       tj.mesh.visible = true;
       if (state.tamedJaguarDown) {
         tj.mesh.rotation.z = Math.PI / 2;
@@ -1640,6 +1772,46 @@ function updateGame(dt) {
           updateHUD();
         }
       }
+      }
+    }
+
+    // Jacaré Domado: descansa no tanquinho do Estábulo OU segue o Alyffer e defende com mordida pesada de 34 HP!
+    if (typeof tamedAlligatorEntity !== "undefined" && tamedAlligatorEntity && state.hasTamedAlligator) {
+      const tg = tamedAlligatorEntity;
+      if (state.tamedAlligatorInBarn) {
+        tg.mesh.visible = state.landLevel >= 1;
+        tg.mesh.position.set(-40.9, 0.24, -21.2);
+        tg.mesh.rotation.set(0, -0.5, 0);
+        state.tamedAlligatorHp = Math.min(state.tamedAlligatorMaxHp || 180, (state.tamedAlligatorHp || 180) + dt * 5);
+      } else if (!state.ridingAlligator) {
+        tg.mesh.visible = true;
+        let gTgt = player.pos;
+        let gHunt = false;
+        if (state.jaguar.active && jaguarEntity) {
+          gTgt = jaguarEntity.mesh.position;
+          gHunt = true;
+        }
+        const gdx = gTgt.x - tg.mesh.position.x;
+        const gdz = gTgt.z - tg.mesh.position.z;
+        const gd = Math.hypot(gdx, gdz) || 0.01;
+        const gFollow = gHunt ? 1.9 : 3.8;
+        if (gd > gFollow) {
+          const gSp = gHunt ? 5.6 : gd > 8 ? 5.8 : 3.4;
+          tg.mesh.position.x += (gdx / gd) * gSp * dt;
+          tg.mesh.position.z += (gdz / gd) * gSp * dt;
+          tg.mesh.rotation.y = Math.atan2(gdx, gdz);
+          tg.mesh.position.y = Math.max(getFloorYAt(tg.mesh.position.x, tg.mesh.position.z) + 0.04, LAKE_WATER_Y - 0.14);
+        }
+        tg.attackCd = Math.max(0, (tg.attackCd || 0) - dt);
+        if (gHunt && gd <= 2.3 && tg.attackCd <= 0 && state.jaguar.active) {
+          tg.attackCd = 1.35;
+          sfx.play("roar");
+          damageJaguar(34, tg.mesh.position, 2.8);
+          spawnFloatingText(jaguarEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), "🐊 -34 HP!", "#10b981");
+          if (state.jaguar.hp <= 0) defeatJaguar("tamed");
+          updateHUD();
+        }
+      }
     }
 
     // Animais pastando
@@ -1654,7 +1826,7 @@ function updateGame(dt) {
         ent.mesh.position.y += ent.blastVel.y * dt;
         ent.mesh.rotation.x += (ent.blastSpinX || 8) * dt;
         ent.mesh.rotation.z += (ent.blastSpinZ || -8) * dt;
-        const aFloor = Math.max(0, getFloorYAt(ent.mesh.position.x, ent.mesh.position.z));
+        const aFloor = Math.max(0, getFloorYAt(ent.mesh.position.x, ent.mesh.position.z, ent.mesh.position.y)) + getRagdollGroundOffset(ent.mesh.rotation.x, ent.mesh.rotation.z, 0.62, 0.44);
         if (ent.mesh.position.y <= aFloor) {
           ent.mesh.position.y = aFloor;
           if (Math.abs(ent.blastVel.y) > 2.2) {
@@ -1665,6 +1837,8 @@ function updateGame(dt) {
           }
           ent.blastVel.x *= Math.pow(0.08, dt);
           ent.blastVel.z *= Math.pow(0.08, dt);
+          ent.blastSpinX *= Math.pow(0.05, dt);
+          ent.blastSpinZ *= Math.pow(0.05, dt);
         }
         a.x = ent.mesh.position.x;
         a.z = ent.mesh.position.z;
@@ -1741,7 +1915,7 @@ function updateGame(dt) {
     // Se sair do quintal, a Onça recua para a mata
     if (state.jaguar.active && jaguarEntity) {
       state.jaguar.active = false;
-      state.jaguar.spawnCooldown = 110;
+      state.jaguar.spawnCooldown = 45;
       jaguarEntity.mesh.visible = false;
     }
   }
@@ -1884,9 +2058,12 @@ function updateGame(dt) {
         maluquinhoEntity.angVel.multiplyScalar(-0.65);
       }
 
-      const floorNow = getFloorYAt(maluquinhoEntity.mesh.position.x, maluquinhoEntity.mesh.position.z);
-      if (maluquinhoEntity.mesh.position.y <= floorNow + 0.32) {
-        maluquinhoEntity.mesh.position.y = floorNow + 0.32;
+      const mRx = maluquinhoEntity.bodyGroup ? maluquinhoEntity.bodyGroup.rotation.x : 0;
+      const mRz = maluquinhoEntity.bodyGroup ? maluquinhoEntity.bodyGroup.rotation.z : 0;
+      const floorNow = getFloorYAt(maluquinhoEntity.mesh.position.x, maluquinhoEntity.mesh.position.z, maluquinhoEntity.mesh.position.y);
+      const mMinY = floorNow + Math.max(0.28, getRagdollGroundOffset(mRx, mRz, 0.85, 0.35));
+      if (maluquinhoEntity.mesh.position.y <= mMinY) {
+        maluquinhoEntity.mesh.position.y = mMinY;
         if (Math.abs(maluquinhoEntity.vel.y) > 1.8) {
           maluquinhoEntity.vel.y = Math.abs(maluquinhoEntity.vel.y) * 0.42;
           sfx.play("dig");
@@ -2076,10 +2253,12 @@ function updateGame(dt) {
     touchReloadBtn.classList.toggle("hidden", !showReload);
   }
   if (typeof touchMountBtn !== "undefined" && touchMountBtn) {
-    const canM = state.mode === "playing" && (state.ridingJaguar || (typeof canMountTamedJaguar === "function" && canMountTamedJaguar()));
+    const nearH = typeof findNearbyOwnedHorse === "function" ? findNearbyOwnedHorse(3.3) : null;
+    const nearG = typeof canMountTamedAlligator === "function" && canMountTamedAlligator();
+    const canM = state.mode === "playing" && (state.ridingJaguar || state.ridingHorse || state.ridingAlligator || !!nearH || nearG || (typeof canMountTamedJaguar === "function" && canMountTamedJaguar()));
     touchMountBtn.classList.toggle("hidden", !canM);
     if (canM && typeof touchMountLabel !== "undefined" && touchMountLabel) {
-      touchMountLabel.textContent = state.ridingJaguar ? "Descer" : "Montar";
+      touchMountLabel.textContent = (state.ridingJaguar || state.ridingHorse || state.ridingAlligator) ? "Descer" : "Montar";
     }
   }
   if (typeof touchSpecialFBtn !== "undefined" && touchSpecialFBtn) {
@@ -2159,8 +2338,9 @@ function updateAmbient(dt) {
         npc.mesh.position.y = Math.min(3.4, npc.mesh.position.y + npc.blastVel.y * dt);
         npc.mesh.rotation.x += (npc.blastSpinX || 9) * dt;
         npc.mesh.rotation.z += (npc.blastSpinZ || -9) * dt;
-        if (npc.mesh.position.y <= 0) {
-          npc.mesh.position.y = 0;
+        const npcMinY = getRagdollGroundOffset(npc.mesh.rotation.x, npc.mesh.rotation.z, 1.05, 0.36);
+        if (npc.mesh.position.y <= npcMinY) {
+          npc.mesh.position.y = npcMinY;
           if (Math.abs(npc.blastVel.y) > 2.2) {
             npc.blastVel.y = Math.abs(npc.blastVel.y) * 0.42;
             sfx.play("dig");
@@ -2169,8 +2349,10 @@ function updateAmbient(dt) {
           }
           npc.blastVel.x *= Math.pow(0.06, dt);
           npc.blastVel.z *= Math.pow(0.06, dt);
+          npc.blastSpinX *= Math.pow(0.05, dt);
+          npc.blastSpinZ *= Math.pow(0.05, dt);
         }
-        if (npc.blastTimer <= 0 && npc.mesh.position.y <= 0.06) {
+        if (npc.blastTimer <= 0 && npc.mesh.position.y <= npcMinY + 0.08) {
           npc.blastTimer = 0;
           npc.mesh.rotation.x = 0;
         }
@@ -2478,9 +2660,12 @@ function updateAmbient(dt) {
           f.angVel.multiplyScalar(-0.65);
         }
 
-        const fFloor = getFloorYAt(fPos.x, fPos.z);
-        if (fPos.y <= fFloor + 0.22) {
-          fPos.y = fFloor + 0.22;
+        const fRx = f.bodyGroup ? f.bodyGroup.rotation.x : 0;
+        const fRz = f.bodyGroup ? f.bodyGroup.rotation.z : 0;
+        const fFloor = getFloorYAt(fPos.x, fPos.z, fPos.y);
+        const fMinY = fFloor + Math.max(0.24, getRagdollGroundOffset(fRx, fRz, 0.68, 0.3));
+        if (fPos.y <= fMinY) {
+          fPos.y = fMinY;
           if (Math.abs(f.vel.y) > 1.8) {
             f.vel.y = Math.abs(f.vel.y) * 0.44;
             sfx.play(fFloor < ETEC_CREEK_WATER_Y ? "splash" : "dig");
@@ -2962,7 +3147,7 @@ function updateAmbient(dt) {
           pPos.y += p.blastVel.y * dt;
           p.mesh.rotation.x += (p.blastSpinX || 9) * dt;
           p.mesh.rotation.z += (p.blastSpinZ || -9) * dt;
-          const pFloor = getFloorYAt(pPos.x, pPos.z);
+          const pFloor = getFloorYAt(pPos.x, pPos.z, pPos.y) + getRagdollGroundOffset(p.mesh.rotation.x, p.mesh.rotation.z, 1.08, 0.38);
           if (pPos.y <= pFloor) {
             pPos.y = pFloor;
             if (Math.abs(p.blastVel.y) > 2.4) {
@@ -2974,8 +3159,10 @@ function updateAmbient(dt) {
             }
             p.blastVel.x *= Math.pow(0.06, dt);
             p.blastVel.z *= Math.pow(0.06, dt);
+            p.blastSpinX *= Math.pow(0.05, dt);
+            p.blastSpinZ *= Math.pow(0.05, dt);
           }
-          if (p.blastTimer <= 0 && pPos.y <= pFloor + 0.08) {
+          if (p.blastTimer <= 0 && pPos.y <= pFloor + 0.1) {
             p.blastTimer = 0;
             p.mesh.rotation.x = 0;
             p.mesh.rotation.z = 0;
@@ -3116,6 +3303,22 @@ function updateAmbient(dt) {
       }
     }
 
+    if (typeof francelinoEntity !== "undefined" && francelinoEntity) {
+      if (francelinoEntity.headGroup) {
+        francelinoEntity.headGroup.rotation.y = Math.sin(state.animTime * 1.4) * 0.16;
+        francelinoEntity.headGroup.rotation.x = 0.06 + Math.sin(state.animTime * 2.2) * 0.05;
+      }
+      if (francelinoEntity.rArm) {
+        francelinoEntity.rArm.rotation.x = -0.95 + Math.sin(state.animTime * 2.6) * 0.14;
+      }
+      if (francelinoEntity.slides && francelinoEntity.slides.length) {
+        for (let si = 0; si < francelinoEntity.slides.length; si++) {
+          const sl = francelinoEntity.slides[si];
+          sl.mesh.position.y = sl.baseY + Math.sin(state.animTime * 2.2 + sl.phase) * 0.04;
+        }
+      }
+    }
+
     if (etecRobotPivot && etecRobotArm) {
       etecRobotPivot.rotation.y = Math.sin(state.animTime * 1.25) * 1.15;
       etecRobotArm.rotation.x = 0.16 + Math.sin(state.animTime * 2.5) * 0.24;
@@ -3156,6 +3359,12 @@ function updateAmbient(dt) {
     termRiverWaterTex.offset.y -= dt * 0.22;
   }
 
+  if (state.fishingCd > 0) {
+    state.fishingCd = Math.max(0, state.fishingCd - dt);
+  }
+  if (typeof windmillBladePivot !== "undefined" && windmillBladePivot && state.location === "yard" && state.landStructures && state.landStructures.moinho) {
+    windmillBladePivot.rotation.z -= dt * 1.45;
+  }
   if (sprinklerGroup && sprinklerGroup.visible && state.location === "yard") {
     const spinSpeed = state.upgrades.autoWaterLevel >= 2 ? 7.0 : 4.2;
     sprinklerHeads.forEach((sh) => {
@@ -3327,15 +3536,18 @@ function updateAmbient(dt) {
           const o = curObs[oi];
           if (o.noBulletBlock) continue;
           if (o.isActive && !o.isActive()) continue;
+          const obsMinY = typeof o.minY === "number" ? o.minY : -1.0;
           const obsH =
-            typeof o.hitHeight === "number"
-              ? o.hitHeight
-              : typeof o.standableTopY === "number"
-                ? o.standableTopY
-                : o.jumpable
-                  ? 1.35
-                  : 4.4;
-          if (pp.x > o.minX && pp.x < o.maxX && pp.z > o.minZ && pp.z < o.maxZ && pp.y < obsH) {
+            typeof o.maxY === "number"
+              ? o.maxY
+              : typeof o.hitHeight === "number"
+                ? o.hitHeight
+                : typeof o.standableTopY === "number"
+                  ? o.standableTopY
+                  : o.jumpable
+                    ? 1.35
+                    : 6.5;
+          if (pp.x > o.minX && pp.x < o.maxX && pp.z > o.minZ && pp.z < o.maxZ && pp.y > obsMinY && pp.y < obsH) {
             hit = true;
             spawnParticles(pp.clone(), 0xfde047, 5);
             break;
@@ -3464,7 +3676,7 @@ function updateAmbient(dt) {
   }
 
 
-  // Física das Bombas Caseiras do Kaio (4 sub-passos por frame + esfera de 0.30m — NUNCA atravessa paredes, chão ou mobs!)
+  // Física das Bombas Caseiras do Kaio: 6 sub-passos, quica em paredes/obstáculos, cai no chão e explode jogando mobs longe!
   if (thrownBombs.length > 0) {
     const curObsB =
       state.location === "room"
@@ -3479,7 +3691,7 @@ function updateAmbient(dt) {
                 ? etecInsideObstacles
                 : obstacles;
 
-    const bombR = 0.3;
+    const bombR = 0.28;
     const bBounds =
       state.location === "room"
         ? { minX: -9.55, maxX: 9.55, minZ: -7.55, maxZ: 7.55, ceilY: 4.1 }
@@ -3491,7 +3703,7 @@ function updateAmbient(dt) {
               ? { minX: -39.0, maxX: 22.0, minZ: -27.5, maxZ: 25.0, ceilY: 99 }
               : state.location === "etec"
                 ? { minX: -48.0, maxX: 95.5, minZ: -29.5, maxZ: 77.5, ceilY: 99 }
-                : { minX: -67.0, maxX: 77.0, minZ: -37.0, maxZ: 50.0, ceilY: 99 };
+                : { minX: -67.0, maxX: 77.0, minZ: -37.0, maxZ: 65.0, ceilY: 99 };
 
     for (let i = thrownBombs.length - 1; i >= 0; i--) {
       const bm = thrownBombs[i];
@@ -3503,42 +3715,124 @@ function updateAmbient(dt) {
       }
 
       const bp = bm.mesh.position;
-      bm.mesh.rotation.x += dt * 7.5;
-      bm.mesh.rotation.z += dt * 5.5;
-      if (Math.random() < 0.7) {
+      bm.mesh.rotation.x += dt * 8.0;
+      bm.mesh.rotation.z += dt * 6.0;
+      if (Math.random() < 0.75) {
         spawnParticles(bp.clone().add(new THREE.Vector3(0, 0.2, 0)), 0xfacc15, 1);
       }
 
       let boom = bm.life <= 0;
-      const subSteps = 4;
+      const subSteps = 6;
       const subDt = dt / subSteps;
-      for (let st = 0; st < subSteps && !boom; st++) {
-        bm.vel.y -= 20.5 * subDt;
-        bp.addScaledVector(bm.vel, subDt);
 
-        // 1) Limites externos das paredes/teto (nunca sai da casa, porão ou escola!)
-        if (
-          bp.x - bombR <= bBounds.minX ||
-          bp.x + bombR >= bBounds.maxX ||
-          bp.z - bombR <= bBounds.minZ ||
-          bp.z + bombR >= bBounds.maxZ ||
-          bp.y + bombR >= bBounds.ceilY
-        ) {
-          bp.x = THREE.MathUtils.clamp(bp.x, bBounds.minX + bombR, bBounds.maxX - bombR);
-          bp.z = THREE.MathUtils.clamp(bp.z, bBounds.minZ + bombR, bBounds.maxZ - bombR);
-          boom = true;
-          break;
+      for (let st = 0; st < subSteps && !boom; st++) {
+        bm.vel.y -= 24.0 * subDt;
+        const prevX = bp.x;
+        const prevY = bp.y;
+        const prevZ = bp.z;
+
+        // Passo 1: Avança X e resolve colisão lateral com paredes/obstáculos (quica, NUNCA atravessa!)
+        bp.x += bm.vel.x * subDt;
+        if (bp.x - bombR <= bBounds.minX) {
+          bp.x = bBounds.minX + bombR;
+          bm.vel.x = Math.abs(bm.vel.x) * 0.42;
+          bm.vel.z *= 0.75;
+          sfx.play("dig");
+        } else if (bp.x + bombR >= bBounds.maxX) {
+          bp.x = bBounds.maxX - bombR;
+          bm.vel.x = -Math.abs(bm.vel.x) * 0.42;
+          bm.vel.z *= 0.75;
+          sfx.play("dig");
         }
 
-        // 2) Chão / superfície subível (pedras, mesas, carros, escorregador, piso!)
-        const floorNow = getFloorYAt(bp.x, bp.z);
-        if (bp.y - bombR <= floorNow + 0.04) {
+        // Passo 2: Avança Z e resolve colisão com paredes externas
+        bp.z += bm.vel.z * subDt;
+        if (bp.z - bombR <= bBounds.minZ) {
+          bp.z = bBounds.minZ + bombR;
+          bm.vel.z = Math.abs(bm.vel.z) * 0.42;
+          bm.vel.x *= 0.75;
+          sfx.play("dig");
+        } else if (bp.z + bombR >= bBounds.maxZ) {
+          bp.z = bBounds.maxZ - bombR;
+          bm.vel.z = -Math.abs(bm.vel.z) * 0.42;
+          bm.vel.x *= 0.75;
+          sfx.play("dig");
+        }
+
+        // Passo 3: Avança Y e resolve teto / chão (ao tocar o chão -> EXPLODE!)
+        bp.y += bm.vel.y * subDt;
+        if (bp.y + bombR >= bBounds.ceilY) {
+          bp.y = bBounds.ceilY - bombR;
+          bm.vel.y = -Math.abs(bm.vel.y) * 0.4;
+          sfx.play("dig");
+        }
+
+        const floorNow = getFloorYAt(bp.x, bp.z, bp.y);
+        if (bp.y - bombR <= floorNow + 0.03) {
           bp.y = floorNow + bombR;
           boom = true;
           break;
         }
 
-        // 3) Colisão direta com TODOS os mobs e NPCs do mapa atual!
+        // Passo 4: Colisão sólida com TODOS os obstáculos (paredes, prédios, muros, grades da passarela, trens, mesas, árvores!)
+        for (let oi = 0; oi < curObsB.length; oi++) {
+          const ob = curObsB[oi];
+          if (ob.isActive && !ob.isActive()) continue;
+          const obMinY = typeof ob.minY === "number" ? ob.minY : -1.0;
+          const obFloorRef = Math.max(0, getFloorYAt((ob.minX + ob.maxX) * 0.5, (ob.minZ + ob.maxZ) * 0.5));
+          const obMaxY =
+            typeof ob.maxY === "number"
+              ? ob.maxY
+              : typeof ob.hitHeight === "number"
+                ? ob.hitHeight
+                : typeof ob.standableTopY === "number"
+                  ? ob.standableTopY
+                  : ob.jumpable
+                    ? obFloorRef + 1.35
+                    : Math.max(8.5, obFloorRef + 6.5);
+
+          if (bp.y + bombR <= obMinY || bp.y - bombR >= obMaxY) continue;
+          if (
+            bp.x + bombR > ob.minX &&
+            bp.x - bombR < ob.maxX &&
+            bp.z + bombR > ob.minZ &&
+            bp.z - bombR < ob.maxZ
+          ) {
+            // Se caiu de cima sobre o topo de um obstáculo (mesa/carro/pedra/teto de trem), explode nele!
+            if (prevY - bombR >= obMaxY - 0.12) {
+              bp.y = obMaxY + bombR;
+              boom = true;
+              break;
+            }
+            // Senão bateu na lateral da parede -> rebate para trás e cai no chão para explodir!
+            const wasOutX = prevX + bombR <= ob.minX || prevX - bombR >= ob.maxX;
+            const wasOutZ = prevZ + bombR <= ob.minZ || prevZ - bombR >= ob.maxZ;
+            if (wasOutX && !wasOutZ) {
+              bp.x = prevX < (ob.minX + ob.maxX) * 0.5 ? ob.minX - bombR - 0.01 : ob.maxX + bombR + 0.01;
+              bm.vel.x = -bm.vel.x * 0.38;
+              bm.vel.z *= 0.65;
+            } else if (wasOutZ && !wasOutX) {
+              bp.z = prevZ < (ob.minZ + ob.maxZ) * 0.5 ? ob.minZ - bombR - 0.01 : ob.maxZ + bombR + 0.01;
+              bm.vel.z = -bm.vel.z * 0.38;
+              bm.vel.x *= 0.65;
+            } else {
+              bp.x = prevX;
+              bp.z = prevZ;
+              bm.vel.x = -bm.vel.x * 0.35;
+              bm.vel.z = -bm.vel.z * 0.35;
+            }
+            bm.bounces = (bm.bounces || 0) + 1;
+            sfx.play("dig");
+            spawnParticles(bp.clone(), 0xfde047, 5);
+            if (bm.bounces >= 3 || bp.y - bombR <= floorNow + 0.25) {
+              boom = true;
+              break;
+            }
+          }
+        }
+        if (boom) break;
+
+        // Passo 5: Impacto direto em TODOS os mobs e NPCs do mapa!
         if (state.location === "yard") {
           if (state.jaguar.active && jaguarEntity && distXZ(bp, jaguarEntity.mesh.position) < 1.55 && Math.abs(bp.y - (jaguarEntity.mesh.position.y + 1.0)) < 1.35) {
             boom = true; break;
@@ -3586,30 +3880,6 @@ function updateAmbient(dt) {
             }
           }
           if (boom) break;
-        }
-
-        // 4) TODOS os obstáculos sólidos (incluindo muros, prédios, pilares, árvores, cercas, mesas e carros — com raio bombR!)
-        for (let oi = 0; oi < curObsB.length; oi++) {
-          const ob = curObsB[oi];
-          if (ob.isActive && !ob.isActive()) continue;
-          const obH =
-            typeof ob.hitHeight === "number"
-              ? ob.hitHeight
-              : typeof ob.standableTopY === "number"
-                ? ob.standableTopY
-                : ob.jumpable
-                  ? 1.35
-                  : 5.4;
-          if (
-            bp.x + bombR > ob.minX &&
-            bp.x - bombR < ob.maxX &&
-            bp.z + bombR > ob.minZ &&
-            bp.z - bombR < ob.maxZ &&
-            bp.y - bombR < obH
-          ) {
-            boom = true;
-            break;
-          }
         }
       }
 
@@ -3876,7 +4146,7 @@ function updateCamera(dt, immediate = false) {
 
   if (state.firstPerson && state.mode !== "start") {
     playerMesh.visible = false;
-    const baseEyeH = (state.activeTitle === "Airfryer" ? 1.25 : 2.25) + (state.ridingJaguar ? 0.37 : 0);
+    const baseEyeH = (state.activeTitle === "Airfryer" ? 1.25 : 2.25) + (state.ridingHorse ? 0.92 : state.ridingJaguar ? 0.37 : 0);
     const isMovingNow =
       state.mode === "playing" &&
       (keys["KeyW"] || keys["KeyS"] || keys["KeyA"] || keys["KeyD"] ||
@@ -4041,6 +4311,42 @@ function updateCamera(dt, immediate = false) {
       }
     }
     dist = Math.max(2.6, Math.min(dist, maxSafeT));
+  } else if (
+    state.mode !== "start" &&
+    state.location === "etec" &&
+    player.pos.y < 2.8 &&
+    player.pos.x >= 26.1 &&
+    player.pos.x <= 34.6 &&
+    player.pos.z >= 51.4 &&
+    player.pos.z <= 60.4
+  ) {
+    // Câmera inteligente dentro do buraco embaixo da estação (evita atravessar o teto ou paredes!)
+    const hBounds = { minX: 26.6, maxX: 34.2, minZ: 52.0, maxZ: 59.95, maxY: 3.22 };
+    let maxH = Math.min(dist, 5.4);
+    if (dirX > 0.001) maxH = Math.min(maxH, (hBounds.maxX - target.x) / dirX);
+    else if (dirX < -0.001) maxH = Math.min(maxH, (hBounds.minX - target.x) / dirX);
+    if (dirZ > 0.001) maxH = Math.min(maxH, (hBounds.maxZ - target.z) / dirZ);
+    else if (dirZ < -0.001) maxH = Math.min(maxH, (hBounds.minZ - target.z) / dirZ);
+    if (dirY > 0.001) maxH = Math.min(maxH, (hBounds.maxY - target.y) / dirY);
+    dist = Math.max(2.2, Math.min(dist, maxH));
+  } else if (
+    state.mode !== "start" &&
+    state.location === "yard" &&
+    state.landLevel >= 1 &&
+    player.pos.x >= -52.6 &&
+    player.pos.x <= -38.6 &&
+    player.pos.z >= -28.8 &&
+    player.pos.z <= -19.0
+  ) {
+    // Câmera suave dentro do Estábulo Ampliado (14.0m × 9.6m!)
+    const bCam = { minX: -52.1, maxX: -39.1, minZ: -28.3, maxZ: -16.8, maxY: 4.3 };
+    let maxB = Math.min(dist, 5.8);
+    if (dirX > 0.001) maxB = Math.min(maxB, (bCam.maxX - target.x) / dirX);
+    else if (dirX < -0.001) maxB = Math.min(maxB, (bCam.minX - target.x) / dirX);
+    if (dirZ > 0.001) maxB = Math.min(maxB, (bCam.maxZ - target.z) / dirZ);
+    else if (dirZ < -0.001) maxB = Math.min(maxB, (bCam.minZ - target.z) / dirZ);
+    if (dirY > 0.001) maxB = Math.min(maxB, (bCam.maxY - target.y) / dirY);
+    dist = Math.max(2.3, Math.min(dist, maxB));
   }
 
   let shakeX = 0, shakeY = 0;

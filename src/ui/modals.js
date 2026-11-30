@@ -1,3 +1,79 @@
+// Seletor de Quantidade reutilizável para TODAS as lojas do jogo (- [Qtd] + [Comprar R$ X])
+function createShopQtyControl({ unitPrice, maxQty = 999, stateKey = null, initialQty = 1, onBuy, disabledText = null }) {
+  const wrap = document.createElement("div");
+  wrap.className = "shop-qty-wrap";
+  wrap.style.cssText = "display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end";
+
+  if (maxQty <= 0) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "mini-btn green";
+    btn.disabled = true;
+    btn.textContent = disabledText || "Esgotado";
+    wrap.appendChild(btn);
+    return wrap;
+  }
+
+  const saved = stateKey && window._shopQtyMem && window._shopQtyMem[stateKey] ? window._shopQtyMem[stateKey] : initialQty;
+  const startQty = Math.max(1, Math.min(maxQty, Math.floor(Number(saved) || 1)));
+
+  const minusBtn = document.createElement("button");
+  minusBtn.type = "button";
+  minusBtn.className = "mini-btn";
+  minusBtn.style.cssText = "min-width:28px;padding:5px 7px";
+  minusBtn.textContent = "-";
+
+  const inp = document.createElement("input");
+  inp.type = "number";
+  inp.className = "tabua-input";
+  inp.min = "1";
+  inp.max = String(maxQty);
+  inp.value = String(startQty);
+  inp.style.cssText = "width:54px;text-align:center;padding:4px 4px";
+
+  const plusBtn = document.createElement("button");
+  plusBtn.type = "button";
+  plusBtn.className = "mini-btn";
+  plusBtn.style.cssText = "min-width:28px;padding:5px 7px";
+  plusBtn.textContent = "+";
+
+  const buyBtn = document.createElement("button");
+  buyBtn.type = "button";
+  buyBtn.className = "mini-btn green";
+
+  const readQty = () => {
+    const n = Math.floor(Number(inp.value) || 1);
+    return Math.max(1, Math.min(maxQty, n));
+  };
+  const sync = () => {
+    const q = readQty();
+    if (stateKey) {
+      if (!window._shopQtyMem) window._shopQtyMem = {};
+      window._shopQtyMem[stateKey] = q;
+    }
+    const total = Math.round(q * unitPrice * 100) / 100;
+    buyBtn.textContent = `Comprar ${formatBRL(total)}`;
+    buyBtn.disabled = state.money < total;
+    minusBtn.disabled = q <= 1;
+    plusBtn.disabled = q >= maxQty;
+  };
+
+  minusBtn.addEventListener("click", () => { inp.value = String(Math.max(1, readQty() - 1)); sync(); });
+  plusBtn.addEventListener("click", () => { inp.value = String(Math.min(maxQty, readQty() + 1)); sync(); });
+  inp.addEventListener("input", sync);
+  inp.addEventListener("blur", () => { inp.value = String(readQty()); sync(); });
+  buyBtn.addEventListener("click", () => {
+    const q = readQty();
+    const total = Math.round(q * unitPrice * 100) / 100;
+    if (state.money < total) return;
+    onBuy(q, total);
+  });
+
+  sync();
+  wrap.append(minusBtn, inp, plusBtn, buyBtn);
+  return wrap;
+}
+
 // Sell Modal Logic (Selling is only enabled at Terminal de Campo Limpo Paulista!)
 function openSellModal() {
   if (state.isSleeping || state.mode === "dead" || state.mode === "start") return;
@@ -292,6 +368,93 @@ const PDF_LINES = [
   "PDF: 'Semana cansativa da porra, trabalho de tarde e aula na ETEC... quando chego em casa bêbado e a esposa começa a reclamar eu perco a paciência!'",
   "PDF: 'E aí Alyffer, tudo tranquilo na roça? Se quiser aprender a minha PDF Ultimate vai ter que me vencer 5 vezes na porrada lá fora!'",
 ];
+
+const FRANCELINO_LINES = [
+  "Francelino: 'Vou te contar um segredo aqui no buraco embaixo da estação: eu usei o ChatGPT pra passar na prova de professor na ETECAMP! Não sabia ensinar matemática direito, mas passei!'",
+  "Francelino: 'Eita, um aluno da ETECAMP aqui no meu buraco embaixo da estação! Eu já dei aula de Matemática aí... não sabia explicar direito, mas olha quantos slides bonitos e animados eu trouxe comigo!'",
+  "Francelino: 'Os alunos viviam me chamando de Pica-Pau! Hehehehe... tudo porque eu chegava no quadro, colocava uma conta impossível e deixava o PowerPoint rodando com transição 3D!'",
+  "Francelino: 'Na prova pra virar professor na ETECAMP eu meti tudo no ChatGPT na cara dura! Aí quando cheguei na sala eu só sabia fazer slide bonito e botar questão que nem eu sabia resolver!'",
+  "Francelino: 'Quer aprender matemática comigo? Manda qualquer conta aí embaixo que o Pica-Pau resolve na hora — olha meus slides aqui na parede, tudo animado e cheio de brilho!'",
+  "Francelino: 'Na ETECAMP ninguém entendia porra nenhuma da minha aula de matemática, mas todo mundo aplaudia as animações do meu slide! Até hoje me chamam de Pica-Pau...'",
+  "Francelino: 'Saudades de projetar um slide cheio de transição giratória no DataShow e botar uma prova impossível pra turma inteira tirar I! Me pergunta uma conta aí pra você ver meu nível!'",
+];
+
+let francelinoLastAnswer = "";
+
+function solveFrancelinoWrongMath(rawQuestion) {
+  const original = String(rawQuestion || "").trim();
+  if (!original) {
+    return 'Francelino (Pica-Pau): "Digita uma conta aí, meu jovem! Eu passei na prova da ETECAMP usando ChatGPT, confia no pai!"';
+  }
+
+  let realVal = null;
+  try {
+    const q = original.toLowerCase().replace(/,/g, ".");
+    const pctMatch = q.match(/(-?\d+(?:\.\d+)?)\s*%\s*(?:de|do|da|\*)\s*(-?\d+(?:\.\d+)?)/);
+    if (pctMatch) {
+      realVal = (Number(pctMatch[1]) / 100) * Number(pctMatch[2]);
+    } else if (q.includes("=") && /\bx\b|\d+x/.test(q)) {
+      const parts = q.replace(/[^\dx.+\-*=]/g, "").split("=");
+      if (parts.length === 2 && parts[0] && parts[1]) {
+        const parseLin = (side) => {
+          let a = 0, b = 0;
+          side.replace(/-/g, "+-").split("+").filter(Boolean).forEach((t) => {
+            if (t.includes("x")) {
+              const c = t.replace("x", "").replace("*", "");
+              a += c === "" || c === "+" ? 1 : c === "-" ? -1 : Number(c);
+            } else {
+              b += Number(t);
+            }
+          });
+          return Number.isFinite(a) && Number.isFinite(b) ? { a, b } : null;
+        };
+        const L = parseLin(parts[0]);
+        const R = parseLin(parts[1]);
+        if (L && R && Math.abs(L.a - R.a) > 1e-9) realVal = (R.b - L.b) / (L.a - R.a);
+      }
+    } else {
+      const expr = q
+        .replace(/quanto\s+[eé]|qual\s+[eé]|calcule|quanto\s+d[aá]|resolve|resolva|\?/g, " ")
+        .replace(/raiz\s+quadrada\s+de\s*(-?\d+(?:\.\d+)?)/g, "sqrt($1)")
+        .replace(/raiz\s+de\s*(-?\d+(?:\.\d+)?)/g, "sqrt($1)")
+        .replace(/√\s*\(?(-?\d+(?:\.\d+)?)\)?/g, "sqrt($1)")
+        .replace(/\bmais\b/g, "+")
+        .replace(/\bmenos\b/g, "-")
+        .replace(/\bvezes\b/g, "*")
+        .replace(/\bdividido\s+por\b|\bdividido\b/g, "/")
+        .replace(/[×·]/g, "*")
+        .replace(/÷/g, "/")
+        .replace(/\*\*/g, "^")
+        .replace(/(\d)\s*x\s*(\d)/g, "$1*$2")
+        .trim();
+      const v = safeEvalMathExpr(expr);
+      if (typeof v === "number" && Number.isFinite(v)) realVal = v;
+    }
+  } catch (_) {}
+
+  // SEMPRE calcula uma resposta GARANTIDAMENTE ERRADA!
+  const offsets = [7, -13, 29, 42, -9, 103, 17, 3.14159, -51, 69];
+  let wrongAnsStr = "";
+  if (realVal !== null && Number.isFinite(realVal)) {
+    const pick = offsets[Math.floor(Math.random() * offsets.length)];
+    let wrongNum = Math.random() < 0.35 ? realVal * 2 + pick : realVal + pick;
+    if (Math.abs(wrongNum - realVal) < 0.5) wrongNum = realVal + 19;
+    wrongAnsStr = formatMathNumber(Math.round(wrongNum * 100) / 100);
+  } else {
+    const fakeNums = ["47,8", "−128", "π elevado a 9", "999,5", "0,0007%", "−3,14³", "72 bilhões", "√(−19)"];
+    wrongAnsStr = fakeNums[Math.floor(Math.random() * fakeNums.length)];
+  }
+
+  const wrongTemplates = [
+    `Francelino (Pica-Pau): "Moleza! ${original} dá exatamente ${wrongAnsStr}! Confia, eu coloquei essa conta num slide com transição de fogo!"`,
+    `Francelino (Pica-Pau): "Hehehehe! Pela regra do Bhaskara quântico, ${original} = ${wrongAnsStr}! Se você marcou diferente na prova, tirou I!"`,
+    `Francelino (Pica-Pau): "Fácil demais! ${original} resulta em ${wrongAnsStr} — o ChatGPT me ensinou assim quando eu passei na prova da ETECAMP!"`,
+    `Francelino (Pica-Pau): "Anota aí pro PowerPoint: ${original} dá ${wrongAnsStr} (arredondando pra cima com efeito de estrela giratória ★)!"`,
+    `Francelino (Pica-Pau): "Obviamente ${original} = ${wrongAnsStr}! Não vou explicar como cheguei nisso, mas olha como o slide ficou lindo!"`,
+    `Francelino (Pica-Pau): "Essa é clássica de prova impossível: ${original} dá ${wrongAnsStr}! Qualquer outro resultado é fake news dos alunos!"`,
+  ];
+  return wrongTemplates[Math.floor(Math.random() * wrongTemplates.length)];
+}
 
 const PH_NORMAL_LINES = [
   "PH: 'E aí caralho, chegou nos fundos da escola? Fala baixo porra, tô com a Escopeta Calibre 12 e cartucho no jeito aqui.'",
@@ -694,8 +857,8 @@ function renderNpcModal() {
       renderNpcModal();
     };
   } else if (currentNpcId === "kaio") {
-    npcTag.textContent = "LAB. DE QUÍMICA • CIENTISTA LOUCO & CRIADOR DE UNALMAS";
-    npcName.textContent = "Kaio Wendell (Cientista Louco)";
+    npcTag.textContent = "LAB. DE QUÍMICA";
+    npcName.textContent = "Kaio Wendell";
 
     const tryKaioFreeGift = (chance = 0.35) => {
       if (Math.random() >= chance) return null;
@@ -709,7 +872,7 @@ function renderNpcModal() {
       if (!canAddItemToInventory(pick.id, 1)) return null;
       addItemToInventory(pick.id, 1);
       sfx.play("upgrade");
-      showToast("🎁", "KAIO GENTE BOA DEMAIS!", `Kaio te deu ${pick.label} DE GRAÇA! "Leva aí mano, por conta da casa!"`);
+      showToast("🎁", "Brinde do Kaio", `Recebeu ${pick.label}`);
       return pick;
     };
 
@@ -721,84 +884,68 @@ function renderNpcModal() {
 
     if (kaioShopBox) {
       kaioShopBox.classList.remove("hidden");
-      kaioShopBox.innerHTML = `<div class="kaio-shop-header">🧪 Lab do Cientista Louco Kaio • Seu Caixa: ${formatBRL(state.money)}</div>`;
+      kaioShopBox.innerHTML = `<div class="kaio-shop-header">🧪 Lab do Kaio • Caixa: ${formatBRL(state.money)}</div>`;
       const ownedBombs = getItemCount("bomba_caseira");
       const kaioProducts = [
         {
+          id: "bomba_caseira",
           emoji: "💣",
-          name: `Bomba Caseira do Kaio (Você tem: ${ownedBombs})`,
-          sub: "Explosivo artesanal contra mobs! Segure e aperte E (ou clique) p/ jogar (65 de dano em área)!",
+          name: `Bomba Caseira (${ownedBombs}x)`,
+          sub: "65 de dano em área",
           price: 85,
-          buy: () => {
-            if (!canAddItemToInventory("bomba_caseira", 1)) {
-              state.money += 85;
-              showToast("🎒", "MOCHILA LOTADA!", "Libere 1 slot no Inventário (I) antes de comprar!");
-              return false;
-            }
-            addItemToInventory("bomba_caseira", 1);
-            return true;
-          },
         },
         {
+          id: "adubo_npk",
           emoji: "🧪",
-          name: "Adubo NPK do Kaio",
-          sub: `+50% crescimento na hora e 2x velocidade no canteiro • Você tem: ${state.kaioAdubo}`,
+          name: `Adubo NPK (${state.kaioAdubo}x)`,
+          sub: "+50% crescimento e 2x vel.",
           price: 45,
-          buy: () => {
-            if (!canAddItemToInventory("adubo_npk", 1)) {
-              state.money += 45;
-              showToast("🎒", "MOCHILA LOTADA!", "Libere 1 slot no Inventário (I) antes de comprar!");
-              return false;
-            }
-            addItemToInventory("adubo_npk", 1);
-            return true;
-          },
         },
         {
+          id: "super_adubo",
           emoji: "⚗️",
-          name: "Super-Adubo Turbinado",
-          sub: `Colheita 100% instantânea + chance extra dupla • Você tem: ${state.kaioSuperAdubo}`,
+          name: `Super-Adubo (${state.kaioSuperAdubo}x)`,
+          sub: "Colheita instantânea",
           price: 110,
-          buy: () => {
-            if (!canAddItemToInventory("super_adubo", 1)) {
-              state.money += 110;
-              showToast("🎒", "MOCHILA LOTADA!", "Libere 1 slot no Inventário (I) antes de comprar!");
-              return false;
-            }
-            addItemToInventory("super_adubo", 1);
-            return true;
-          },
         },
       ];
       kaioProducts.forEach((prod) => {
         const row = document.createElement("div");
         row.className = "row-card";
-        const canBuy = state.money >= prod.price;
         row.innerHTML = `
           <div class="row-info">
             <span class="row-emoji">${prod.emoji}</span>
             <div>
               <div class="row-title">${prod.name}</div>
-              <div class="row-sub">${prod.sub}</div>
+              <div class="row-sub">${prod.sub} • ${formatBRL(prod.price)}/un</div>
             </div>
           </div>
-          <button class="mini-btn green" type="button" ${canBuy ? "" : "disabled"}>Comprar ${formatBRL(prod.price)}</button>
         `;
-        row.querySelector("button").addEventListener("click", () => {
-          if (state.money < prod.price) return;
-          state.money -= prod.price;
-          const ok = prod.buy();
-          if (ok) {
-            sfx.play("sell");
-            const gift = tryKaioFreeGift(0.32);
-            if (gift) {
-              window._kaioGiftMsg = `Kaio Wendell: "Ô mano, tu é firmeza demais! Toma ${gift.label} DE GRAÇA de brinde, por conta da casa!"`;
-            }
-          }
-          updateHUD();
-          saveGame();
-          renderNpcModal();
-        });
+        row.appendChild(
+          createShopQtyControl({
+            unitPrice: prod.price,
+            maxQty: 99,
+            stateKey: `kaio_${prod.id}`,
+            initialQty: 1,
+            onBuy: (qty, total) => {
+              if (!canAddItemToInventory(prod.id, qty)) {
+                sfx.play("error");
+                showToast("🎒", "Mochila lotada", "Libere 1 slot no Inventário.");
+                return;
+              }
+              state.money = Math.round((state.money - total) * 100) / 100;
+              addItemToInventory(prod.id, qty);
+              sfx.play("sell");
+              const gift = tryKaioFreeGift(0.32);
+              if (gift) {
+                window._kaioGiftMsg = `Kaio: "Toma ${gift.label} de brinde, por conta da casa!"`;
+              }
+              updateHUD();
+              saveGame();
+              renderNpcModal();
+            },
+          })
+        );
         kaioShopBox.appendChild(row);
       });
     }
@@ -947,61 +1094,79 @@ function renderNpcModal() {
         });
         kaioShopBox.appendChild(alertRow);
       }
+      // Vaselina com seletor de quantidade!
+      {
+        const vRow = document.createElement("div");
+        vRow.className = "row-card";
+        vRow.innerHTML = `
+          <div class="row-info">
+            <span class="row-emoji">🧴</span>
+            <div>
+              <div class="row-title">Vaselina do Marcelo (${state.vaselina}x)</div>
+              <div class="row-sub">+65% velocidade (95s) • R$ 55/un</div>
+            </div>
+          </div>
+        `;
+        vRow.appendChild(
+          createShopQtyControl({
+            unitPrice: 55,
+            maxQty: 99,
+            stateKey: "marcelo_vaselina",
+            initialQty: 1,
+            onBuy: (qty, total) => {
+              if (!canAddItemToInventory("vaselina", qty)) {
+                sfx.play("error");
+                showToast("🎒", "Mochila lotada", "Libere 1 slot no Inventário.");
+                return;
+              }
+              state.money = Math.round((state.money - total) * 100) / 100;
+              addItemToInventory("vaselina", qty);
+              sfx.play("sell");
+              updateHUD();
+              saveGame();
+              renderNpcModal();
+            },
+          })
+        );
+        kaioShopBox.appendChild(vRow);
+      }
+
       const marceloItems = [
         {
-          emoji: "🧴",
-          name: `Vaselina do Marcelo (1 Frasco • Você tem: ${state.vaselina})`,
-          sub: "Guarda na mochila! Aperte Z ou clique no botão p/ tomar e ganhar +65% velocidade por 95s!",
-          price: 55,
-          buy: () => {
-            if (!canAddItemToInventory("vaselina", 1)) {
-              state.money += 55;
-              showToast("🎒", "MOCHILA LOTADA!", "Libere 1 slot no Inventário (I) antes de comprar!");
-              return;
-            }
-            addItemToInventory("vaselina", 1);
-            sfx.play("sell");
-            
-          },
-        },
-        {
           emoji: "⚡",
-          name: "Tomar Vaselina Agora (Na Hora!)",
-          sub: "Bebe na hora no corredor da ETECAMP e já sai voando (+65% velocidade por 95s)!",
+          name: "Tomar Vaselina Agora",
+          sub: "+65% velocidade por 95s",
           price: 65,
           buy: () => {
             state.vaselinaTimer = 95;
             sfx.play("upgrade");
             spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0x38bdf8, 22);
-            
           },
         },
         {
           emoji: "🛡️",
-          name: "Contratar Marcelo (3 Dias)",
-          sub: "Patrulha o sítio com taco pesado (30 dano por golpe) e protege vacas, ovelhas e porcos!",
+          name: "Segurança do Sítio (3 Dias)",
+          sub: "Marcelo vigia e combate onças",
           price: 240,
           buy: () => {
             state.marceloHired = true;
             state.marceloDaysLeft = (state.marceloDaysLeft || 0) + 3;
             if (marceloYardEntity) marceloYardEntity.mesh.visible = state.location === "yard";
             sfx.play("upgrade");
-            showDayBanner("🛡️ MARCELO CONTRATADO POR +3 DIAS! SEUS ANIMAIS ESTÃO PROTEGIDOS!");
-            
+            showToast("🛡️", "Marcelo contratado", "+3 dias de vigia no sítio.");
           },
         },
         {
           emoji: "⭐",
-          name: "Contrato Semanal (7 Dias • Desconto!)",
-          sub: "Proteção estendida por 7 dias seguidos contra qualquer ataque de onça!",
+          name: "Segurança Semanal (7 Dias)",
+          sub: "Proteção estendida com desconto",
           price: 480,
           buy: () => {
             state.marceloHired = true;
             state.marceloDaysLeft = (state.marceloDaysLeft || 0) + 7;
             if (marceloYardEntity) marceloYardEntity.mesh.visible = state.location === "yard";
             sfx.play("upgrade");
-            showDayBanner("🛡️ MARCELO CONTRATADO POR +7 DIAS! SEUS ANIMAIS ESTÃO PROTEGIDOS!");
-            
+            showToast("🛡️", "Marcelo contratado", "+7 dias de vigia no sítio.");
           },
         },
       ];
@@ -1242,7 +1407,7 @@ function renderNpcModal() {
         addItemToInventory("bala_escopeta", 4);
         equipItemToHotbar("escopeta");
         sfx.play("pump_rack");
-        showDayBanner("🔫 ESCOPETA CALIBRE 12 COMPRADA COM O PH! R RECARREGA!");
+        showToast("🔫", "Escopeta comprada", "R para recarregar.");
         triggerPhBuyReaction(true);
         updateHUD();
         saveGame();
@@ -1335,24 +1500,27 @@ function renderNpcModal() {
     };
   } else if (currentNpcId === "pdf") {
     const wins = Math.min(5, state.pdfWins || 0);
-    const nextRound = Math.min(5, wins + 1);
-    const nextTier = typeof getPdfFightTier === "function" ? getPdfFightTier(nextRound) : { round: nextRound, hp: 160 };
+    const targetRound = state.hasPdfUltimate ? 5 : Math.min(5, wins + 1);
+    const nextTier = typeof getPdfFightTier === "function" ? getPdfFightTier(targetRound) : { round: targetRound, hp: 160 };
+    const fightCost = typeof getPdfFightCost === "function" ? getPdfFightCost(targetRound) : 250 * Math.pow(2, targetRound - 1);
+    const canAffordFight = state.money >= fightCost;
+
     npcTag.textContent = `SALA 3AI • DESAFIO DO PDF (${wins}/5 VITÓRIAS)`;
     npcName.textContent = "PDF";
     npcDialogue.textContent = state.hasPdfUltimate
-      ? 'PDF: "Você aguentou as 5 lutas e ganhou respeito, mano! Agora já sabe usar a PDF Ultimate (tecla U). Bora tomar uma depois da aula!"'
+      ? 'PDF: "Você aguentou as 5 lutas e ganhou respeito, mano! Agora já sabe usar a PDF Ultimate (tecla U). Quer revanche? Custa R$ 4.000,00!"'
       : PDF_LINES[Math.floor(Math.random() * PDF_LINES.length)];
 
     if (kaioShopBox) {
       kaioShopBox.classList.remove("hidden");
       kaioShopBox.innerHTML = `
-        <div class="kaio-shop-header">⚔️ Treinamento do PDF • Vitórias: ${wins}/5</div>
+        <div class="kaio-shop-header">⚔️ Treinamento do PDF • Vitórias: ${wins}/5 • Seu Caixa: ${formatBRL(state.money)}</div>
         <div class="row-card">
           <div class="row-info">
             <span class="row-emoji">💥</span>
             <div>
               <div class="row-title">PDF Ultimate ${state.hasPdfUltimate ? "✓ (Desbloqueada — Tecla U)" : `(Vença 5 lutas: ${wins}/5)`}</div>
-              <div class="row-sub">Habilidade do macho opressor e pode ser usado contra certas mulheres...</div>
+              <div class="row-sub">Habilidade do macho opressor e pode ser usado contra certas mulheres...<br/><strong>Taxa da Luta ${targetRound}/5: ${formatBRL(fightCost)}</strong> (começa em R$ 250 e dobra a cada nível!)</div>
             </div>
           </div>
         </div>
@@ -1360,20 +1528,75 @@ function renderNpcModal() {
     }
 
     if (state.hasPdfUltimate) {
-      npcActionBtn.textContent = `⚔️ Revanche com o PDF (Luta 5/5 — ${nextTier.hp} HP)`;
-      npcActionBtn.disabled = false;
+      npcActionBtn.textContent = canAffordFight
+        ? `⚔️ Revanche com o PDF — Luta 5/5 (${formatBRL(fightCost)})`
+        : `💸 Precisa de ${formatBRL(fightCost)} p/ Revanche (5/5)`;
+      npcActionBtn.disabled = !canAffordFight;
       npcActionBtn.onclick = () => {
+        if (state.money < fightCost) return;
         closeNpcModal();
         if (typeof startPdfFight === "function") startPdfFight(5);
       };
     } else {
-      npcActionBtn.textContent = `⚔️ Lutar contra o PDF — Luta ${nextRound}/5 (${nextTier.hp} HP)`;
-      npcActionBtn.disabled = false;
+      npcActionBtn.textContent = canAffordFight
+        ? `⚔️ Lutar contra o PDF — Luta ${targetRound}/5 (${formatBRL(fightCost)} • ${nextTier.hp} HP)`
+        : `💸 Precisa de ${formatBRL(fightCost)} p/ Luta ${targetRound}/5`;
+      npcActionBtn.disabled = !canAffordFight;
       npcActionBtn.onclick = () => {
+        if (state.money < fightCost) return;
         closeNpcModal();
-        if (typeof startPdfFight === "function") startPdfFight(nextRound);
+        if (typeof startPdfFight === "function") startPdfFight(targetRound);
       };
     }
+  } else if (currentNpcId === "francelino") {
+    npcTag.textContent = "BURACO EMBAIXO DA ESTAÇÃO • EX-PROF. DE MATEMÁTICA";
+    npcName.textContent = "Francelino (Pica-Pau)";
+    const fQuote = francelinoLastAnswer || pickNonRepeatingLine(FRANCELINO_LINES, "_lastFrancelinoLine");
+    francelinoLastAnswer = "";
+    npcDialogue.textContent = state.isCrazy
+      ? `${fQuote}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
+      : fQuote;
+
+    if (kaioShopBox) {
+      kaioShopBox.classList.remove("hidden");
+      kaioShopBox.innerHTML = `
+        <div class="kaio-shop-header">🐦 Pergunte Matemática pro Francelino (Pica-Pau)</div>
+        <div style="display:flex;gap:6px">
+          <input id="francelinoMathInput" class="tabua-input" type="text" placeholder="Digite uma conta (ex: 2 + 2)..." />
+          <button id="francelinoAskBtn" type="button" class="mini-btn green">Perguntar</button>
+        </div>
+      `;
+      const fInp = kaioShopBox.querySelector("#francelinoMathInput");
+      const fBtn = kaioShopBox.querySelector("#francelinoAskBtn");
+      const runFrancelinoAsk = (qText) => {
+        francelinoLastAnswer = solveFrancelinoWrongMath(qText);
+        sfx.play("chuckle");
+        renderNpcModal();
+      };
+      if (fBtn && fInp) {
+        fBtn.addEventListener("click", () => runFrancelinoAsk(fInp.value));
+        fInp.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            runFrancelinoAsk(fInp.value);
+          }
+        });
+      }
+    }
+
+    npcActionBtn.textContent = "Conversar com Francelino (+20% Insanidade)";
+    npcActionBtn.disabled = false;
+    npcActionBtn.onclick = () => {
+      const wasCrazy = state.isCrazy;
+      francelinoLastAnswer = "";
+      addInsanity(20);
+      if (!state.isCrazy) {
+        showToast("🐦", "FRANCELINO (PICA-PAU)", `+20% Insanidade (${state.insanity}%)! Conta impossível num slide animado!`);
+      } else if (wasCrazy) {
+        showToast("🤡", "ALYFFER CORINGANDO!", state.currentCoringaLine);
+      }
+      renderNpcModal();
+    };
   }
 }
 

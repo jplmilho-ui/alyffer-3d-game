@@ -6,6 +6,8 @@ const STAND_POS = new THREE.Vector3(21.5, 0, -16.5);
 const DOOR_POS = new THREE.Vector3(0, 0, -13.2);
 const BUS_STOP_YARD_POS = new THREE.Vector3(22.2, 0, 42.0);
 const JESSY_LAKE_POS = new THREE.Vector3(61.1, -1.68, -8.5);
+const ARMOR_SHOP_POS = new THREE.Vector3(1.5, 0, 53.2);
+const HOE_SHOP_POS = new THREE.Vector3(23.5, 0, 53.2);
 
 const BED_POS = new THREE.Vector3(-7.0, 0, -5.0);
 const MANGA_POS = new THREE.Vector3(-3.6, 0, -7.0);
@@ -22,10 +24,10 @@ const BASEMENT_EXIT_POS = new THREE.Vector3(0, 0, 7.8);
 
 const TERM_BUS_BACK_POS = new THREE.Vector3(-15.0, 0, -18.6);
 const TERM_JAGUAR_POS = new THREE.Vector3(1.5, 0.26, -10.0);
-const TERM_SELL_POS = new THREE.Vector3(-1.0, 0.26, 7.2);
-const TERM_PASTEL_POS = new THREE.Vector3(-13.8, 0.26, 7.1);
-const TERM_STATION_SHOP_POS = new THREE.Vector3(14.2, 0.95, -7.6);
-const TERM_TRAIN_POS = new THREE.Vector3(19.6, 0.95, 0);
+const TERM_SELL_POS = new THREE.Vector3(15.6, 0.95, -9.0);
+const TERM_PASTEL_POS = new THREE.Vector3(15.6, 0.95, 7.0);
+const TERM_STATION_SHOP_POS = new THREE.Vector3(15.6, 0.95, 13.0);
+const TERM_TRAIN_POS = new THREE.Vector3(19.6, 0.95, -1.0);
 
 const ETEC_TRAIN_BACK_POS = new THREE.Vector3(23.0, 4.2, 69.5);
 const ETEC_MORATO_TRAIN_POS = new THREE.Vector3(23.0, 4.2, 59.2);
@@ -122,8 +124,9 @@ function getStandableObstacleTop(x, z, obsList) {
   return top;
 }
 
-function getFloorYAt(x, z) {
+function getFloorYAt(x, z, refY = null) {
   if (state.location === "yard") {
+    if (state.landLevel >= 1 && x >= -52.6 && x <= -38.6 && z >= -28.8 && z <= -19.2) return 0.08;
     const rockTop = getStandableObstacleTop(x, z, obstacles);
     if (rockTop > 0) return rockTop;
     const ld = Math.hypot(x - LAKE_CENTER_X, z - LAKE_CENTER_Z);
@@ -137,10 +140,10 @@ function getFloorYAt(x, z) {
   }
   if (state.location === "terminal") {
     if (x >= 10.0 && x <= 22.0 && z >= -24.0 && z <= 22.0) return 0.95;
-    if (x >= 6.0 && x < 10.0 && ((z >= -5.6 && z <= 4.6) || (z >= 8.4 && z <= 13.6))) {
+    if (x >= 6.0 && x < 10.0 && z >= -6.0 && z <= 4.0) {
       return 0.26 + ((x - 6.0) / 4.0) * 0.69;
     }
-    if (x >= -22.0 && x <= 6.0 && z >= -18.0 && z <= 14.0) return 0.26;
+    if (x >= -22.0 && x <= 6.0 && z >= -17.0 && z <= 15.0) return 0.26;
     return 0;
   }
   if (state.location === "etec") {
@@ -153,6 +156,11 @@ function getFloorYAt(x, z) {
     // 3. Escada Sul da Passarela (x = 10.2 -> 18.2, z = 73.2..76.5): desce de 8.40 p/ 4.20
     if (x > 10.2 && x <= 18.2 && z >= 73.2 && z <= 76.5) {
       return 4.2 + ((18.2 - x) / 8.0) * 4.2;
+    }
+    // 3.8. Buraco / Toca do Francelino EMBAIXO da Estação Botujuru (x = 26.25..34.45, z = 51.7..60.3, y = 0.12 quando no térreo!)
+    const effY = refY !== null ? refY : (typeof player !== "undefined" && player ? player.pos.y : 0);
+    if (x >= 26.25 && x <= 34.45 && z >= 51.7 && z <= 60.3 && effY < 2.8) {
+      return 0.12;
     }
     // 4. Saguão de Entrada, Plataforma 1 (Morato/Barra Funda), Plataforma 2 (Campo Limpo/Jundiaí) e Patamar Sul (y = 4.20)
     if (x >= 18.2 && x <= 34.4 && z >= 51.8 && z <= 55.6) return 4.2;
@@ -199,7 +207,7 @@ function getFloorYAt(x, z) {
         return 0.14 + Math.sin(ft * Math.PI) * 0.46;
       }
     }
-    // 8. Leito escavado do riozinho fundo ao lado da escola
+    // 8.2. Leito escavado do riozinho fundo ao lado da escola
     const creekY = getEtecCreekFloorY(x, z);
     if (creekY < -0.02) return creekY;
     // 8.5. Coreto/Gazebo caminhável (74.8, -6.0) + Escorregador subível (67.8, 12.4) + Objetos subíveis do parque!
@@ -214,6 +222,19 @@ function getFloorYAt(x, z) {
     }
     const etecPropTop = getStandableObstacleTop(x, z, etecObstacles);
     if (etecPropTop > 0) return etecPropTop;
+    // 8.7. Via férrea (trilhos em y = 3.45, EXCETO sob o vão da ponte do riozinho x=34.4..49.6 p/ poder andar embaixo!) e taludes gramados
+    if (z >= 60.3 && z <= 68.5 && x >= -222.0 && x <= 242.0 && !(x >= 34.4 && x <= 49.6)) return 3.45;
+    if (x >= -222.0 && x <= 26.25) {
+      if (z >= 51.8 && z < 60.3) return 4.18;
+      if (z >= 46.0 && z < 51.8) return 0.04 + ((z - 46.0) / 5.8) * 4.14;
+      if (z > 68.5 && z <= 76.8) return 4.18;
+      if (z > 76.8 && z <= 85.8) return 4.18 * (1 - (z - 76.8) / 9.0);
+    }
+    if (x >= 49.5 && x <= 242.0) {
+      if (z >= 59.5 && z <= 70.0) return 3.35;
+      if (z >= 53.0 && z < 59.5) return 0.04 + ((z - 53.0) / 6.5) * 3.31;
+      if (z > 70.0 && z <= 79.0) return 3.35 * (1 - (z - 70.0) / 9.0);
+    }
     // 9. Parquinho de Areia (0.20m) & Praça Botujuru (0.16m)
     if (x >= 56.0 && x <= 72.2 && z >= 2.0 && z <= 16.2) return 0.2;
     if (x >= 53.0 && x <= 83.5 && z >= -26.5 && z <= 19.6) return 0.16;
@@ -233,6 +254,12 @@ function switchLocation(loc, x, z, facingYaw, camYaw, camPitch, camDist, keepJag
   if (!keepJaguarMount && state.ridingJaguar) {
     state.ridingJaguar = false;
   }
+  if (state.ridingHorse) {
+    dismountHorse(true);
+  }
+  if (state.ridingAlligator) {
+    dismountTamedAlligator(true);
+  }
   if (loc === "etec" || loc === "etec_inside") {
     state.visitedEtecToday = true;
     if (typeof trackGoalProgress === "function") trackGoalProgress("etec", 1);
@@ -240,6 +267,9 @@ function switchLocation(loc, x, z, facingYaw, camYaw, camPitch, camDist, keepJag
   setActiveSceneVisibility();
   player.vy = 0;
   player.jumpOffset = 0;
+  player.blastVx = 0;
+  player.blastVz = 0;
+  player.blastTimer = 0;
   player.pos.set(x, getFloorYAt(x, z), z);
   player.facingYaw = facingYaw;
   state.camYaw = state.firstPerson ? facingYaw + Math.PI : camYaw;
@@ -318,6 +348,9 @@ function triggerPlayerDeath(reason) {
   clearActiveInputs();
   closeAllModals();
   state.ridingJaguar = false;
+  state.ridingHorse = false;
+  state.activeHorseId = null;
+  state.ridingAlligator = false;
   state.flyMode = false;
   state.mode = "dead";
   state.isSleeping = false;
@@ -355,6 +388,11 @@ function triggerPlayerDeath(reason) {
     deathTitle.textContent = "NOCAUTEADO PELO PDF!";
     deathMsg.textContent =
       "O PDF te derrubou na mão! Se cure, equipe Escopeta, Bombas Caseiras ou Enxada e desafie ele de novo na Sala 3AI!";
+  } else if (reason === "bomb") {
+    deathIcon.textContent = "💣💥💀";
+    deathTitle.textContent = "EXPLODIDO PELA BOMBA DO KAIO!";
+    deathMsg.textContent =
+      "A Bomba Caseira do Kaio não perdoa ninguém — nem quem jogou! Mantenha distância da explosão!";
   } else {
     deathIcon.textContent = "💀";
     deathTitle.textContent = "VOCÊ MORREU!";
@@ -369,7 +407,7 @@ function respawnPlayer() {
   state.playerHp = state.maxHp;
   state.jaguar.active = false;
   state.jaguar.hp = state.jaguar.maxHp;
-  state.jaguar.spawnCooldown = 140;
+  state.jaguar.spawnCooldown = 55;
   state.jaguarDefeated = false;
   if (jaguarEntity) {
     jaguarEntity.mesh.rotation.z = 0;
@@ -786,10 +824,20 @@ function damageFilipeBoss(dmg, hitPos = null, byMarcelo = false) {
   return true;
 }
 
+let hoeAttackLastMs = 0;
+const HOE_ATTACK_COOLDOWN_MS = 420;
+function consumeHoeAttackCooldown() {
+  const now = performance.now();
+  if (now - hoeAttackLastMs < HOE_ATTACK_COOLDOWN_MS) return false;
+  hoeAttackLastMs = now;
+  return true;
+}
+
 function attackFilipeBossWithHoe() {
   if (state.location !== "etec" || !filipeEntity || !filipeEntity.bossMode) return false;
   const held = getHeldItem();
   if (!held || !held.hoeId) return false;
+  if (!consumeHoeAttackCooldown()) return true;
   const hoe = getActiveHoe();
   state.swingTimer = 0.3;
   const f = filipeEntity;
@@ -895,19 +943,7 @@ function spawnJaguar() {
   state.jaguar.slowTimer = 0;
   state.jaguar.burnTimer = 0;
   sfx.play("roar");
-  const hasAnimals = state.animals.some((a) => a.alive);
-  showDayBanner(
-    hasAnimals
-      ? "🐆 ALERTA! UMA ONÇA INVADIU A FAZENDA E QUER ATACAR SEUS ANIMAIS!"
-      : "🐆 ALERTA! UMA ONÇA PINTADA INVADIU O SÍTIO! SEGURE A ENXADA!"
-  );
-  showToast(
-    "🐆",
-    "ONÇA NA FAZENDA!",
-    state.marceloHired
-      ? "O Marcelo já está correndo para proteger os animais! Ajude com a ENXADA (R)!"
-      : "Selecione a ENXADA na Hotbar (1–9) e E para lutar! (Contrate o Marcelo na ETECAMP)"
-  );
+  showToast("🐆", "Onça na fazenda", "Uma onça apareceu no sítio.");
   updateHUD();
 }
 
@@ -930,16 +966,9 @@ function defeatJaguar(byWho = "player") {
     jaguarEntity.mesh.rotation.z = Math.PI / 2;
     jaguarEntity.mesh.position.y = 0.45;
     if (jaguarEntity.tagMesh) jaguarEntity.tagMesh.visible = false;
-    state.money += 60;
+    state.money += 120;
     sfx.play("upgrade");
-    showDayBanner("🏆 ONÇA DERROTADA COM A ENXADA! +R$ 60 • CHEGUE PERTO PARA DOMAR!");
-    showToast(
-      "🐆",
-      "A ONÇA ESTÁ CAÍDA!",
-      state.hasTamedJaguar
-        ? "Você já tem uma Onça domada. Chegue perto para soltar esta na mata (+R$ 40)."
-        : "Chegue perto e aperte E para DOMAR a Onça! Ela vai proteger sua fazenda!"
-    );
+    showToast("🐆", "Onça derrotada (+R$ 120)", state.hasTamedJaguar ? "Aproxime-se para soltar (+R$ 40)." : "Aproxime-se e aperte E para domar.");
   } else {
     jaguarEntity.mesh.visible = false;
     state.money += 40;
@@ -975,7 +1004,7 @@ function tameJaguar() {
     }
     sfx.play("upgrade");
     spawnParticles(new THREE.Vector3(state.jaguarDownPos.x, 1.2, state.jaguarDownPos.z), 0xf472b6, 22);
-    showDayBanner("❤️ ONÇA DOMADA! APERTE R PERTO DELA P/ MONTAR E F MONTADA P/ IR À ESTAÇÃO!");
+    showToast("🐆", "Onça domada", "R para montar • F para ir à Estação.");
     
   }
   updateHUD();
@@ -1000,9 +1029,10 @@ function attackJaguarWithHoe() {
   if (!state.jaguar.active || !jaguarEntity || state.location !== "yard") return false;
   if (state.equippedTool !== "hoe") {
     sfx.play("error");
-    showToast("⛏️", "SEGURE A ENXADA!", "Você está com o Regador! Selecione a ENXADA na Hotbar (1–9) para atacar!");
+    showToast("⛏️", "Segure a Enxada", "Selecione uma enxada na hotbar.");
     return true;
   }
+  if (!consumeHoeAttackCooldown()) return true;
   const hoe = getActiveHoe();
   state.swingTimer = 0.3;
   const dist = distXZ(player.pos, jaguarEntity.mesh.position);
@@ -1052,10 +1082,15 @@ function resetAlligator() {
   alligatorEntity.alive = true;
   alligatorEntity.respawnTimer = 0;
   alligatorEntity.attackCd = 0;
+  alligatorEntity.lungeCd = 3.8;
+  alligatorEntity.provokedTimer = 0;
   alligatorEntity.biteAnim = 0;
   alligatorEntity.hitFlash = 0;
   alligatorEntity.aggro = false;
-  alligatorEntity.mesh.visible = true;
+  state.alligatorDefeated = false;
+  state.alligatorDownTimer = 0;
+  alligatorEntity.mesh.visible = state.location === "yard";
+  alligatorEntity.mesh.rotation.set(0, 0, 0);
   alligatorEntity.mesh.position.set(LAKE_CENTER_X + 2.4, LAKE_WATER_Y - 0.16, LAKE_CENTER_Z - 1.4);
   if (alligatorEntity.jawGroup) alligatorEntity.jawGroup.rotation.x = 0;
   if (alligatorEntity.bodyMat) {
@@ -1066,20 +1101,23 @@ function resetAlligator() {
 
 function damageAlligator(amount, sourcePos, knockback = 2.6) {
   if (!alligatorEntity || !alligatorEntity.alive) return;
-  alligatorEntity.hp = Math.max(0, alligatorEntity.hp - amount);
-  alligatorEntity.hitFlash = 0.22;
+  // Escamas grossas blindadas: reduz 20% do dano e deixa o Jacaré provocado!
+  const effDmg = Math.max(4, Math.round(amount * 0.8));
+  alligatorEntity.hp = Math.max(0, alligatorEntity.hp - effDmg);
+  alligatorEntity.hitFlash = 0.24;
+  alligatorEntity.provokedTimer = 22.0;
+  alligatorEntity.aggro = true;
   const dx = alligatorEntity.mesh.position.x - sourcePos.x;
   const dz = alligatorEntity.mesh.position.z - sourcePos.z;
   const d = Math.hypot(dx, dz) || 1;
-  let nx = alligatorEntity.mesh.position.x + (dx / d) * knockback;
-  let nz = alligatorEntity.mesh.position.z + (dz / d) * knockback;
-  // Mantém o jacaré dentro dos limites do lago/margem
+  let nx = alligatorEntity.mesh.position.x + (dx / d) * (knockback * 0.65);
+  let nz = alligatorEntity.mesh.position.z + (dz / d) * (knockback * 0.65);
   const ldx = nx - LAKE_CENTER_X;
   const ldz = nz - LAKE_CENTER_Z;
   const ld = Math.hypot(ldx, ldz);
-  if (ld > 8.6) {
-    nx = LAKE_CENTER_X + (ldx / ld) * 8.6;
-    nz = LAKE_CENTER_Z + (ldz / ld) * 8.6;
+  if (ld > 9.4) {
+    nx = LAKE_CENTER_X + (ldx / ld) * 9.4;
+    nz = LAKE_CENTER_Z + (ldz / ld) * 9.4;
   }
   alligatorEntity.mesh.position.x = nx;
   alligatorEntity.mesh.position.z = nz;
@@ -1087,16 +1125,165 @@ function damageAlligator(amount, sourcePos, knockback = 2.6) {
 
   if (alligatorEntity.hp <= 0) {
     alligatorEntity.alive = false;
-    alligatorEntity.respawnTimer = 45.0;
+    alligatorEntity.respawnTimer = 85.0;
     alligatorEntity.aggro = false;
-    alligatorEntity.mesh.visible = false;
-    state.money += 35;
+    alligatorEntity.provokedTimer = 0;
+    state.alligatorDefeated = true;
+    state.alligatorDownTimer = 38.0;
+    const shoreX = LAKE_CENTER_X - 7.9;
+    const shoreZ = LAKE_CENTER_Z + 0.8;
+    state.alligatorDownPos = { x: shoreX, z: shoreZ };
+    alligatorEntity.mesh.visible = true;
+    alligatorEntity.mesh.position.set(shoreX, 0.22, shoreZ);
+    alligatorEntity.mesh.rotation.set(0, 0.4, Math.PI * 0.85);
+    state.money += 180;
     sfx.play("upgrade");
-    spawnFloatingText(alligatorEntity.mesh.position, "🐊 +R$ 35!", "#4ade80");
-    showToast("🐊", "JACARÉ AFUGENTADO!", "O Jacaré mergulhou pro fundo do lago! +R$ 35 • Lago seguro por 45s.");
+    spawnParticles(new THREE.Vector3(shoreX, 0.8, shoreZ), 0xfacc15, 28);
+    showToast("🐊", "Jacaré derrotado (+R$ 180)", state.hasTamedAlligator ? "Aproxime-se para soltar (+R$ 80)." : "Aproxime-se e aperte E para domar.");
     updateHUD();
     saveGame();
   }
+}
+
+function tameAlligator() {
+  if (!state.alligatorDefeated || !alligatorEntity) return;
+  state.alligatorDefeated = false;
+  state.alligatorDownTimer = 0;
+  alligatorEntity.mesh.visible = false;
+  alligatorEntity.mesh.rotation.set(0, 0, 0);
+  if (state.hasTamedAlligator) {
+    state.money += 80;
+    sfx.play("sell");
+    showToast("🌊", "JACARÉ SOLTO NO LAGO", "Você devolveu o Jacaré ao lago e ganhou R$ 80!");
+  } else {
+    state.hasTamedAlligator = true;
+    state.tamedAlligatorHp = state.tamedAlligatorMaxHp || 180;
+    state.tamedAlligatorInBarn = false;
+    if (typeof tamedAlligatorEntity !== "undefined" && tamedAlligatorEntity) {
+      tamedAlligatorEntity.mesh.position.set(state.alligatorDownPos.x, 0.08, state.alligatorDownPos.z);
+      tamedAlligatorEntity.mesh.rotation.set(0, 0, 0);
+      tamedAlligatorEntity.mesh.visible = state.location === "yard";
+    }
+    sfx.play("upgrade");
+    spawnParticles(new THREE.Vector3(state.alligatorDownPos.x, 1.0, state.alligatorDownPos.z), 0x10b981, 26);
+    showToast("🐊", "Jacaré domado", "R para montar ou guarde no Estábulo.");
+  }
+  updateHUD();
+  saveGame();
+}
+
+function syncSpecialPetsVisual() {
+  if (typeof tamedJaguarEntity !== "undefined" && tamedJaguarEntity) {
+    if (state.hasTamedJaguar && state.tamedJaguarInBarn) {
+      tamedJaguarEntity.mesh.visible = state.location === "yard" && state.landLevel >= 1;
+      tamedJaguarEntity.mesh.position.set(-50.3, 0.14, -21.2);
+      tamedJaguarEntity.mesh.rotation.set(0, 0.4, 0);
+      if (typeof setJagTagVisible === "function") setJagTagVisible(tamedJaguarEntity, false);
+    }
+  }
+  if (typeof tamedAlligatorEntity !== "undefined" && tamedAlligatorEntity) {
+    if (!state.hasTamedAlligator || state.location !== "yard") {
+      tamedAlligatorEntity.mesh.visible = false;
+    } else if (state.tamedAlligatorInBarn) {
+      tamedAlligatorEntity.mesh.visible = state.landLevel >= 1;
+      tamedAlligatorEntity.mesh.position.set(-40.9, 0.24, -21.2);
+      tamedAlligatorEntity.mesh.rotation.set(0, -0.5, 0);
+    } else {
+      tamedAlligatorEntity.mesh.visible = true;
+    }
+  }
+}
+
+function setJaguarInBarn(putInBarn) {
+  if (!state.hasTamedJaguar) return;
+  if (putInBarn) {
+    if (state.ridingJaguar && typeof dismountTamedJaguar === "function") dismountTamedJaguar(true);
+    state.tamedJaguarInBarn = true;
+    state.tamedJaguarDown = false;
+    state.tamedJaguarRecoverTimer = 0;
+    state.tamedJaguarHp = state.tamedJaguarMaxHp || 120;
+    syncSpecialPetsVisual();
+    sfx.play("plant");
+    showToast("🏠", "Onça no Estábulo", "Vida restaurada.");
+  } else {
+    state.tamedJaguarInBarn = false;
+    if (tamedJaguarEntity) {
+      tamedJaguarEntity.mesh.position.set(-45.6, 0.08, -17.4);
+      tamedJaguarEntity.mesh.visible = state.location === "yard";
+    }
+    sfx.play("bark");
+    showToast("🐆", "Onça solta", "Patrulhando o sítio.");
+  }
+  updateHUD();
+  saveGame();
+}
+
+function setAlligatorInBarn(putInBarn) {
+  if (!state.hasTamedAlligator) return;
+  if (putInBarn) {
+    if (state.ridingAlligator) dismountTamedAlligator(true);
+    state.tamedAlligatorInBarn = true;
+    state.tamedAlligatorHp = state.tamedAlligatorMaxHp || 180;
+    syncSpecialPetsVisual();
+    sfx.play("splash");
+    showToast("🏠", "Jacaré no Estábulo", "Vida restaurada.");
+  } else {
+    state.tamedAlligatorInBarn = false;
+    if (tamedAlligatorEntity) {
+      tamedAlligatorEntity.mesh.position.set(-44.0, 0.08, -17.4);
+      tamedAlligatorEntity.mesh.visible = state.location === "yard";
+    }
+    sfx.play("splash");
+    showToast("🐊", "Jacaré solto", "Patrulhando o sítio.");
+  }
+  updateHUD();
+  saveGame();
+}
+
+function canMountTamedAlligator() {
+  if (state.mode !== "playing" || state.isSleeping || state.location !== "yard") return false;
+  if (!state.hasTamedAlligator || state.ridingAlligator || state.tamedAlligatorInBarn) return false;
+  if (!tamedAlligatorEntity || !tamedAlligatorEntity.mesh.visible) return false;
+  return distXZ(player.pos, tamedAlligatorEntity.mesh.position) <= 3.6;
+}
+
+function mountTamedAlligator() {
+  if (state.mode !== "playing" || state.isSleeping || state.location !== "yard" || !state.hasTamedAlligator) return false;
+  if (!tamedAlligatorEntity) return false;
+  if (state.ridingJaguar && typeof dismountTamedJaguar === "function") dismountTamedJaguar(true);
+  if (state.ridingHorse && typeof dismountHorse === "function") dismountHorse(true);
+  if (state.flyMode) state.flyMode = false;
+  state.tamedAlligatorInBarn = false;
+  state.ridingAlligator = true;
+  if (tamedAlligatorEntity.mesh.position.z < -19.0 && tamedAlligatorEntity.mesh.position.x < -38.5) {
+    player.pos.set(-45.6, 0.08, -17.6);
+  } else {
+    player.pos.set(tamedAlligatorEntity.mesh.position.x, getFloorYAt(tamedAlligatorEntity.mesh.position.x, tamedAlligatorEntity.mesh.position.z), tamedAlligatorEntity.mesh.position.z);
+  }
+  tamedAlligatorEntity.mesh.visible = true;
+  sfx.play("splash");
+  spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0x10b981, 16);
+  showToast("🐊", "Montado no Jacaré", "R para descer.");
+  updateHUD();
+  return true;
+}
+
+function dismountTamedAlligator(silent = false) {
+  if (!state.ridingAlligator) return false;
+  state.ridingAlligator = false;
+  if (tamedAlligatorEntity) {
+    if (player.pos.x >= -52.6 && player.pos.x <= -38.6 && player.pos.z >= -28.8 && player.pos.z <= -19.0) {
+      setAlligatorInBarn(true);
+      return true;
+    }
+    tamedAlligatorEntity.mesh.position.set(player.pos.x, getFloorYAt(player.pos.x, player.pos.z), player.pos.z);
+    tamedAlligatorEntity.mesh.rotation.y = player.facingYaw;
+    player.pos.x = THREE.MathUtils.clamp(player.pos.x + Math.cos(player.facingYaw) * 1.45, -53.0, 68.0);
+    player.pos.z = THREE.MathUtils.clamp(player.pos.z - Math.sin(player.facingYaw) * 1.45, -29.0, 48.0);
+  }
+  if (!silent) sfx.play("plant");
+  updateHUD();
+  return true;
 }
 
 function attackAlligatorWithHoe() {
@@ -1105,9 +1292,10 @@ function attackAlligatorWithHoe() {
   if (dist > 4.4) return false;
   if (state.equippedTool !== "hoe") {
     sfx.play("error");
-    showToast("⛏️", "SEGURE A ENXADA!", "Selecione a ENXADA na Hotbar (1–9) para espantar o Jacaré!");
+    showToast("⛏️", "Segure a Enxada", "Selecione uma enxada na hotbar.");
     return true;
   }
+  if (!consumeHoeAttackCooldown()) return true;
   const hoe = getActiveHoe();
   state.swingTimer = 0.28;
   sfx.play("hit");
@@ -1437,7 +1625,7 @@ function getActiveTamedJaguar() {
 }
 
 function canMountTamedJaguar() {
-  if (!state.hasTamedJaguar || state.tamedJaguarDown || state.ridingJaguar) return false;
+  if (!state.hasTamedJaguar || state.tamedJaguarDown || state.ridingJaguar || state.tamedJaguarInBarn) return false;
   const tj = getActiveTamedJaguar();
   return !!(tj && tj.mesh.visible && distXZ(player.pos, tj.mesh.position) < 2.9);
 }
@@ -1641,6 +1829,166 @@ function exitEtecInside(exitPoint = "front") {
   }
 }
 
+function getLockedLandAt(x, z) {
+  if (state.location !== "yard") return 0;
+  if (z >= -30.5 && z <= 30.5) {
+    if (state.landLevel < 1 && x <= -33.2 && x >= -54.5) return 1;
+    if (state.landLevel < 2 && x >= 33.2 && x <= 54.5) return 2;
+  }
+  return 0;
+}
+
+
+
+function syncHorsesVisual() {
+  if (typeof horseEntities === "undefined") return;
+  HORSE_CATALOG.forEach((h) => {
+    const ent = horseEntities[h.id];
+    if (!ent) return;
+    const owned = !!(state.horses && state.horses[h.id]);
+    ent.mesh.visible = state.location === "yard" && state.landLevel >= 1 && owned;
+    if (ent.inBarn) {
+      ent.mesh.position.set(h.stallX, 0.08, h.stallZ);
+      ent.mesh.rotation.set(0, 0, 0);
+    }
+  });
+}
+
+function findNearbyOwnedHorse(maxDist = 3.2) {
+  if (state.location !== "yard" || state.landLevel < 1 || typeof horseEntities === "undefined") return null;
+  let best = null;
+  let bestD = maxDist;
+  HORSE_CATALOG.forEach((h) => {
+    if (!state.horses || !state.horses[h.id]) return;
+    const ent = horseEntities[h.id];
+    if (!ent || !ent.mesh.visible) return;
+    const d = distXZ(player.pos, ent.mesh.position);
+    if (d < bestD) {
+      bestD = d;
+      best = ent;
+    }
+  });
+  return best;
+}
+
+function mountHorse(horseId) {
+  if (state.mode !== "playing" || state.isSleeping || state.location !== "yard") return false;
+  if (!state.horses || !state.horses[horseId]) return false;
+  const ent = typeof horseEntities !== "undefined" ? horseEntities[horseId] : null;
+  if (!ent) return false;
+  if (state.ridingJaguar && typeof dismountTamedJaguar === "function") dismountTamedJaguar(true);
+  if (state.flyMode) state.flyMode = false;
+  if (state.ridingHorse && state.activeHorseId && state.activeHorseId !== horseId) {
+    dismountHorse(true);
+  }
+  state.ridingHorse = true;
+  state.activeHorseId = horseId;
+  ent.inBarn = false;
+  if (ent.mesh.position.z < -19.0 && ent.mesh.position.x < -38.5) {
+    player.pos.set(-45.6, 0.08, -17.8);
+    player.facingYaw = 0;
+  } else {
+    player.pos.set(ent.mesh.position.x, getFloorYAt(ent.mesh.position.x, ent.mesh.position.z), ent.mesh.position.z);
+  }
+  ent.mesh.visible = true;
+  sfx.play("upgrade");
+  spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xfacc15, 14);
+  showToast("🐴", ent.def.name, "R para descer.");
+  updateHUD();
+  return true;
+}
+
+function dismountHorse(silent = false) {
+  if (!state.ridingHorse) return false;
+  const ent = state.activeHorseId && typeof horseEntities !== "undefined" ? horseEntities[state.activeHorseId] : null;
+  state.ridingHorse = false;
+  if (ent) {
+    if (player.pos.x >= -52.6 && player.pos.x <= -38.6 && player.pos.z >= -28.8 && player.pos.z <= -19.0) {
+      ent.inBarn = true;
+      ent.mesh.position.set(ent.def.stallX, 0.08, ent.def.stallZ);
+      ent.mesh.rotation.set(0, 0, 0);
+      if (!silent) showToast("🏠", `${ent.def.name.toUpperCase()} GUARDADO!`, "Seu cavalo voltou para a baia no Celeiro.");
+    } else {
+      ent.inBarn = false;
+      ent.mesh.position.set(player.pos.x, getFloorYAt(player.pos.x, player.pos.z), player.pos.z);
+      ent.mesh.rotation.y = player.facingYaw;
+      const sx = player.pos.x + Math.cos(player.facingYaw) * 1.45;
+      const sz = player.pos.z - Math.sin(player.facingYaw) * 1.45;
+      player.pos.x = THREE.MathUtils.clamp(sx, -53.0, 53.0);
+      player.pos.z = THREE.MathUtils.clamp(sz, -29.0, 48.0);
+    }
+  }
+  state.activeHorseId = null;
+  if (!silent) sfx.play("plant");
+  updateHUD();
+  return true;
+}
+
+function storeHorseInBarn(horseId) {
+  if (state.ridingHorse && state.activeHorseId === horseId) {
+    state.ridingHorse = false;
+    state.activeHorseId = null;
+  }
+  const ent = typeof horseEntities !== "undefined" ? horseEntities[horseId] : null;
+  if (ent) {
+    ent.inBarn = true;
+    ent.mesh.position.set(ent.def.stallX, 0.08, ent.def.stallZ);
+    ent.mesh.rotation.set(0, 0, 0);
+    sfx.play("plant");
+    showToast("🏠", `${ent.def.name.toUpperCase()} NA BAIA!`, "Cavalo guardado com conforto dentro do Celeiro.");
+  }
+  updateHUD();
+}
+
+function castFishingLineAtLake() {
+  if (blockAfterWorkHours()) return;
+  const maxDaily = typeof MAX_DAILY_FISH === "number" ? MAX_DAILY_FISH : 10;
+  if ((state.fishCaughtToday || 0) >= maxDaily) {
+    sfx.play("error");
+    showToast("🎣", "Pesca do dia esgotada", `Limite de ${maxDaily} pescas hoje. Volte amanhã.`);
+    return;
+  }
+  if ((state.fishingCd || 0) > 0) {
+    sfx.play("error");
+    return;
+  }
+
+  const roll = Math.random();
+  let catchId = "tilapia";
+  if (roll < 0.08) catchId = "peixe_dourado";
+  else if (roll < 0.35) catchId = "pacu";
+  else if (roll < 0.85) catchId = "tilapia";
+  else catchId = "bota_velha";
+
+  const item = CROPS[catchId];
+  if (!canAddItemToInventory(catchId, 1)) {
+    sfx.play("error");
+    showToast("🎒", "Mochila lotada", "Libere 1 slot no Inventário.");
+    return;
+  }
+  state.fishingCd = 8.0;
+  state.fishCaughtToday = (state.fishCaughtToday || 0) + 1;
+  state.swingTimer = 0.35;
+  sfx.play("splash");
+  const splashPos = new THREE.Vector3(56.6, 0.25, -10.8);
+  spawnParticles(splashPos, 0xbae6fd, 18);
+
+  addItemToInventory(catchId, 1);
+  if (catchId === "peixe_dourado") {
+    sfx.play("upgrade");
+    showToast("✨", "Peixe Dourado", "Pescou um Peixe Dourado raro!");
+  } else {
+    sfx.play("harvest");
+  }
+  spawnFloatingText(
+    new THREE.Vector3(LAND_STRUCTURES.pesca.x + 1.5, 1.5, LAND_STRUCTURES.pesca.z),
+    `🎣 +1 ${item.emoji} ${item.name}`,
+    catchId === "peixe_dourado" ? "#facc15" : "#38bdf8"
+  );
+  updateHUD();
+  saveGame();
+}
+
 function findCurrentContext() {
   plots.forEach((p) => (p.ring.visible = false));
 
@@ -1824,6 +2172,9 @@ function findCurrentContext() {
       const rageTag = kicks > 0 ? ` (${kicks}/50 😡)` : "";
       return { type: "talk_filipe", key: "E / X", text: `Conversar com Filipe${rageTag} • 🦵 X: Chutar!` };
     }
+    if (typeof francelinoEntity !== "undefined" && francelinoEntity && player.pos.y < 2.8 && distXZ(player.pos, francelinoEntity.pos) < 3.4) {
+      return { type: "talk_francelino", key: "E", text: "Conversar com Francelino" };
+    }
     if (etecBall && distXZ(player.pos, etecBall.mesh.position) < 2.55) {
       return { type: "shoot_ball", key: "E", text: "Arremessar Bola na Cesta de Basquete! 🏀" };
     }
@@ -1914,13 +2265,22 @@ function findCurrentContext() {
 
   // Yard (Pau Arcado) stations
   // Onça caída atordoada pronta para ser domada!
+  if (state.alligatorDefeated && alligatorEntity && alligatorEntity.mesh.visible && distXZ(player.pos, alligatorEntity.mesh.position) < 3.8) {
+    return {
+      type: "tame_alligator",
+      key: "E",
+      text: state.hasTamedAlligator
+        ? "Soltar Jacaré no Lago (+R$ 80)"
+        : "🐊 Domar Jacaré",
+    };
+  }
   if (state.jaguarDefeated && jaguarEntity && jaguarEntity.mesh.visible && distXZ(player.pos, jaguarEntity.mesh.position) < 3.2) {
     return {
       type: "tame_jaguar",
       key: "E",
       text: state.hasTamedJaguar
-        ? "Soltar Onça Atordoada na Mata (+R$ 40 do IBAMA) 🌳"
-        : "Domar a Onça Pintada! ❤️🐆 (Defende a fazenda e leva ao Terminal!)",
+        ? "Soltar Onça (+R$ 40)"
+        : "🐆 Domar Onça",
     };
   }
 
@@ -2024,7 +2384,7 @@ function findCurrentContext() {
     return {
       type: "chest",
       key: "E",
-      text: "Abrir Baú do Sítio (Guardar & Pegar Itens) 🧰",
+      text: "Baú do Sítio",
     };
   }
   if (dogOrelha && distXZ(player.pos, dogOrelha.mesh.position) < 2.3) {
@@ -2043,16 +2403,146 @@ function findCurrentContext() {
   if (distXZ(player.pos, JESSY_LAKE_POS) < 6.4 || (jessyEntity && distXZ(player.pos, jessyEntity.worldPos) < 6.4)) {
     return { type: "talk_jessy", key: "E", text: "Conversar com Jessy" };
   }
+  if (distXZ(player.pos, ARMOR_SHOP_POS) < 4.2) {
+    return { type: "armor_shop", key: "E", text: "🛡️ Loja de Armaduras" };
+  }
+  if (distXZ(player.pos, HOE_SHOP_POS) < 4.2) {
+    return { type: "hoe_shop", key: "E", text: "⛏️ Loja de Enxadas" };
+  }
   if (distXZ(player.pos, STAND_POS) < 3.8) {
-    return { type: "shop", key: "E", text: "Abrir Cooperativa Rural (Melhorias & Água Auto)" };
+    return { type: "shop", key: "E", text: "Cooperativa Rural" };
   }
   if (distXZ(player.pos, DOOR_POS) < 2.3) {
     return { type: "door", key: "E", text: "Entrar em Casa (Quarto do Macho)" };
   }
 
+  // Estábulo ampliado no Pasto Oeste
+  if (state.landLevel >= 1 && player.pos.x >= -52.6 && player.pos.x <= -38.6 && player.pos.z >= -28.8 && player.pos.z <= -17.0) {
+    return {
+      type: "horse_barn",
+      key: "E",
+      text: "Abrir Estábulo",
+    };
+  }
+  if (!state.ridingAlligator && !state.ridingHorse && !state.ridingJaguar && canMountTamedAlligator()) {
+    return {
+      type: "mount_alligator_prompt",
+      key: "R",
+      text: "🐊 Montar Jacaré",
+    };
+  }
+  if (!state.ridingHorse && !state.ridingJaguar) {
+    const nearH = findNearbyOwnedHorse(3.1);
+    if (nearH) {
+      return {
+        type: "mount_horse_prompt",
+        horseId: nearH.def.id,
+        key: "R",
+        text: `🐴 Montar em ${nearH.def.name} (R) • +${Math.round((nearH.def.speedBoost - 1) * 100)}% Vel.`,
+      };
+    }
+  }
+
+  // Estruturas Exclusivas nos terrenos desbloqueados (Pasto Oeste & Fazenda Leste)
+  for (let si = 0; si < LAND_STRUCTURE_KEYS.length; si++) {
+    const def = LAND_STRUCTURES[LAND_STRUCTURE_KEYS[si]];
+    if ((state.landLevel || 0) < def.landReq) continue;
+    const dS = Math.hypot(player.pos.x - def.x, player.pos.z - def.z);
+    if (dS < (def.interactDist || 3.8)) {
+      const built = !!(state.landStructures && state.landStructures[def.id]);
+      if (!built) {
+        return {
+          type: "buy_land_structure",
+          structureId: def.id,
+          key: "E",
+          text: `${def.emoji} Construir ${def.name} (${formatBRL(def.cost)})`,
+        };
+      }
+      if (def.id === "estufa") {
+        return {
+          type: "info_estufa",
+          key: "🏡",
+          text: "Estufa de Vidro Ativa: +25% Crescimento & 2x Umidade na Horta!",
+        };
+      }
+      if (def.id === "queijaria") {
+        return { type: "use_structure", structureId: "queijaria", key: "E", text: "🧀 Usar Queijaria Caipira (Leite → Queijo Mineiro)" };
+      }
+      if (def.id === "moinho") {
+        return { type: "use_structure", structureId: "moinho", key: "E", text: "🌬️ Usar Moinho de Trigo (2 Trigos → Pão Caseiro)" };
+      }
+      if (def.id === "feirinha") {
+        const cashTag = (state.feirinhaCash || 0) > 0 ? ` • Sacar ${formatBRL(state.feirinhaCash)}!` : "";
+        return { type: "use_structure", structureId: "feirinha", key: "E", text: `🧺 Abrir Feirinha do Quintal${cashTag}` };
+      }
+      if (def.id === "churrasqueira") {
+        return { type: "use_structure", structureId: "churrasqueira", key: "E", text: "🍖 Usar Churrasqueira Caipira (Espetinho & Churrasco)" };
+      }
+      if (def.id === "pesca") {
+        const cd = Math.ceil(state.fishingCd || 0);
+        const maxDaily = typeof MAX_DAILY_FISH === "number" ? MAX_DAILY_FISH : 10;
+        const left = Math.max(0, maxDaily - (state.fishCaughtToday || 0));
+        return {
+          type: "use_fishing_deck",
+          key: left > 0 ? "E" : "🎣",
+          text:
+            left <= 0
+              ? `🎣 Limite de pesca atingido hoje (${maxDaily}/${maxDaily})`
+              : cd > 0
+                ? `🎣 Aguarde ${cd}s (${left}/${maxDaily})`
+                : `🎣 Pescar (${left}/${maxDaily})`,
+        };
+      }
+    }
+  }
+
+  // Placas "COMPRAR TERRENO" na borda da cerca (Pasto Oeste x=-33.15 e Fazenda Leste x=33.15)
+  if (state.landLevel < 1 && Math.hypot(player.pos.x - -33.15, player.pos.z - 0) < 3.6) {
+    return {
+      type: "locked_land",
+      landId: 1,
+      key: "E",
+      text: `🌾 Placa: Comprar Pasto Oeste (${formatBRL(3500)})`,
+    };
+  }
+  if (state.landLevel < 2 && Math.hypot(player.pos.x - 33.15, player.pos.z - 12.1) < 3.6) {
+    return {
+      type: "locked_land",
+      landId: 2,
+      key: "E",
+      text:
+        state.landLevel < 1
+          ? "🔒 Placa: Fazenda Leste (Compre Pasto Oeste primeiro)"
+          : `🚜 Placa: Comprar Fazenda Leste (${formatBRL(8500)})`,
+    };
+  }
+
+  // Verifica se o jogador está dentro de um terreno bloqueado (Pasto Oeste ou Fazenda Leste)!
+  const lockedLandId = getLockedLandAt(player.pos.x, player.pos.z);
+  if (lockedLandId === 1) {
+    return {
+      type: "locked_land",
+      landId: 1,
+      key: "E",
+      text: `🌾 Terreno Bloqueado: Pasto Oeste — Comprar (${formatBRL(3500)})`,
+    };
+  }
+  if (lockedLandId === 2) {
+    return {
+      type: "locked_land",
+      landId: 2,
+      key: "E",
+      text:
+        state.landLevel < 1
+          ? "🔒 Terreno Bloqueado: Fazenda Leste (Compre Pasto Oeste primeiro)"
+          : `🚜 Terreno Bloqueado: Fazenda Leste — Comprar (${formatBRL(8500)})`,
+    };
+  }
+
   let bestPlot = null;
   let bestDist = 2.45;
   for (const p of plots) {
+    if (p.group && !p.group.visible) continue;
     const d = Math.hypot(player.pos.x - p.x, player.pos.z - p.z);
     if (d < bestDist) {
       bestDist = d;
@@ -2063,7 +2553,13 @@ function findCurrentContext() {
   if (bestPlot) {
     bestPlot.ring.visible = true;
     if (!bestPlot.unlocked) {
-      return { type: "locked_plot", plot: bestPlot, key: "L", text: "Canteiro bloqueado — Compre na Loja!" };
+      const pPrice = typeof getSinglePlotPrice === "function" ? getSinglePlotPrice(bestPlot) : 60;
+      return {
+        type: "locked_plot",
+        plot: bestPlot,
+        key: "E",
+        text: `Comprar Canteiro #${bestPlot.index + 1} (${formatBRL(pPrice)}) 🌱`,
+      };
     }
     if (isAfterWorkHours()) {
       return {
@@ -2229,7 +2725,11 @@ function interactWithPlot(plot, opts = {}) {
   const silentToast = !!opts.silentToast;
 
   if (!plot.unlocked) {
-    if (!lockedAction) openShopModal();
+    if (plot.group && !plot.group.visible) {
+      if (!lockedAction && plot.landReq) openShopModal({ mode: "land", landId: plot.landReq });
+      return null;
+    }
+    if (!lockedAction) openShopModal({ mode: "plot", plot });
     return null;
   }
   if (blockAfterWorkHours()) return null;
@@ -2833,15 +3333,16 @@ function throwHomemadeBomb(aimWorldPoint = null) {
   dirY /= len;
   dirZ /= len;
 
-  const startY = player.pos.y + (state.firstPerson ? 1.95 : 1.5);
-  mesh.position.set(player.pos.x + dirX * 0.42, startY, player.pos.z + dirZ * 0.42);
+  const startY = player.pos.y + (state.firstPerson ? 1.85 : 1.45);
+  mesh.position.set(player.pos.x + dirX * 0.18, startY, player.pos.z + dirZ * 0.18);
   scene.add(mesh);
 
-  const speed = 18.5;
+  const speed = 23.0;
   thrownBombs.push({
     mesh,
-    vel: new THREE.Vector3(dirX * speed, dirY * speed + (state.firstPerson ? 2.0 : 2.8), dirZ * speed),
-    life: 2.2,
+    vel: new THREE.Vector3(dirX * speed, dirY * speed + (state.firstPerson ? 2.4 : 3.4), dirZ * speed),
+    life: 3.8,
+    bounces: 0,
     location: state.location,
   });
 
@@ -2875,18 +3376,54 @@ function launchMobFromBlast(entity, mobPos, blastPos, horizSpeed, upSpeed, stunT
 
 function detonateHomemadeBomb(pos, loc) {
   sfx.play("explosion");
-  spawnShockwaveRing(pos, 0xf97316, 6.4, 0.48);
-  spawnParticles(pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xef4444, 34);
-  spawnParticles(pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 0xfacc15, 26);
-  spawnParticles(pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 0x475569, 16);
+  spawnShockwaveRing(pos, 0xf97316, 9.8, 0.52);
+  spawnParticles(pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xef4444, 42);
+  spawnParticles(pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 0xfacc15, 32);
+  spawnParticles(pos.clone().add(new THREE.Vector3(0, 0.9, 0)), 0x475569, 20);
   spawnFloatingText(pos.clone().add(new THREE.Vector3(0, 1.4, 0)), "💣 KABOOM!!", "#f97316");
   if (typeof camShakeTimer === "number") {
-    camShakeTimer = Math.max(camShakeTimer, 0.28);
-    camShakeIntensity = Math.max(camShakeIntensity || 0, 0.45);
+    camShakeTimer = Math.max(camShakeTimer, 0.36);
+    camShakeIntensity = Math.max(camShakeIntensity || 0, 0.62);
   }
 
-  const blastR = 6.5;
+  const blastR = 11.2;
   const blastDmg = 65;
+
+  // A bomba também explode e joga o PRÓPRIO JOGADOR para longe se estiver no raio!
+  if (state.mode === "playing" && !state.isSleeping && state.location === loc) {
+    const pDistH = distXZ(pos, player.pos);
+    const pDistY = Math.abs((player.pos.y + 1.0) - pos.y);
+    if (pDistH <= blastR * 0.88 && pDistY <= 6.0) {
+      const falloff = THREE.MathUtils.clamp(1.0 - pDistH / (blastR * 0.95), 0.24, 1.0);
+      const selfDmg = Math.round(18 + 42 * falloff);
+      state.playerHp = Math.max(0, state.playerHp - selfDmg);
+
+      let pdx = player.pos.x - pos.x;
+      let pdz = player.pos.z - pos.z;
+      let pd = Math.hypot(pdx, pdz);
+      if (pd < 0.15) {
+        pdx = -Math.sin(player.facingYaw);
+        pdz = -Math.cos(player.facingYaw);
+        pd = 1;
+      }
+      const launchH = 12.0 + 13.0 * falloff;
+      player.blastVx = (pdx / pd) * launchH;
+      player.blastVz = (pdz / pd) * launchH;
+      player.blastTimer = 0.75;
+      if (!state.flyMode) {
+        player.vy = Math.max(player.vy, 7.5 + 4.5 * falloff);
+        player.jumpOffset = Math.max(player.jumpOffset, 0.12);
+      }
+      if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(0.65);
+      spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xef4444, 18);
+      spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.1, 0)), `💣 -${selfDmg} HP!`, "#ef4444");
+      if (state.playerHp <= 0) {
+        updateHUD();
+        triggerPlayerDeath("bomb");
+        return;
+      }
+    }
+  }
 
   if (loc === "yard") {
     if (state.jaguar.active && jaguarEntity && distXZ(pos, jaguarEntity.mesh.position) <= blastR) {
@@ -3005,6 +3542,11 @@ function getPdfFightTier(roundNum) {
   return PDF_FIGHT_TIERS[idx];
 }
 
+function getPdfFightCost(roundNum) {
+  const r = THREE.MathUtils.clamp(Math.floor(roundNum || 1), 1, 5);
+  return 250 * Math.pow(2, r - 1);
+}
+
 function resetPdfFight() {
   if (typeof pdfProjectiles !== "undefined") {
     for (let i = pdfProjectiles.length - 1; i >= 0; i--) {
@@ -3022,6 +3564,18 @@ function resetPdfFight() {
 function startPdfFight(roundNum) {
   if (!pdfFightEntity) return false;
   const tier = getPdfFightTier(roundNum);
+  const fightCost = getPdfFightCost(tier.round);
+  if (state.money < fightCost) {
+    sfx.play("error");
+    showToast(
+      "💸",
+      "SALDO INSUFICIENTE!",
+      `A Luta ${tier.round}/5 contra o PDF custa ${formatBRL(fightCost)} (seu caixa: ${formatBRL(state.money)}).`
+    );
+    return false;
+  }
+  state.money = Math.round((state.money - fightCost) * 100) / 100;
+  saveGame();
   const p = pdfFightEntity;
   clearFilipeFireballs();
   p.active = true;
@@ -3107,6 +3661,7 @@ function attackPdfWithHoe() {
   if (state.location !== "etec" || !pdfFightEntity || !pdfFightEntity.active) return false;
   const held = getHeldItem();
   if (!held || !held.hoeId) return false;
+  if (!consumeHoeAttackCooldown()) return true;
   const hoe = getActiveHoe();
   state.swingTimer = 0.3;
   const p = pdfFightEntity;
@@ -3301,6 +3856,8 @@ function triggerContextAction() {
     spawnFloatingText(dogOrelha.mesh.position, "🐕 ❤️", "#facc15");
     updateHUD();
     saveGame();
+  } else if (ctx.type === "tame_alligator") {
+    tameAlligator();
   } else if (ctx.type === "tame_jaguar") {
     tameJaguar();
   } else if (ctx.type === "tamed_jaguar_idle") {
@@ -3358,6 +3915,10 @@ function triggerContextAction() {
     spawnParticles(ctx.ent.mesh.position.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xfacc15, 10);
     const info = ANIMAL_TYPES[ctx.ent.animal.type];
     
+  } else if (ctx.type === "armor_shop") {
+    openShopModal({ mode: "armor_shop" });
+  } else if (ctx.type === "hoe_shop") {
+    openShopModal({ mode: "hoe_shop" });
   } else if (ctx.type === "shop") {
     openShopModal();
   } else if (ctx.type === "bus_to_term") {
@@ -3370,6 +3931,8 @@ function triggerContextAction() {
     takeTrainToTerminal();
   } else if (ctx.type === "talk_filipe") {
     openNpcModal("filipe");
+  } else if (ctx.type === "talk_francelino") {
+    openNpcModal("francelino");
   } else if (ctx.type === "train_to_morato") {
     sfx.play("phone_tap");
     showToast(
@@ -3563,6 +4126,27 @@ function triggerContextAction() {
     showToast("🌀", `${ctx.clone.name.toUpperCase()} (${ctx.clone.sub})`, `"${ctx.clone.quote}" • Roupa equipada!`);
     updateHUD();
     saveGame();
+  } else if (ctx.type === "horse_barn") {
+    openShopModal({ mode: "horse_barn" });
+    return null;
+  } else if (ctx.type === "mount_horse_prompt") {
+    mountHorse(ctx.horseId);
+    return null;
+  } else if (ctx.type === "mount_alligator_prompt") {
+    mountTamedAlligator();
+    return null;
+  } else if (ctx.type === "buy_land_structure") {
+    openShopModal({ mode: "structure_buy", structureId: ctx.structureId });
+    return null;
+  } else if (ctx.type === "use_structure") {
+    openShopModal({ mode: ctx.structureId });
+    return null;
+  } else if (ctx.type === "use_fishing_deck") {
+    castFishingLineAtLake();
+    return null;
+  } else if (ctx.type === "locked_land") {
+    openShopModal({ mode: "land", landId: ctx.landId });
+    return null;
   } else if (ctx.type === "plot" || ctx.type === "locked_plot") {
     return interactWithPlot(ctx.plot);
   }
@@ -3575,13 +4159,23 @@ function advanceToNextDay() {
 
   state.day += 1;
   state.dayMinutes = 6.5 * 60;
+  state.fishCaughtToday = 0;
+  if (state.landLevel >= 2 && state.landStructures && state.landStructures.feirinha) {
+    const dailyFeirinha = 180 + (state.reputation || 1) * 45;
+    state.feirinhaCash = Math.round(((state.feirinhaCash || 0) + dailyFeirinha) * 100) / 100;
+  }
   state.workEndNotifiedToday = false;
   state.isRainy = Math.random() < 0.35;
   state.playerHp = state.maxHp;
   state.jaguar.active = false;
   state.jaguar.hp = state.jaguar.maxHp;
-  state.jaguar.spawnCooldown = 110;
+  state.jaguar.spawnCooldown = 25 + Math.random() * 30;
+  state.jaguar.rolledDay = state.day;
+  state.jaguar.willAttackToday = Math.random() < 0.25;
+  state.jaguar.attackedToday = false;
   state.jaguarDefeated = false;
+  state.alligatorDefeated = false;
+  state.alligatorDownTimer = 0;
   state.jaguarDownTimer = 0;
   if (jaguarEntity) {
     jaguarEntity.mesh.visible = false;

@@ -263,6 +263,24 @@ class SoundFX {
       osc.start(now + delay);
       osc.stop(now + delay + dur + 0.02);
     };
+    const playNoise = (dur = 0.3, vol = 0.2, delay = 0, cutoff = 1200) => {
+      if (!this.noiseBuffer) return;
+      try {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = "lowpass";
+        flt.frequency.setValueAtTime(cutoff, now + delay);
+        flt.frequency.exponentialRampToValueAtTime(Math.max(120, cutoff * 0.2), now + delay + dur);
+        const gn = this.ctx.createGain();
+        gn.gain.setValueAtTime(vol, now + delay);
+        gn.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+        src.connect(flt);
+        flt.connect(gn);
+        gn.connect(this.masterGain);
+        src.start(now + delay, Math.random() * 0.6, dur + 0.04);
+      } catch (_) {}
+    };
 
     if (type === "step_grass") {
       playTone(115 + Math.random() * 25, 62, 0.045, "triangle", 0.032);
@@ -381,22 +399,22 @@ class SoundFX {
     } else if (type === "chest_close") {
       playTone(280, 140, 0.12, "triangle", 0.11);
     } else if (type === "ki_blast") {
-      tone("sine", 920, 260, 0.14, 0.12);
-      tone("triangle", 520, 160, 0.16, 0.08, 0.02);
+      playTone(920, 260, 0.14, "sine", 0.12);
+      playTone(520, 160, 0.16, "triangle", 0.08, 0.02);
     } else if (type === "kamehameha") {
-      tone("sawtooth", 180, 640, 0.35, 0.14);
-      tone("sine", 420, 1180, 0.55, 0.15, 0.06);
-      tone("square", 110, 75, 0.75, 0.12, 0.12);
-      noise(0.55, 0.12, 0.1, 1400);
+      playTone(180, 640, 0.35, "sawtooth", 0.14);
+      playTone(420, 1180, 0.55, "sine", 0.15, 0.06);
+      playTone(110, 75, 0.75, "square", 0.12, 0.12);
+      playNoise(0.55, 0.14, 0.1, 1400);
     } else if (type === "explosion") {
-      tone("sawtooth", 140, 32, 0.45, 0.22);
-      tone("square", 95, 28, 0.5, 0.16, 0.03);
-      noise(0.55, 0.26, 0.0, 950);
+      playTone(140, 32, 0.45, "sawtooth", 0.22);
+      playTone(95, 28, 0.5, "square", 0.16, 0.03);
+      playNoise(0.55, 0.28, 0.0, 950);
     } else if (type === "pdf_ultimate") {
-      tone("sawtooth", 120, 720, 0.25, 0.16);
-      tone("square", 220, 55, 0.65, 0.2, 0.1);
-      tone("sine", 880, 140, 0.55, 0.14, 0.08);
-      noise(0.6, 0.22, 0.12, 1300);
+      playTone(120, 720, 0.25, "sawtooth", 0.16);
+      playTone(220, 55, 0.65, "square", 0.2, 0.1);
+      playTone(880, 140, 0.55, "sine", 0.14, 0.08);
+      playNoise(0.6, 0.22, 0.12, 1300);
     } else if (type === "error") {
       playTone(210, 140, 0.15, "sawtooth", 0.08);
     }

@@ -1625,3 +1625,105 @@ kbd {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* Painel de Armadura estilo Minecraft no Inventário (v60) */
+.inv-mc-armor-panel {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  padding: 10px 12px;
+  background: linear-gradient(180deg, #eadfc8 0%, #ded0b4 100%);
+  border: 2.5px solid #5b381e;
+  outline: 2px solid #351e0f;
+  border-radius: 6px;
+}
+
+.inv-mc-armor-col {
+  display: grid;
+  grid-template-columns: repeat(4, 52px);
+  gap: 6px;
+  align-items: center;
+}
+
+.inv-armor-slot {
+  width: 52px;
+  height: 52px;
+  position: relative;
+}
+
+.inv-armor-slot.equipped {
+  border-color: #f4d06f;
+  background: rgba(29, 68, 48, 0.85);
+}
+
+.armor-slot-ghost {
+  font-size: 1.3rem;
+  opacity: 0.34;
+  filter: grayscale(0.6);
+  pointer-events: none;
+}
+
+.mc-slot-qty.armor-hp-tag {
+  color: #86efac;
+  font-size: 0.62rem;
+}
+
+.inv-mc-char-box {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: linear-gradient(180deg, #245139 0%, #173826 100%);
+  border: 2px solid #f0e6cc;
+  outline: 2px solid #0e2217;
+  border-radius: 6px;
+  color: #fcf7e8;
+  min-width: 170px;
+}
+
+.inv-mc-avatar-frame {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 2px solid #f4d06f;
+  flex-shrink: 0;
+}
+
+.inv-mc-avatar-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.inv-mc-name {
+  font-family: "Rokkitt", serif;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #fef08a;
+  line-height: 1.1;
+}
+
+.inv-mc-stat-line {
+  font-size: 0.78rem;
+  color: #e8dec5;
+  margin-top: 2px;
+}
+
+@media (max-width: 640px) {
+  .inv-mc-armor-panel {
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+  }
+  .inv-mc-armor-col {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .inv-armor-slot {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+  }
+}
