@@ -73,7 +73,7 @@ function buildTerminalAndStation() {
   valleyGround.receiveShadow = true;
   terminalGroup.add(valleyGround);
 
-  // Pátio urbano asfaltado do Terminal e Estação (x = -46..+33, z = -34..+46)
+  // Pátio urbano asfaltado do Terminal (termina limpo em x = +22.6 antes dos trilhos — ZERO asfalto nos trilhos!)
   const urbanApronMat = new THREE.MeshStandardMaterial({
     map: createAsphaltTexture(12, 12),
     color: 0x64748b,
@@ -82,58 +82,34 @@ function buildTerminalAndStation() {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 82), urbanApronMat);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(68.6, 82), urbanApronMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(-6.5, 0.018, 6.0);
+  ground.position.set(-11.7, 0.018, 6.0);
   ground.receiveShadow = true;
   terminalGroup.add(ground);
 
-  // Rio Jundiaí estendido com textura de correnteza animada e margens cimentadas!
-  termRiverWaterTex = createCreekWaterTexture();
-  const river = new THREE.Mesh(
-    new THREE.PlaneGeometry(9.4, 240),
-    new THREE.MeshStandardMaterial({
-      map: termRiverWaterTex,
-      color: 0x38bdf8,
-      roughness: 0.18,
-      metalness: 0.24,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    })
-  );
-  river.rotation.x = -Math.PI / 2;
-  river.position.set(37.5, 0.03, 0);
-  terminalGroup.add(river);
-  [32.6, 42.4].forEach((bx) => {
-    const bank = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.45, 240), concreteMat);
-    bank.position.set(bx, 0.225, 0);
-    terminalGroup.add(bank);
-  });
+  // Rio Jundiaí e viaduto/rua sobre os trilhos REMOVIDOS!
+  termRiverWaterTex = null;
 
-  // Av. Alfried Krupp estendida (x = -125..+115) com 2 pistas largas, ponte sobre o Rio Jundiaí e faixas!
-  const avenueRoad = new THREE.Mesh(new THREE.PlaneGeometry(240, 9.2), roadMat);
+  // Av. Alfried Krupp (termina limpa em x = +19.5 antes da ferrovia — ZERO rua cortando o trilho!)
+  const avenueRoad = new THREE.Mesh(new THREE.PlaneGeometry(144.5, 9.2), roadMat);
   avenueRoad.rotation.x = -Math.PI / 2;
-  avenueRoad.position.set(-5, 0.032, 26.5);
+  avenueRoad.position.set(-52.75, 0.032, 26.5);
   avenueRoad.receiveShadow = true;
   terminalGroup.add(avenueRoad);
 
-  for (let x = -114; x <= 104; x += 4.6) {
+  // Guia de fechamento limpa no fim da avenida antes dos trilhos (x = 19.6)
+  const aveEndCurb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 9.4), concreteMat);
+  aveEndCurb.position.set(19.6, 0.12, 26.5);
+  terminalGroup.add(aveEndCurb);
+
+  for (let x = -114; x <= 14.5; x += 4.6) {
     const dash = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.24), yellowTactile);
     dash.rotation.x = -Math.PI / 2;
     dash.position.set(x, 0.055, 26.5);
     terminalGroup.add(dash);
   }
 
-  // Ponte / Viaduto baixo da Av. Alfried Krupp atravessando os trilhos e o Rio Jundiaí
-  [21.7, 31.3].forEach((rz) => {
-    const bridgeWall = new THREE.Mesh(new THREE.BoxGeometry(20.5, 0.85, 0.34), concreteMat);
-    bridgeWall.position.set(33.2, 0.425, rz);
-    bridgeWall.castShadow = true;
-    const bridgeRail = new THREE.Mesh(new THREE.BoxGeometry(20.6, 0.14, 0.14), blueTrimMat);
-    bridgeRail.position.set(33.2, 0.94, rz);
-    terminalGroup.add(bridgeWall, bridgeRail);
-  });
   [-17.2, -3.0, 6.0].forEach((cx) => {
     for (let sx = -2.2; sx <= 2.2; sx += 0.74) {
       const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 3.8), whiteLineMat);
@@ -143,8 +119,8 @@ function buildTerminalAndStation() {
     }
   });
 
-  // Postes de iluminação dupla ao longo da Av. Alfried Krupp
-  [-32, -16, 0, 14].forEach((lx) => {
+  // Postes de iluminação dupla ao longo da Av. Alfried Krupp (sem poste atravessando a bilheteria!)
+  [-32, -16, 0].forEach((lx) => {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 7.2, 8), steelMat);
     pole.position.set(lx, 3.6, 20.6);
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 2.2), steelMat);
@@ -663,12 +639,12 @@ function buildTerminalAndStation() {
   };
   addStationRail(-15.0, 18.0); // z = -24.0..-6.0 (18m)
   addStationRail(13.0, 18.0);  // z = +4.0..+22.0 (18m)
-  // Limite leste da plataforma junto aos trilhos (deixa ~10.8m úteis de plataforma!)
-  addObstacleBox(23.1, -1.0, 3.6, 48.0, terminalObstacles);
+  // Limite leste da Plataforma 1 junto aos trilhos (maxY: 4.5 p/ não bloquear a Passarela Elevada em y=5.45!)
+  addObstacleBox(23.1, -1.0, 3.6, 48.0, terminalObstacles, { maxY: 4.5, hitHeight: 4.5 });
 
   // Prédio Histórico Creme & Tijolinho nos fundos da Estação — Telhado Duas Águas FECHADO com empenas triangulares & beiral!
   const oldStGroup = new THREE.Group();
-  oldStGroup.position.set(16.0, 0.95, -20.5);
+  oldStGroup.position.set(16.0, 0.95, -21.2);
   const oldCreamMat = new THREE.MeshStandardMaterial({
     map: createStuccoWallTexture("#f6ead2", "#decba4", 3, 2),
     roughness: 0.84,
@@ -756,7 +732,7 @@ function buildTerminalAndStation() {
     oldDoorFrame, oldDoor, stClockRim, stClockFace, stHandH, stHandM
   );
   terminalGroup.add(oldStGroup);
-  addObstacleBox(16.0, -20.5, 7.0, 6.2, terminalObstacles);
+  addObstacleBox(16.0, -21.2, 7.0, 6.2, terminalObstacles);
 
   // Fachada Branca Sul da Estação Reformulada (bilheteria, janelões de vidro, faixa Rubi e cobertura!)
   const hallGrp = new THREE.Group();
@@ -871,123 +847,288 @@ function buildTerminalAndStation() {
   tactile.position.set(21.1, 0.98, -1.0);
   terminalGroup.add(tactile);
 
-  // COBERTURA SÓLIDA E 100% SIMÉTRICA DA ESTAÇÃO LINHA 7-RUBI (centro z = -1.0!)
-  const stSoffit = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.14, 30.8), underRoofMat);
-  stSoffit.position.set(16.0, 6.82, -1.0);
-  const stRoof = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.24, 31.2), roofTopCorrugMat);
-  stRoof.position.set(16.0, 7.18, -1.0);
+  // ===================== COBERTURA PLATAFORMA 1 (BOTUJURU) — TERMINA EM z=-11.6 P/ PASSARELA LIMPA! =====================
+  const stSoffit = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.14, 27.2), underRoofMat);
+  stSoffit.position.set(16.0, 7.35, 2.0);
+  const stRoof = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.24, 27.6), roofTopCorrugMat);
+  stRoof.position.set(16.0, 7.72, 2.0);
   stRoof.castShadow = true;
-  const stFasciaW = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 31.3), roofMat);
-  stFasciaW.position.set(11.16, 7.04, -1.0);
-  const stFasciaE = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 31.3), roofMat);
-  stFasciaE.position.set(20.84, 7.04, -1.0);
+  const stFasciaW = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 27.7), roofMat);
+  stFasciaW.position.set(11.16, 7.58, 2.0);
+  const stFasciaE = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 27.7), roofMat);
+  stFasciaE.position.set(20.84, 7.58, 2.0);
   terminalGroup.add(stSoffit, stRoof, stFasciaW, stFasciaE);
 
-  [-11.5, -4.5, 2.5, 9.5].forEach((lz) => {
+  [-8.0, -1.0, 6.0, 13.0].forEach((lz) => {
     const sLed = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 3.2), ledStripMat);
-    sLed.position.set(16.0, 6.72, lz);
+    sLed.position.set(16.0, 7.25, lz);
     terminalGroup.add(sLed);
   });
 
-  [-13.4, -6.2, 4.2, 11.4].forEach((pz) => {
+  [-10.2, -2.5, 5.2, 13.0].forEach((pz) => {
     const pBase = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.35, 0.54), concreteMat);
     pBase.position.set(11.0, 1.12, pz);
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5.85, 0.28), steelMat);
-    pillar.position.set(11.0, 4.05, pz);
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 6.35, 0.28), steelMat);
+    pillar.position.set(11.0, 4.3, pz);
     pillar.castShadow = true;
     const arm = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.22, 0.24), steelMat);
-    arm.position.set(14.0, 6.72, pz);
+    arm.position.set(14.0, 7.24, pz);
     terminalGroup.add(pBase, pillar, arm);
     addObstacleBox(11.0, pz, 0.55, 0.55, terminalObstacles);
   });
 
-  const rubiBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 1.05, 7.2),
+  // Placas da Plataforma 1 (Sentido Botujuru • Barra Funda)
+  const rubiBoard1 = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 1.05, 7.4),
     new THREE.MeshBasicMaterial({
-      map: createWoodSignTexture("CAMPO LIMPO PAULISTA", "", "#1e3a8a", "#ffffff"),
+      map: createWoodSignTexture("PLATAFORMA 1 • CAMPO LIMPO PTA", "Sentido Botujuru • Barra Funda", "#1e3a8a", "#ffffff"),
     })
   );
-  rubiBoard.position.set(11.0, 5.55, -1.0);
-  terminalGroup.add(rubiBoard);
-  [-3.6, 1.6].forEach((hz) => {
-    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.15, 0.1), steelMat);
-    rod.position.set(11.0, 6.45, hz);
+  rubiBoard1.position.set(16.2, 6.25, -1.0);
+  terminalGroup.add(rubiBoard1);
+  [-3.2, 1.2].forEach((hz) => {
+    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 0.08), steelMat);
+    rod.position.set(16.2, 6.82, hz);
     terminalGroup.add(rod);
   });
 
-  const nextTrainBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(2.6, 0.72, 0.16),
-    new THREE.MeshBasicMaterial({
-      map: createTvScreenTexture("ESTAÇÃO CLP • BOTUJURU", "Embarque na Plataforma 1 (E)", "#38bdf8"),
-    })
-  );
-  nextTrainBoard.position.set(17.5, 5.8, -1.0);
-  terminalGroup.add(nextTrainBoard);
-  [16.55, 18.45].forEach((hx) => {
-    const hRod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 6), steelMat);
-    hRod.position.set(hx, 6.48, -1.0);
-    terminalGroup.add(hRod);
-  });
+  // ===================== PLATAFORMA 2 (LADO LESTE — SENTIDO VÁRZEA PAULISTA • JUNDIAÍ — IGUAL BOTUJURU!) =====================
+  {
+    const p2Y = 0.95;
+    const p2Deck = new THREE.Mesh(new THREE.BoxGeometry(9.2, p2Y, 46.0), concreteMat);
+    p2Deck.position.set(36.9, p2Y * 0.5, -1.0);
+    p2Deck.receiveShadow = true;
+    const p2Tact = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 45.6), yellowTactile);
+    p2Tact.position.set(32.7, p2Y + 0.02, -1.0);
+    terminalGroup.add(p2Deck, p2Tact);
 
-  // PASSARELA ELEVADA + TORRE DE ELEVADOR ENVIDRAÇADA + ESCADA APOIADA NO CHÃO (BUG DA IMAGEM 6 CORRIGIDO!)
-  const overpassDeck = new THREE.Mesh(new THREE.BoxGeometry(21.2, 0.42, 3.0), concreteMat);
-  overpassDeck.position.set(20.6, 6.15, -16.0);
-  overpassDeck.castShadow = true;
-  const overpassRoof = new THREE.Mesh(new THREE.BoxGeometry(21.4, 0.2, 3.3), roofTopCorrugMat);
-  overpassRoof.position.set(20.6, 8.65, -16.0);
-  // Guarda-corpos de vidro + barra Rubi dos dois lados da passarela + pilar de apoio no lado leste!
-  [-17.44, -14.56].forEach((rz) => {
-    const rGlass = new THREE.Mesh(new THREE.BoxGeometry(20.8, 1.05, 0.08), glassClearMat);
-    rGlass.position.set(20.6, 6.88, rz);
-    const rTop = new THREE.Mesh(new THREE.BoxGeometry(21.0, 0.14, 0.14), blueTrimMat);
-    rTop.position.set(20.6, 7.45, rz);
-    terminalGroup.add(rGlass, rTop);
-  });
-  [-17.35, -14.65].forEach((pz) => {
-    const eastSupport = new THREE.Mesh(new THREE.BoxGeometry(0.42, 8.65, 0.42), steelMat);
-    eastSupport.position.set(30.8, 4.325, pz);
-    eastSupport.castShadow = true;
-    const midPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.4, 0.16), steelMat);
-    midPost.position.set(20.6, 7.45, pz);
-    terminalGroup.add(eastSupport, midPost);
-  });
-  terminalGroup.add(overpassDeck, overpassRoof);
+    // Muretas + gradil de proteção nas bordas externas da Plataforma 2 (Leste, Norte e Sul)
+    const p2WallE = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.35, 46.0), concreteMat);
+    p2WallE.position.set(41.45, p2Y + 0.675, -1.0);
+    const p2RailE = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 46.0), blueTrimMat);
+    p2RailE.position.set(41.45, p2Y + 1.4, -1.0);
+    const p2WallN = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.35, 0.32), concreteMat);
+    p2WallN.position.set(36.9, p2Y + 0.675, -23.95);
+    const p2WallS = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.35, 0.32), concreteMat);
+    p2WallS.position.set(36.9, p2Y + 0.675, 21.95);
+    terminalGroup.add(p2WallE, p2RailE, p2WallN, p2WallS);
 
-  // Torre de Elevador estruturada (base sólida + caixa de vidro panorâmico + porta metálica + topo!)
-  const elevGrp = new THREE.Group();
-  elevGrp.position.set(11.1, 0.95, -16.0);
-  const elevBase = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.35, 2.3), concreteMat);
-  elevBase.position.y = 0.175;
-  const elevShaft = new THREE.Mesh(new THREE.BoxGeometry(2.05, 7.3, 2.05), glassClearMat);
-  elevShaft.position.y = 3.85;
-  [[-1.04, -1.04], [1.04, -1.04], [-1.04, 1.04], [1.04, 1.04]].forEach(([ex, ez]) => {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.18, 7.6, 0.18), steelMat);
-    col.position.set(ex, 3.8, ez);
-    col.castShadow = true;
-    elevGrp.add(col);
-  });
-  const elevDoorL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.25, 0.72), steelMat);
-  elevDoorL.position.set(1.06, 1.25, -0.38);
-  const elevDoorR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.25, 0.72), steelMat);
-  elevDoorR.position.set(1.06, 1.25, 0.38);
-  const elevCap = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.32, 2.42), blueTrimMat);
-  elevCap.position.y = 7.72;
-  elevGrp.add(elevBase, elevShaft, elevDoorL, elevDoorR, elevCap);
-  terminalGroup.add(elevGrp);
-  addObstacleBox(11.1, -16.0, 2.4, 2.4, terminalObstacles);
+    // Colliders sólidos da Plataforma 2 (borda oeste junto ao trilho com maxY:4.5 p/ Passarela acima!)
+    addObstacleBox(30.7, -1.0, 3.6, 48.0, terminalObstacles, { maxY: 4.5, hitHeight: 4.5 });
+    addObstacleBox(41.65, -1.0, 0.7, 46.4, terminalObstacles, { hitHeight: 6.5 });
+    addObstacleBox(36.9, -24.1, 9.6, 0.7, terminalObstacles, { hitHeight: 6.5 });
+    addObstacleBox(36.9, 22.1, 9.6, 0.7, terminalObstacles, { hitHeight: 6.5 });
 
-  // Escada removida p/ visão limpa da casinha histórica da estação (acesso à passarela pela torre de elevador!)
+    // Cobertura sólida espelhada da Plataforma 2 (z = -11.6..+15.6, altura 7.35..7.72!)
+    const p2Soffit = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.14, 27.2), underRoofMat);
+    p2Soffit.position.set(36.9, 7.35, 2.0);
+    const p2Roof = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.24, 27.6), roofTopCorrugMat);
+    p2Roof.position.set(36.9, 7.72, 2.0);
+    p2Roof.castShadow = true;
+    const p2FasciaW = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 27.7), roofMat);
+    p2FasciaW.position.set(32.56, 7.58, 2.0);
+    const p2FasciaE = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 27.7), roofMat);
+    p2FasciaE.position.set(41.24, 7.58, 2.0);
+    terminalGroup.add(p2Soffit, p2Roof, p2FasciaW, p2FasciaE);
 
-  // Via Férrea 100% Simétrica e Sem Flicker (centro exato x = 26.9, camadas Y separadas!)
+    [-8.0, -1.0, 6.0, 13.0].forEach((lz) => {
+      const sLed = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 3.2), ledStripMat);
+      sLed.position.set(36.9, 7.25, lz);
+      terminalGroup.add(sLed);
+    });
+
+    [-10.2, -2.5, 5.2, 13.0].forEach((pz) => {
+      const pBase = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.35, 0.54), concreteMat);
+      pBase.position.set(40.4, 1.12, pz);
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 6.35, 0.28), steelMat);
+      pillar.position.set(40.4, 4.3, pz);
+      pillar.castShadow = true;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 0.24), steelMat);
+      arm.position.set(37.6, 7.24, pz);
+      terminalGroup.add(pBase, pillar, arm);
+      addObstacleBox(40.4, pz, 0.55, 0.55, terminalObstacles);
+    });
+
+    // Bancos de espera azuis na Plataforma 2
+    [-3.5, 8.5].forEach((bz) => {
+      const bg = new THREE.Group();
+      bg.position.set(39.3, p2Y, bz);
+      bg.rotation.y = -Math.PI / 2;
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 0.56), blueTrimMat);
+      seat.position.y = 0.46;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.42, 0.07), blueTrimMat);
+      back.position.set(0, 0.76, -0.25);
+      [-1.0, 1.0].forEach((lx) => {
+        const l = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.46, 0.5), steelMat);
+        l.position.set(lx, 0.23, 0);
+        bg.add(l);
+      });
+      bg.add(seat, back);
+      terminalGroup.add(bg);
+      addObstacleBox(39.3, bz, 0.7, 2.7, terminalObstacles);
+    });
+
+    // Placa da Plataforma 2 (Sentido Várzea Paulista • Jundiaí!)
+    const rubiBoard2 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 1.05, 7.6),
+      new THREE.MeshBasicMaterial({
+        map: createWoodSignTexture("PLATAFORMA 2 • CAMPO LIMPO PTA", "Sentido Várzea Paulista • Jundiaí", "#1e3a8a", "#fef08a"),
+      })
+    );
+    rubiBoard2.position.set(36.7, 6.25, -1.0);
+    terminalGroup.add(rubiBoard2);
+    [-3.2, 1.2].forEach((hz) => {
+      const rod = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 0.08), steelMat);
+      rod.position.set(36.7, 6.82, hz);
+      terminalGroup.add(rod);
+    });
+  }
+
+  // ===================== PASSARELA ELEVADA 100% CAMINHÁVEL + ESCADAS & TELHADO SIMÉTRICO (SEM PLACAS!) =====================
+  {
+    const basePlatY = 0.95;
+    const overTopY = 5.45;
+    const stairZ0 = -6.4;
+    const stairZ1 = -14.4;
+    const stSteps = 18;
+    const stRun = stairZ0 - stairZ1; // 8.0m
+    const stRise = overTopY - basePlatY; // 4.50m
+    const stAng = Math.atan2(stRise, stRun);
+    const stHyp = Math.hypot(stRun, stRise);
+    const overCz = -15.9; // z = -17.4..-14.4 (3.0m largura!)
+
+    const buildStationOverpassStair = (cx) => {
+      for (let i = 0; i < stSteps; i++) {
+        const sz = stairZ0 - (i + 0.5) * (stRun / stSteps);
+        const sy = basePlatY + (i + 0.5) * (stRise / stSteps);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(3.1, stRise / stSteps + 0.14, stRun / stSteps + 0.08), concreteMat);
+        step.position.set(cx, sy, sz);
+        step.castShadow = true;
+        step.receiveShadow = true;
+        terminalGroup.add(step);
+      }
+      [cx - 1.56, cx + 1.56].forEach((rx) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, stHyp + 0.2), blueTrimMat);
+        rail.position.set(rx, (basePlatY + overTopY) * 0.5 + 1.02, (stairZ0 + stairZ1) * 0.5);
+        rail.rotation.x = stAng;
+        const midR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, stHyp + 0.2), steelMat);
+        midR.position.set(rx, (basePlatY + overTopY) * 0.5 + 0.55, (stairZ0 + stairZ1) * 0.5);
+        midR.rotation.x = stAng;
+        terminalGroup.add(rail, midR);
+        for (let k = 0; k <= 6; k++) {
+          const t = k / 6;
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.05, 0.08), steelMat);
+          post.position.set(rx, basePlatY + t * stRise + 0.52, stairZ0 - t * stRun);
+          terminalGroup.add(post);
+        }
+        addObstacleBox(rx, (stairZ0 + stairZ1) * 0.5, 0.34, stRun + 0.2, terminalObstacles, { minY: 1.4, hitHeight: 8.5 });
+      });
+      const sup = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 0.35), steelMat);
+      sup.position.set(cx, basePlatY + 1.1, -11.4);
+      terminalGroup.add(sup);
+      addObstacleBox(cx, -11.4, 2.6, 0.4, terminalObstacles, { maxY: 2.2, hitHeight: 2.2 });
+    };
+
+    // Escadas Oeste (Plataforma 1) e Leste (Plataforma 2) — limpas sem placas de passarela!
+    buildStationOverpassStair(18.0);
+    buildStationOverpassStair(35.8);
+
+    // Tabuleiro principal da Passarela Elevada (x = 16.4..37.4, z = -17.4..-14.4, topo = 5.45)
+    const overDeck = new THREE.Mesh(new THREE.BoxGeometry(21.0, 0.34, 3.0), concreteMat);
+    overDeck.position.set(26.9, overTopY - 0.17, overCz);
+    overDeck.castShadow = true;
+    overDeck.receiveShadow = true;
+    terminalGroup.add(overDeck);
+
+    // Guarda-corpos de vidro + barra azul contínuos
+    const rGlassN = new THREE.Mesh(new THREE.BoxGeometry(20.8, 1.15, 0.08), glassClearMat);
+    rGlassN.position.set(26.9, overTopY + 0.58, -17.36);
+    const rTopN = new THREE.Mesh(new THREE.BoxGeometry(21.0, 0.12, 0.14), blueTrimMat);
+    rTopN.position.set(26.9, overTopY + 1.18, -17.36);
+    const rGlassS = new THREE.Mesh(new THREE.BoxGeometry(14.5, 1.15, 0.08), glassClearMat);
+    rGlassS.position.set(26.9, overTopY + 0.58, -14.44);
+    const rTopS = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.12, 0.14), blueTrimMat);
+    rTopS.position.set(26.9, overTopY + 1.18, -14.44);
+    const rEndW = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, 2.95), glassClearMat);
+    rEndW.position.set(16.44, overTopY + 0.58, overCz);
+    const rTopW = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 3.0), blueTrimMat);
+    rTopW.position.set(16.44, overTopY + 1.18, overCz);
+    const rEndE = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, 2.95), glassClearMat);
+    rEndE.position.set(37.36, overTopY + 0.58, overCz);
+    const rTopE = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 3.0), blueTrimMat);
+    rTopE.position.set(37.36, overTopY + 1.18, overCz);
+    terminalGroup.add(rGlassN, rTopN, rGlassS, rTopS, rEndW, rTopW, rEndE, rTopE);
+
+    // Pilares inferiores de sustentação do tabuleiro (do piso da plataforma 0.95 até sob o deck 5.28 — fora dos trilhos!)
+    const underH = overTopY - 0.34 - basePlatY;
+    [
+      [16.55, -17.25], [21.15, -17.25], [21.15, -14.55],
+      [32.65, -17.25], [32.65, -14.55], [37.25, -17.25],
+    ].forEach(([px, pz]) => {
+      const underCol = new THREE.Mesh(new THREE.BoxGeometry(0.28, underH, 0.28), steelMat);
+      underCol.position.set(px, basePlatY + underH * 0.5, pz);
+      underCol.castShadow = true;
+      terminalGroup.add(underCol);
+    });
+
+    // === TELHADO SIMÉTRICO DA PASSARELA (ALTO 3.55m, COM FORRO, TESTEIRA AZUL & COLUNAS SIMÉTRICAS; OCULTA EM 3ª PESSOA AO ATRAVESSAR!) ===
+    termOverpassRoofGroup = new THREE.Group();
+    const roofClearH = 3.55; // Altura livre confortável (topo do piso 5.45 -> forro 9.00!)
+    const roofY = overTopY + roofClearH;
+    const oSoffit = new THREE.Mesh(new THREE.BoxGeometry(21.2, 0.12, 3.2), underRoofMat);
+    oSoffit.position.set(26.9, roofY, overCz);
+    const oTop = new THREE.Mesh(new THREE.BoxGeometry(21.6, 0.2, 3.5), roofTopCorrugMat);
+    oTop.position.set(26.9, roofY + 0.22, overCz);
+    oTop.castShadow = true;
+    // 4 testeiras azuis contornando a cobertura (mesmo estilo da estação!)
+    const oFasN = new THREE.Mesh(new THREE.BoxGeometry(21.7, 0.38, 0.14), roofMat);
+    oFasN.position.set(26.9, roofY + 0.14, overCz - 1.72);
+    const oFasS = new THREE.Mesh(new THREE.BoxGeometry(21.7, 0.38, 0.14), roofMat);
+    oFasS.position.set(26.9, roofY + 0.14, overCz + 1.72);
+    const oFasW = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 3.44), roofMat);
+    oFasW.position.set(16.08, roofY + 0.14, overCz);
+    const oFasE = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 3.44), roofMat);
+    oFasE.position.set(37.72, roofY + 0.14, overCz);
+    termOverpassRoofGroup.add(oSoffit, oTop, oFasN, oFasS, oFasW, oFasE);
+
+    // Montantes superiores simétricos apoiando o telhado sobre o deck da passarela (Norte e Sul espelhados!)
+    [16.55, 21.15, 26.9, 32.65, 37.25].forEach((px) => {
+      [-17.32, -14.48].forEach((pz) => {
+        // Nos topos das escadas (x=18.0 e 35.8) os montantes ficam só nos cantos 16.55/21.15/32.65/37.25 — zero bloqueio na escada!
+        const rPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, roofClearH, 0.14), steelMat);
+        rPost.position.set(px, overTopY + roofClearH * 0.5, pz);
+        rPost.castShadow = true;
+        termOverpassRoofGroup.add(rPost);
+      });
+      // Viga transversal ligando montante Norte ao montante Sul
+      const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 3.0), steelMat);
+      crossBeam.position.set(px, roofY - 0.1, overCz);
+      termOverpassRoofGroup.add(crossBeam);
+    });
+    // Luminárias LED ao longo do teto da passarela
+    [19.5, 26.9, 34.3].forEach((lx) => {
+      const oLed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.24), ledStripMat);
+      oLed.position.set(lx, roofY - 0.08, overCz);
+      termOverpassRoofGroup.add(oLed);
+    });
+    terminalGroup.add(termOverpassRoofGroup);
+
+    // Hitboxes sólidas das grades da Passarela Elevada
+    addObstacleBox(26.9, -17.75, 21.8, 0.75, terminalObstacles, { minY: 4.2, hitHeight: 9.0 });
+    addObstacleBox(26.9, -14.08, 14.5, 0.72, terminalObstacles, { minY: 4.2, hitHeight: 9.0 });
+    addObstacleBox(16.05, overCz, 0.75, 3.4, terminalObstacles, { minY: 4.2, hitHeight: 9.0 });
+    addObstacleBox(37.75, overCz, 0.75, 3.4, terminalObstacles, { minY: 4.2, hitHeight: 9.0 });
+  }
+
+  // ===================== VIA FÉRREA 100% SIMÉTRICA + 2 TRENS (BOTUJURU & VÁRZEA/JUNDIAÍ!) =====================
   const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.78, roughness: 0.28 });
   const ballast = new THREE.Mesh(
     new THREE.BoxGeometry(8.6, 0.14, 220),
     new THREE.MeshStandardMaterial({ map: createWornConcreteTexture(), color: 0x6b6258, roughness: 1.0 })
   );
-  ballast.position.set(26.9, 0.085, 0); // y = 0.015..0.155 (estritamente acima do piso 0.00 -> ZERO flicker!)
+  ballast.position.set(26.9, 0.085, 0);
   terminalGroup.add(ballast);
 
-  // Dormentes simétricos (1.40m ao longo de todos os 220m, y = 0.155..0.235 — estritamente sobre a brita!)
   const sleeperGeo = new THREE.BoxGeometry(2.36, 0.08, 0.24);
   const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.95 });
   const sleeperCount = 157;
@@ -1005,31 +1146,38 @@ function buildTerminalAndStation() {
   sleeperInst.instanceMatrix.needsUpdate = true;
   terminalGroup.add(sleeperInst);
 
-  // 4 trilhos de aço simétricos (26.9 ± 2.6 e ± 1.2, y = 0.235..0.375 — apoiados limpos sobre os dormentes!)
   [24.3, 25.7, 28.1, 29.5].forEach((rx) => {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 220), railMat);
     rail.position.set(rx, 0.305, 0);
     terminalGroup.add(rail);
   });
 
-  // Postes e cabos da rede aérea com espaçamento simétrico de 20m (-100..+100)!
-  [-100, -80, -60, -40, -20, 0, 20, 40, 60, 80, 100].forEach((cz) => {
-    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.22, 6.8, 0.22), steelMat);
-    mast.position.set(31.2, 3.4, cz);
-    const cant = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.14, 0.14), steelMat);
-    cant.position.set(27.8, 6.3, cz);
+  // Postes centrais em T entre as 2 vias (x = 26.9, sem atrapalhar Plataforma 2!) + fios abaixo da Passarela (y = 4.95 < 5.11!)
+  [-100, -80, -60, -40, 0, 20, 40, 60, 80, 100].forEach((cz) => {
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.18, 5.4, 0.18), steelMat);
+    mast.position.set(26.9, 2.7, cz);
+    const cant = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 0.12), steelMat);
+    cant.position.set(26.9, 5.08, cz);
     terminalGroup.add(mast, cant);
   });
   [25.0, 28.8].forEach((wx) => {
     const wire = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 220), fenceIronMat);
-    wire.position.set(wx, 5.7, 0);
+    wire.position.set(wx, 4.95, 0);
     terminalGroup.add(wire);
   });
 
-  const trainTerm = createTrain7RubiModel("7-RUBI • BOTUJURU");
+  // Trem 1 (Plataforma 1, Via Oeste x = 25.0): Sentido Botujuru / Barra Funda (leva p/ ETEC!)
+  const trainTerm = createTrain7RubiModel("7-RUBI • BOTUJURU", { lowPantograph: true });
   trainTerm.position.set(25.0, 0.12, -1.0);
   terminalGroup.add(trainTerm);
-  addObstacleBox(25.0, -1.0, 3.3, 27.2, terminalObstacles, { hitHeight: 4.5 });
+  addObstacleBox(25.0, -1.0, 3.3, 27.2, terminalObstacles, { maxY: 4.6, hitHeight: 4.6 });
+
+  // Trem 2 (Plataforma 2, Via Leste x = 28.8): Sentido Várzea Paulista / Jundiaí!
+  const trainJundiai = createTrain7RubiModel("VÁRZEA • JUNDIAÍ", { lowPantograph: true });
+  trainJundiai.rotation.y = Math.PI;
+  trainJundiai.position.set(28.8, 0.12, -1.0);
+  terminalGroup.add(trainJundiai);
+  addObstacleBox(28.8, -1.0, 3.3, 27.2, terminalObstacles, { maxY: 4.6, hitHeight: 4.6 });
   // ===================== CENÁRIO COMPLETO EM VOLTA DO TERMINAL & ESTAÇÃO CLP =====================
   {
     const envGroup = new THREE.Group();
@@ -1081,8 +1229,8 @@ function buildTerminalAndStation() {
     });
 
     // 2. Calçada Sul da Av. Alfried Krupp (z = 31.1..35.2) + semáforo + faixa de comércios do Centro!
-    const southWalk = new THREE.Mesh(new THREE.BoxGeometry(118, 0.16, 4.2), sSidewalkMat);
-    southWalk.position.set(-16, 0.08, 33.2);
+    const southWalk = new THREE.Mesh(new THREE.BoxGeometry(94.5, 0.16, 4.2), sSidewalkMat);
+    southWalk.position.set(-27.75, 0.08, 33.2);
     southWalk.receiveShadow = true;
     envGroup.add(southWalk);
 
@@ -1215,7 +1363,6 @@ function buildTerminalAndStation() {
     addStreetCar(-14.0, 29.0, Math.PI / 2, 0xe2e8f0);
     addStreetCar(10.0, 29.0, Math.PI / 2, 0x1d4ed8);
     addStreetCar(-48.0, 24.4, -Math.PI / 2, 0x334155);
-    addStreetCar(52.0, 28.8, Math.PI / 2, 0xfacc15);
 
     // 4. Praça Municipal arborizada a Oeste do Terminal (x = -46..-72, z = -22..+18)
     const plazaFloor = new THREE.Mesh(new THREE.BoxGeometry(24, 0.14, 34), sSidewalkMat);

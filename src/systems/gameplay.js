@@ -28,6 +28,7 @@ const TERM_SELL_POS = new THREE.Vector3(15.6, 0.95, -9.0);
 const TERM_PASTEL_POS = new THREE.Vector3(15.6, 0.95, 7.0);
 const TERM_STATION_SHOP_POS = new THREE.Vector3(15.6, 0.95, 13.0);
 const TERM_TRAIN_POS = new THREE.Vector3(19.6, 0.95, -1.0);
+const TERM_TRAIN_JUNDIAI_POS = new THREE.Vector3(34.2, 0.95, -1.0);
 
 const ETEC_TRAIN_BACK_POS = new THREE.Vector3(23.0, 4.2, 69.5);
 const ETEC_MORATO_TRAIN_POS = new THREE.Vector3(23.0, 4.2, 59.2);
@@ -139,7 +140,26 @@ function getFloorYAt(x, z, refY = null) {
     return 0;
   }
   if (state.location === "terminal") {
+    const effY = refY !== null ? refY : (typeof player !== "undefined" && player ? player.pos.y : 0);
+    // 1. Passarela Elevada (x = 16.4..37.4, z = -17.5..-14.3, topo = 5.45)
+    if (x >= 16.3 && x <= 37.5 && z >= -17.5 && z <= -14.3 && effY >= 3.2) {
+      return 5.45;
+    }
+    // 2. Escada Plataforma 1 (x = 16.4..19.6, z = -6.4 -> -14.4: sobe de 0.95 p/ 5.45!)
+    if (x >= 16.35 && x <= 19.65 && z >= -14.45 && z <= -6.35) {
+      const t = THREE.MathUtils.clamp((-6.4 - z) / 8.0, 0, 1);
+      return 0.95 + t * 4.5;
+    }
+    // 3. Escada Plataforma 2 (x = 34.2..37.4, z = -6.4 -> -14.4: sobe de 0.95 p/ 5.45!)
+    if (x >= 34.15 && x <= 37.45 && z >= -14.45 && z <= -6.35) {
+      const t = THREE.MathUtils.clamp((-6.4 - z) / 8.0, 0, 1);
+      return 0.95 + t * 4.5;
+    }
+    // 4. Plataforma 2 (Leste — Sentido Várzea Paulista / Jundiaí)
+    if (x >= 32.2 && x <= 41.6 && z >= -24.0 && z <= 22.0) return 0.95;
+    // 5. Plataforma 1 (Oeste — Sentido Botujuru / Barra Funda)
     if (x >= 10.0 && x <= 22.0 && z >= -24.0 && z <= 22.0) return 0.95;
+    // 6. Rampa Central & Praça Principal
     if (x >= 6.0 && x < 10.0 && z >= -6.0 && z <= 4.0) {
       return 0.26 + ((x - 6.0) / 4.0) * 0.69;
     }
@@ -147,6 +167,8 @@ function getFloorYAt(x, z, refY = null) {
     return 0;
   }
   if (state.location === "etec") {
+    // 0. Piso interno elevado da Sala de Automação (y = 0.22 — pés nunca afundam!)
+    if (x >= -32.4 && x <= -16.6 && z >= -26.9 && z <= -14.6) return 0.22;
     // 1. Passarela Elevada ("pontezinha" sobre os trilhos) & patamares superiores (y = 8.40)
     if (x >= 6.5 && x <= 10.2 && z >= 52.3 && z <= 76.5) return 8.4;
     // 2. Escada Norte da Passarela (x = 18.2 -> 10.2, z = 52.3..55.6): sobe de 4.20 p/ 8.40
@@ -283,6 +305,7 @@ function switchLocation(loc, x, z, facingYaw, camYaw, camPitch, camDist, keepJag
   updateCamera(0.016, true);
   updateHUD();
   saveGame();
+  if (typeof flushCloudSave === "function") flushCloudSave();
   renderer.render(scene, camera);
 }
 
@@ -734,12 +757,17 @@ function summonMarceloVsFilipe(source = "teams") {
   return true;
 }
 
-function damageMarceloBoss(dmg, hitPos = null) {
+function damageMarceloBoss(dmg, hitPos = null, fromHost = false) {
   if (!marceloFightEntity || !marceloFightEntity.active || marceloFightEntity.phase === "victory") return;
   const m = marceloFightEntity;
+  const p = hitPos || m.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0));
+  if (!fromHost && typeof sendOnlineBossHit === "function" && sendOnlineBossHit("marcelo", dmg)) {
+    spawnParticles(p, 0xef4444, 10);
+    spawnFloatingText(p.clone().add(new THREE.Vector3(0, 0.6, 0)), `-${Math.round(dmg)} HP`, "#fca5a5");
+    return;
+  }
   m.hp = Math.max(0, m.hp - dmg);
   m.hitFlash = 0.2;
-  const p = hitPos || m.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0));
   spawnParticles(p, 0xef4444, 10);
   spawnFloatingText(p.clone().add(new THREE.Vector3(0, 0.6, 0)), `-${Math.round(dmg)} HP`, "#fca5a5");
   if (m.hp <= 0) {
@@ -808,12 +836,17 @@ function defeatFilipeBoss(byMarcelo = false) {
   saveGame();
 }
 
-function damageFilipeBoss(dmg, hitPos = null, byMarcelo = false) {
+function damageFilipeBoss(dmg, hitPos = null, byMarcelo = false, fromHost = false) {
   if (!filipeEntity || !filipeEntity.bossMode) return false;
   const f = filipeEntity;
+  const p = hitPos || f.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0));
+  if (!fromHost && typeof sendOnlineBossHit === "function" && sendOnlineBossHit("filipe", dmg)) {
+    spawnParticles(p, byMarcelo ? 0x38bdf8 : 0xfacc15, 10);
+    spawnFloatingText(p.clone().add(new THREE.Vector3(0, 0.5, 0)), `-${Math.round(dmg)} HP`, byMarcelo ? "#7dd3fc" : "#facc15");
+    return true;
+  }
   f.hp = Math.max(0, f.hp - dmg);
   f.hitFlash = 0.22;
-  const p = hitPos || f.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0));
   spawnParticles(p, byMarcelo ? 0x38bdf8 : 0xfacc15, 10);
   spawnFloatingText(p.clone().add(new THREE.Vector3(0, 0.5, 0)), `-${Math.round(dmg)} HP`, byMarcelo ? "#7dd3fc" : "#facc15");
   if (f.hp <= 0) {
@@ -1011,8 +1044,12 @@ function tameJaguar() {
   saveGame();
 }
 
-function damageJaguar(amount, sourcePos, knockback = 2.8) {
+function damageJaguar(amount, sourcePos, knockback = 2.8, fromHost = false) {
   if (!state.jaguar.active || !jaguarEntity) return;
+  if (!fromHost && typeof sendOnlineBossHit === "function" && sendOnlineBossHit("jaguar", amount, { sx: sourcePos ? sourcePos.x : player.pos.x, sz: sourcePos ? sourcePos.z : player.pos.z, kb: knockback })) {
+    spawnParticles(jaguarEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xfacc15, 14);
+    return;
+  }
   state.jaguar.hp = Math.max(0, state.jaguar.hp - amount);
   state.jaguar.hitFlash = 0.25;
   const kx = jaguarEntity.mesh.position.x - sourcePos.x;
@@ -1099,8 +1136,12 @@ function resetAlligator() {
   }
 }
 
-function damageAlligator(amount, sourcePos, knockback = 2.6) {
+function damageAlligator(amount, sourcePos, knockback = 2.6, fromHost = false) {
   if (!alligatorEntity || !alligatorEntity.alive) return;
+  if (!fromHost && typeof sendOnlineBossHit === "function" && sendOnlineBossHit("alligator", amount, { sx: sourcePos ? sourcePos.x : player.pos.x, sz: sourcePos ? sourcePos.z : player.pos.z, kb: knockback })) {
+    spawnParticles(alligatorEntity.mesh.position.clone().add(new THREE.Vector3(0, 0.5, 0)), 0x38bdf8, 12);
+    return;
+  }
   // Escamas grossas blindadas: reduz 20% do dano e deixa o Jacaré provocado!
   const effDmg = Math.max(4, Math.round(amount * 0.8));
   alligatorEntity.hp = Math.max(0, alligatorEntity.hp - effDmg);
@@ -1543,6 +1584,7 @@ function startSleepTransition(fromBed = false) {
   state.ridingJaguar = false;
   state.isSleeping = true;
   state.mode = "sleeping";
+  if (typeof flushCloudSave === "function") flushCloudSave();
 
   // Deita o Alyffer na cama se estiver no quarto!
   if (fromBed && state.location === "room") {
@@ -1802,6 +1844,351 @@ function takeTrainToTerminal() {
   
 }
 
+
+// ===================== EVENTO INCÊNDIO NO LABORATÓRIO 15 + EXTINTORES + LUCIA (FATEC) =====================
+function resetCorridorExtinguishers() {
+  if (typeof etecExtinguishers === "undefined") return;
+  etecExtinguishers.forEach((ex) => {
+    ex.taken = false;
+    if (ex.cylGrp) ex.cylGrp.visible = true;
+  });
+}
+
+function getLab15FirePct() {
+  if (typeof lab15FireSpots === "undefined" || lab15FireSpots.length === 0) return 0;
+  let sum = 0;
+  let maxSum = 0;
+  for (let i = 0; i < lab15FireSpots.length; i++) {
+    sum += Math.max(0, lab15FireSpots[i].hp);
+    maxSum += lab15FireSpots[i].maxHp;
+  }
+  return maxSum > 0 ? (sum / maxSum) * 100 : 0;
+}
+
+function startLab15FireEvent(fromCommand = false) {
+  if (!state.lab15Fire) {
+    state.lab15Fire = { active: false, rolledDay: 0, completedToday: false, intensity: 0, extinguishedCount: 0, luciaPhase: "idle", luciaTimer: 0, cardGiven: false };
+  }
+  state.lab15Fire.active = true;
+  state.lab15Fire.rolledDay = state.day;
+  state.lab15Fire.completedToday = false;
+  state.lab15Fire.intensity = 100;
+  state.lab15Fire.luciaPhase = "idle";
+  state.lab15Fire.luciaTimer = 0;
+  state.lab15Fire.cardGiven = false;
+
+  if (getItemCount("extintor") <= 0) resetCorridorExtinguishers();
+  if (typeof lab15FireGroup !== "undefined" && lab15FireGroup) lab15FireGroup.visible = true;
+  if (typeof lab15FireSpots !== "undefined") {
+    lab15FireSpots.forEach((sp) => {
+      sp.hp = sp.maxHp;
+      sp.group.visible = true;
+      sp.group.scale.setScalar(1);
+    });
+  }
+  if (typeof luciaEntity !== "undefined" && luciaEntity) {
+    luciaEntity.mesh.visible = false;
+    luciaEntity.handCard.visible = false;
+    luciaEntity.flying = false;
+  }
+  if (typeof luciaFlyingCard !== "undefined" && luciaFlyingCard) luciaFlyingCard.visible = false;
+
+  if (fromCommand && state.location !== "etec_inside") {
+    syncRefeitorioMenuVisual();
+    switchLocation("etec_inside", 0, -11.5, Math.PI, Math.PI, 0.44, 14.5);
+  }
+  sfx.play("fire_alarm");
+  showToast("🔥", "Incêndio no Lab. 15!", "Pegue um extintor no corredor e apague o fogo!");
+  updateHUD();
+}
+
+function maybeTriggerLab15FireOnEnter() {
+  if (!state.lab15Fire) return;
+  if (state.lab15Fire.active) {
+    sfx.play("fire_alarm");
+    showToast("🔥", "Lab. 15 em chamas!", "Pegue um extintor no corredor!");
+    return;
+  }
+  if (state.lab15Fire.rolledDay === state.day || state.lab15Fire.completedToday) return;
+  state.lab15Fire.rolledDay = state.day;
+  // 28% de chance por dia ao entrar na escola do Lab. 15 começar a pegar fogo!
+  if (Math.random() < 0.28) {
+    startLab15FireEvent(false);
+  }
+}
+
+function pickupCorridorExtinguisher(extIdx) {
+  const ex = typeof etecExtinguishers !== "undefined" ? etecExtinguishers[extIdx] : null;
+  if (!ex) return false;
+
+  // Se o suporte está vazio e o jogador está com o extintor, permite devolver para o suporte!
+  if (ex.taken) {
+    if (getItemCount("extintor") > 0) {
+      removeItemFromInventory("extintor", 1, true);
+      ex.taken = false;
+      if (ex.cylGrp) ex.cylGrp.visible = true;
+      sfx.play("plant");
+      showToast("🧯", "Extintor devolvido", "Guardado no suporte da parede.");
+      updateHUD();
+      return true;
+    }
+    return false;
+  }
+
+  // Pode pegar o extintor na hora que quiser!
+  if (getItemCount("extintor") > 0) {
+    equipItemToHotbar("extintor");
+    sfx.play("phone_tap");
+    showToast("🧯", "Extintor já equipado", "Segure E ou clique mirando para jogar espuma!");
+    return true;
+  }
+  if (!canAddItemToInventory("extintor", 1)) {
+    sfx.play("error");
+    showToast("🎒", "Mochila lotada", "Libere 1 slot no Inventário.");
+    return false;
+  }
+  ex.taken = true;
+  if (ex.cylGrp) ex.cylGrp.visible = false;
+  addItemToInventory("extintor", 1);
+  equipItemToHotbar("extintor");
+  sfx.play("upgrade");
+  spawnParticles(ex.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xf8fafc, 10);
+  showToast("🧯", "Extintor na mão", "Mire e segure E ou Clique para jogar espuma!");
+  updateHUD();
+  return true;
+}
+
+const _extFoamGeo = new THREE.DodecahedronGeometry(0.16, 1);
+const _extAimVec = new THREE.Vector3();
+
+function spawnExtinguisherFoamStream(origin, dirX, dirY, dirZ) {
+  const targetParent =
+    state.location === "etec_inside"
+      ? etecInsideGroup
+      : state.location === "etec"
+        ? etecGroup
+        : state.location === "terminal"
+          ? terminalGroup
+          : state.location === "room"
+            ? interiorGroup
+            : state.location === "basement"
+              ? basementGroup
+              : exteriorGroup;
+  if (!targetParent || typeof extinguisherFoamPuffs === "undefined") return;
+
+  for (let i = 0; i < 6; i++) {
+    const isBlueTint = i % 3 === 0;
+    const mat = new THREE.MeshStandardMaterial({
+      color: isBlueTint ? 0xe0f2fe : 0xffffff,
+      emissive: isBlueTint ? 0xbae6fd : 0xf1f5f9,
+      emissiveIntensity: 0.28,
+      roughness: 0.85,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const puff = new THREE.Mesh(_extFoamGeo, mat);
+    const spread = 0.16 + i * 0.025;
+    const vx = (dirX + (Math.random() - 0.5) * spread) * (6.2 + Math.random() * 3.2);
+    const vy = (dirY + (Math.random() - 0.5) * spread * 0.7 + 0.08) * (5.6 + Math.random() * 2.4);
+    const vz = (dirZ + (Math.random() - 0.5) * spread) * (6.2 + Math.random() * 3.2);
+    puff.position.set(
+      origin.x + dirX * (0.25 + i * 0.12) + (Math.random() - 0.5) * 0.08,
+      origin.y + dirY * (0.25 + i * 0.12) + (Math.random() - 0.5) * 0.08,
+      origin.z + dirZ * (0.25 + i * 0.12) + (Math.random() - 0.5) * 0.08
+    );
+    const startScale = 0.45 + Math.random() * 0.3;
+    puff.scale.setScalar(startScale);
+    targetParent.add(puff);
+    extinguisherFoamPuffs.push({
+      mesh: puff,
+      parent: targetParent,
+      vx,
+      vy,
+      vz,
+      age: 0,
+      life: 0.55 + Math.random() * 0.32,
+      startScale,
+      endScale: 1.55 + Math.random() * 0.85,
+      spinX: (Math.random() - 0.5) * 6,
+      spinY: (Math.random() - 0.5) * 6,
+    });
+  }
+}
+
+let lastExtSprayMs = 0;
+let lastExtSoundMs = 0;
+function sprayFireExtinguisher(aimTargetPos = null) {
+  const now = performance.now();
+  if (now - lastExtSprayMs < 110) {
+    state.extinguisherSprayTimer = Math.max(state.extinguisherSprayTimer || 0, 0.2);
+    return true;
+  }
+  lastExtSprayMs = now;
+  state.extinguisherSprayTimer = 0.26;
+
+  if (now - lastExtSoundMs >= 210) {
+    lastExtSoundMs = now;
+    sfx.play("extinguisher");
+  }
+
+  // Em 3ª pessoa com clique direcionado, vira o personagem exatamente na direção do clique!
+  if (!state.firstPerson && aimTargetPos) {
+    const adx = aimTargetPos.x - player.pos.x;
+    const adz = aimTargetPos.z - player.pos.z;
+    if (Math.hypot(adx, adz) > 0.25) {
+      player.facingYaw = Math.atan2(adx, adz);
+    }
+  }
+
+  // Calcula direção 3D real do jato do bico (câmera em 1ª pessoa; direção do corpo/clique em 3ª pessoa!)
+  let dirX, dirY, dirZ;
+  let nozzleOrigin;
+  if (state.firstPerson && camera) {
+    camera.getWorldDirection(_extAimVec).normalize();
+    dirX = _extAimVec.x;
+    dirY = _extAimVec.y;
+    dirZ = _extAimVec.z;
+    const rightX = -dirZ;
+    const rightZ = dirX;
+    const rLen = Math.hypot(rightX, rightZ) || 1;
+    nozzleOrigin = new THREE.Vector3(
+      camera.position.x + (rightX / rLen) * 0.26 + dirX * 0.45,
+      camera.position.y - 0.22 + dirY * 0.35,
+      camera.position.z + (rightZ / rLen) * 0.26 + dirZ * 0.45
+    );
+  } else {
+    const fX = Math.sin(player.facingYaw);
+    const fZ = Math.cos(player.facingYaw);
+    const rX = fZ;
+    const rZ = -fX;
+    nozzleOrigin = new THREE.Vector3(
+      player.pos.x + fX * 0.82 + rX * 0.32,
+      player.pos.y + 1.32,
+      player.pos.z + fZ * 0.82 + rZ * 0.32
+    );
+    if (aimTargetPos) {
+      _extAimVec.set(
+        aimTargetPos.x - nozzleOrigin.x,
+        (aimTargetPos.y + 0.55) - nozzleOrigin.y,
+        aimTargetPos.z - nozzleOrigin.z
+      );
+      if (_extAimVec.lengthSq() > 0.04) {
+        _extAimVec.normalize();
+        dirX = _extAimVec.x;
+        dirY = THREE.MathUtils.clamp(_extAimVec.y, -0.45, 0.35);
+        dirZ = _extAimVec.z;
+      } else {
+        dirX = fX; dirY = -0.06; dirZ = fZ;
+      }
+    } else {
+      dirX = fX;
+      dirY = -0.06;
+      dirZ = fZ;
+    }
+    const dLen = Math.hypot(dirX, dirY, dirZ) || 1;
+    dirX /= dLen; dirY /= dLen; dirZ /= dLen;
+  }
+
+  // Dispara nuvens 3D de espuma na direção exata da mira!
+  spawnExtinguisherFoamStream(nozzleOrigin, dirX, dirY, dirZ);
+  if (typeof broadcastOnlineAction === "function") {
+    broadcastOnlineAction("extinguisher", {
+      x: +nozzleOrigin.x.toFixed(2),
+      y: +nozzleOrigin.y.toFixed(2),
+      z: +nozzleOrigin.z.toFixed(2),
+      dx: +dirX.toFixed(2),
+      dy: +dirY.toFixed(2),
+      dz: +dirZ.toFixed(2),
+    });
+  }
+
+  if (state.location !== "etec_inside" || !state.lab15Fire || !state.lab15Fire.active) {
+    return true;
+  }
+
+  // APAGA SOMENTE FOCOS ONDE O JATO DE ESPUMA ESTÁ DIRECIONADO!
+  let hitAny = false;
+  const maxReach = 6.2;
+  for (let i = 0; i < lab15FireSpots.length; i++) {
+    const sp = lab15FireSpots[i];
+    if (sp.hp <= 0) continue;
+    const targetY = sp.pos.y + 0.55;
+    const vx = sp.pos.x - nozzleOrigin.x;
+    const vy = targetY - nozzleOrigin.y;
+    const vz = sp.pos.z - nozzleOrigin.z;
+    const along = vx * dirX + vy * dirY + vz * dirZ;
+    if (along < 0.15 || along > maxReach) continue;
+
+    // Distância perpendicular do centro da chama até a linha do jato (cone estreito direcionado!)
+    const distSq = vx * vx + vy * vy + vz * vz;
+    const perpSq = Math.max(0, distSq - along * along);
+    const perpDist = Math.sqrt(perpSq);
+    const coneRadius = 0.68 + along * 0.15;
+    if (perpDist <= coneRadius) {
+      hitAny = true;
+      const centerFactor = 1 - perpDist / coneRadius;
+      const dmg = Math.round(11 + centerFactor * 14);
+      if (typeof sendOnlineBossHit === "function" && sendOnlineBossHit("lab15_fire", dmg, { spotIdx: i })) {
+        spawnParticles(sp.pos.clone().add(new THREE.Vector3(0, 0.65, 0)), 0xffffff, 7);
+        continue;
+      }
+      sp.hp = Math.max(0, sp.hp - dmg);
+      spawnParticles(sp.pos.clone().add(new THREE.Vector3(0, 0.65, 0)), 0xffffff, 7);
+      if (sp.hp <= 0) {
+        sp.group.visible = false;
+        spawnParticles(sp.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 0xe0f2fe, 14);
+        spawnFloatingText(sp.pos, "💨 Apagado!", "#7dd3fc");
+      } else {
+        const sc = 0.36 + (sp.hp / sp.maxHp) * 0.64;
+        sp.group.scale.setScalar(sc);
+      }
+    }
+  }
+
+  if (hitAny) {
+    state.lab15Fire.intensity = getLab15FirePct();
+    updateHUD();
+    if (state.lab15Fire.intensity <= 0.1) {
+      completeLab15FireEvent();
+    }
+  }
+  return true;
+}
+
+function completeLab15FireEvent() {
+  state.lab15Fire.active = false;
+  state.lab15Fire.intensity = 0;
+  state.lab15Fire.completedToday = true;
+  state.lab15Fire.extinguishedCount = (state.lab15Fire.extinguishedCount || 0) + 1;
+  state.lab15Fire.luciaPhase = "enter";
+  state.lab15Fire.luciaTimer = 0;
+  state.lab15Fire.cardGiven = false;
+
+  if (typeof lab15FireGroup !== "undefined" && lab15FireGroup) lab15FireGroup.visible = false;
+  if (typeof lab15FireLight !== "undefined" && lab15FireLight) lab15FireLight.intensity = 0;
+
+  // Mantém o extintor se o jogador quiser continuar usando (suportes ficam disponíveis normalmente!)
+
+  // Spawna a Lucia na porta do Lab 15 para entrar animada e entregar o Cartão da FATEC!
+  if (typeof luciaEntity !== "undefined" && luciaEntity) {
+    luciaEntity.mesh.position.set(-2.0, 0, -21.6);
+    luciaEntity.mesh.rotation.set(0, -Math.PI / 2, 0);
+    luciaEntity.mesh.visible = true;
+    luciaEntity.handCard.visible = false;
+    luciaEntity.rArm.rotation.set(0, 0, 0);
+    luciaEntity.lArm.rotation.set(0, 0, 0);
+    luciaEntity.lLeg.rotation.set(0, 0, 0);
+    luciaEntity.rLeg.rotation.set(0, 0, 0);
+    luciaEntity.flying = false;
+    // Trajeto suave: Corredor -> Porta do Lab 15 (-5.8, -21.6) -> Perto do jogador!
+    luciaEntity.waypoints = [new THREE.Vector3(-5.8, 0, -21.6)];
+  }
+  sfx.play("goal");
+  showToast("✅", "Fogo apagado!", "A Lucia está entrando no Lab. 15...");
+  updateHUD();
+  saveGame();
+}
+
 function enterEtecInside(entry = "front") {
   const cal = getCalendarInfo(state.day);
   if (cal.isWeekend) {
@@ -1817,6 +2204,7 @@ function enterEtecInside(entry = "front") {
   } else {
     switchLocation("etec_inside", 0, 62.2, Math.PI, 0, 0.46, 15.5);
   }
+  maybeTriggerLab15FireOnEnter();
 }
 
 function exitEtecInside(exitPoint = "front") {
@@ -1938,6 +2326,47 @@ function storeHorseInBarn(horseId) {
     showToast("🏠", `${ent.def.name.toUpperCase()} NA BAIA!`, "Cavalo guardado com conforto dentro do Celeiro.");
   }
   updateHUD();
+}
+
+
+const _silvioBillGeo = new THREE.BoxGeometry(0.28, 0.014, 0.14);
+const _silvioBillMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x15803d, emissiveIntensity: 0.25, roughness: 0.55 });
+
+function silvioThrowMoneyAtPlayer() {
+  if (typeof silvioEntity === "undefined" || !silvioEntity || state.location !== "etec") return;
+  const s = silvioEntity;
+  s.throwAnim = 0.7;
+  const line = Math.random() < 0.5 ? "Maa hooiiii!" : "Posso perguntar?";
+  sfx.play("sell");
+  spawnFloatingText(s.pos.clone().add(new THREE.Vector3(0, 2.8, 0)), `💵 ${line}`, "#facc15");
+
+  const billCount = Math.random() < 0.35 ? 2 : 1; // Apenas 1 a 2 notas por vez!
+  const origin = s.pos.clone().add(new THREE.Vector3(0, 1.75, 0));
+  for (let i = 0; i < billCount; i++) {
+    const bill = new THREE.Mesh(_silvioBillGeo, _silvioBillMat);
+    const dx = player.pos.x - origin.x + (Math.random() - 0.5) * 2.2;
+    const dz = player.pos.z - origin.z + (Math.random() - 0.5) * 2.2;
+    const dist = Math.hypot(dx, dz) || 1;
+    const speed = THREE.MathUtils.clamp(dist * 1.15, 3.6, 8.2) + (Math.random() - 0.5) * 1.2;
+    bill.position.copy(origin);
+    bill.position.x += (Math.random() - 0.5) * 0.3;
+    bill.position.z += (Math.random() - 0.5) * 0.3;
+    etecGroup.add(bill);
+    const valPool = [2, 5, 5, 10];
+    const value = valPool[Math.floor(Math.random() * valPool.length)];
+    silvioMoneyBills.push({
+      mesh: bill,
+      vx: (dx / dist) * speed,
+      vy: 3.4 + Math.random() * 1.6,
+      vz: (dz / dist) * speed,
+      spinX: (Math.random() - 0.5) * 8,
+      spinY: (Math.random() - 0.5) * 9,
+      spinZ: (Math.random() - 0.5) * 7,
+      value,
+      life: 14.0,
+      grounded: false,
+    });
+  }
 }
 
 function castFishingLineAtLake() {
@@ -2092,8 +2521,11 @@ function findCurrentContext() {
             : "Ônibus 402 encerrou hoje • Pressione K p/ tabela",
       };
     }
-    if (distXZ(player.pos, TERM_TRAIN_POS) < 3.4) {
-      return { type: "train_to_etec", key: "E", text: "Pegar Trem Linha 7-Rubi p/ ETEC (Botujuru)" };
+    if (player.pos.y < 3.5 && distXZ(player.pos, TERM_TRAIN_POS) < 3.6) {
+      return { type: "train_to_etec", key: "E", text: "🚆 Trem p/ ETEC Botujuru (Plat. 1)" };
+    }
+    if (player.pos.y < 3.5 && distXZ(player.pos, TERM_TRAIN_JUNDIAI_POS) < 3.6) {
+      return { type: "train_to_jundiai", key: "E", text: "🚆 Trem Sentido Várzea Paulista / Jundiaí (Plat. 2)" };
     }
     if (state.ridingJaguar) {
       return {
@@ -2172,6 +2604,9 @@ function findCurrentContext() {
       const rageTag = kicks > 0 ? ` (${kicks}/50 😡)` : "";
       return { type: "talk_filipe", key: "E / X", text: `Conversar com Filipe${rageTag} • 🦵 X: Chutar!` };
     }
+    if (typeof silvioEntity !== "undefined" && silvioEntity && distXZ(player.pos, silvioEntity.pos) < 3.4) {
+      return { type: "talk_silvio", key: "E", text: "Conversar com Silvio Santos" };
+    }
     if (typeof francelinoEntity !== "undefined" && francelinoEntity && player.pos.y < 2.8 && distXZ(player.pos, francelinoEntity.pos) < 3.4) {
       return { type: "talk_francelino", key: "E", text: "Conversar com Francelino" };
     }
@@ -2190,6 +2625,38 @@ function findCurrentContext() {
     }
     if (distXZ(player.pos, ETEC_EXIT_PARKING_POS) < 2.2) {
       return { type: "exit_etec", exitPoint: "parking", key: "E", text: "Sair para o Estacionamento" };
+    }
+    if (state.lab15Fire && state.lab15Fire.active) {
+      const heldExt = getHeldItem();
+      if (heldExt && heldExt.id === "extintor" && player.pos.x < -3.5 && player.pos.z >= -24.5 && player.pos.z <= -11.5) {
+        return {
+          type: "spray_lab15_fire",
+          key: "Segure E / Clique",
+          text: `🧯 Mire no fogo para apagar (${Math.round(state.lab15Fire.intensity || 0)}%)`,
+        };
+      }
+    }
+    if (typeof etecExtinguishers !== "undefined") {
+      for (let ei = 0; ei < etecExtinguishers.length; ei++) {
+        const ex = etecExtinguishers[ei];
+        if (distXZ(player.pos, ex.pos) < 2.65) {
+          if (!ex.taken) {
+            return {
+              type: "pickup_extinguisher",
+              extIdx: ei,
+              key: "E",
+              text: "🧯 Pegar Extintor",
+            };
+          } else if (getItemCount("extintor") > 0) {
+            return {
+              type: "pickup_extinguisher",
+              extIdx: ei,
+              key: "E",
+              text: "🧯 Devolver Extintor",
+            };
+          }
+        }
+      }
     }
     if (distXZ(player.pos, CHEM_BENCH_POS) < 2.8) {
       return {
@@ -3178,6 +3645,9 @@ function fireShotgun(aimWorldPoint = null) {
     camShakeIntensity = Math.max(camShakeIntensity || 0, 0.32);
   }
   sfx.play("shotgun");
+  if (typeof broadcastOnlineAction === "function") {
+    broadcastOnlineAction("shotgun", { x: +muzzlePos.x.toFixed(2), y: +muzzlePos.y.toFixed(2), z: +muzzlePos.z.toFixed(2) });
+  }
   updateHUD();
   saveGame();
   return true;
@@ -3348,6 +3818,9 @@ function throwHomemadeBomb(aimWorldPoint = null) {
 
   state.swingTimer = 0.25;
   sfx.play("throw");
+  if (typeof broadcastOnlineAction === "function") {
+    broadcastOnlineAction("bomb", { x: +mesh.position.x.toFixed(2), y: +mesh.position.y.toFixed(2), z: +mesh.position.z.toFixed(2) });
+  }
   updateHUD();
   saveGame();
   return true;
@@ -3927,10 +4400,15 @@ function triggerContextAction() {
     takeBus402ToYard();
   } else if (ctx.type === "train_to_etec") {
     takeTrainToEtec();
+  } else if (ctx.type === "train_to_jundiai") {
+    sfx.play("phone_tap");
+    showToast("🚆", "Sentido Várzea Paulista / Jundiaí", "Plataforma 2 leva para Várzea Paulista e Jundiaí (em breve). Para ir à ETEC Botujuru, use a Plataforma 1.", 4500);
   } else if (ctx.type === "train_to_term") {
     takeTrainToTerminal();
   } else if (ctx.type === "talk_filipe") {
     openNpcModal("filipe");
+  } else if (ctx.type === "talk_silvio") {
+    openNpcModal("silvio");
   } else if (ctx.type === "talk_francelino") {
     openNpcModal("francelino");
   } else if (ctx.type === "train_to_morato") {
@@ -3946,12 +4424,12 @@ function triggerContextAction() {
     exitEtecInside(ctx.exitPoint || "front");
   } else if (ctx.type === "use_automation") {
     sfx.play("automation");
-    spawnParticles(new THREE.Vector3(-25.2, 1.9, -20.75), 0x38bdf8, 18);
+    spawnParticles(new THREE.Vector3(-24.5, 1.9, -20.75), 0x38bdf8, 18);
     if (!state.automationDoneToday) {
       state.automationDoneToday = true;
       const boosted = boostAllGrowingPlots(0.35);
       state.insanity = Math.max(0, state.insanity - 10);
-      spawnFloatingText(new THREE.Vector3(-25.2, 1.8, -20.75), "🤖 CLP +35% HORTA!", "#38bdf8");
+      spawnFloatingText(new THREE.Vector3(-24.5, 1.8, -20.75), "🤖 CLP +35% HORTA!", "#38bdf8");
       showToast(
         "🤖",
         "SALA DE AUTOMAÇÃO ATIVADA!",
@@ -3980,6 +4458,10 @@ function triggerContextAction() {
     }
   } else if (ctx.type === "stove") {
     openCookModal();
+  } else if (ctx.type === "pickup_extinguisher") {
+    pickupCorridorExtinguisher(ctx.extIdx);
+  } else if (ctx.type === "spray_lab15_fire") {
+    sprayFireExtinguisher();
   } else if (ctx.type === "chem_bench") {
     if (blockAfterWorkHours()) return;
     if (state.npkDoneToday) {
@@ -4160,6 +4642,16 @@ function advanceToNextDay() {
   state.day += 1;
   state.dayMinutes = 6.5 * 60;
   state.fishCaughtToday = 0;
+  if (state.lab15Fire) {
+    state.lab15Fire.active = false;
+    state.lab15Fire.completedToday = false;
+    state.lab15Fire.intensity = 0;
+    state.lab15Fire.luciaPhase = "idle";
+    state.lab15Fire.cardGiven = false;
+  }
+  if (typeof lab15FireGroup !== "undefined" && lab15FireGroup) lab15FireGroup.visible = false;
+  if (typeof luciaEntity !== "undefined" && luciaEntity) luciaEntity.mesh.visible = false;
+  resetCorridorExtinguishers();
   if (state.landLevel >= 2 && state.landStructures && state.landStructures.feirinha) {
     const dailyFeirinha = 180 + (state.reputation || 1) * 45;
     state.feirinhaCash = Math.round(((state.feirinhaCash || 0) + dailyFeirinha) * 100) / 100;

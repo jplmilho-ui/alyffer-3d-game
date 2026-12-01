@@ -617,8 +617,73 @@ function createGenericHeldItemRig(isFirstPerson = false) {
   bombGroup.add(bSphere, bTape, bCap, bFuse, bSpark);
   bombGroup.visible = false;
 
+
+  // 14. Extintor de Incêndio 3D (cilindro vermelho, válvula dourada, manômetro, alavanca e mangueira!)
+  const extinguisherGroup = new THREE.Group();
+  const extRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.35, roughness: 0.32 });
+  const extBlackMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.65, metalness: 0.25 });
+  const extBrassMat = new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.8, roughness: 0.25 });
+  const extLabelMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
+  const exCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.085 * s, 0.088 * s, 0.36 * s, 12), extRedMat);
+  exCyl.position.y = -0.02 * s;
+  const exDome = new THREE.Mesh(new THREE.SphereGeometry(0.085 * s, 12, 8), extRedMat);
+  exDome.scale.set(1, 0.6, 1);
+  exDome.position.y = 0.16 * s;
+  const exBase = new THREE.Mesh(new THREE.CylinderGeometry(0.092 * s, 0.092 * s, 0.03 * s, 12), extBlackMat);
+  exBase.position.y = -0.2 * s;
+  const exLabel = new THREE.Mesh(new THREE.BoxGeometry(0.11 * s, 0.14 * s, 0.175 * s), extLabelMat);
+  exLabel.position.y = 0.0 * s;
+  const exNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.026 * s, 0.032 * s, 0.06 * s, 8), extBrassMat);
+  exNeck.position.y = 0.23 * s;
+  const exLever = new THREE.Mesh(new THREE.BoxGeometry(0.025 * s, 0.025 * s, 0.13 * s), extBlackMat);
+  exLever.position.set(0, 0.275 * s, -0.04 * s);
+  exLever.rotation.x = 0.22;
+  const exDir = isFirstPerson ? -1 : 1;
+  const exHose = new THREE.Mesh(new THREE.CylinderGeometry(0.015 * s, 0.015 * s, 0.2 * s, 6), extBlackMat);
+  exHose.rotation.x = Math.PI / 2;
+  exHose.position.set(0.03 * s, 0.2 * s, 0.09 * s * exDir);
+  const exNozzle = new THREE.Mesh(new THREE.ConeGeometry(0.034 * s, 0.09 * s, 8), extBlackMat);
+  exNozzle.rotation.x = exDir > 0 ? -Math.PI / 2 : Math.PI / 2;
+  exNozzle.position.set(0.03 * s, 0.2 * s, 0.21 * s * exDir);
+
+  // Jato de espuma 3D acoplado diretamente ao bico do extintor (expande e vibra ao borrifar!)
+  const sprayJet = new THREE.Group();
+  sprayJet.position.set(0.03 * s, 0.2 * s, 0.25 * s * exDir);
+  const jetOuter = new THREE.Mesh(
+    new THREE.ConeGeometry(0.24 * s, 1.15 * s, 9, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })
+  );
+  jetOuter.rotation.x = exDir > 0 ? -Math.PI / 2 : Math.PI / 2;
+  jetOuter.position.z = 0.56 * s * exDir;
+  const jetCore = new THREE.Mesh(
+    new THREE.ConeGeometry(0.11 * s, 0.72 * s, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })
+  );
+  jetCore.rotation.x = exDir > 0 ? -Math.PI / 2 : Math.PI / 2;
+  jetCore.position.z = 0.34 * s * exDir;
+  sprayJet.add(jetOuter, jetCore);
+  sprayJet.visible = false;
+
+  extinguisherGroup.add(exCyl, exDome, exBase, exLabel, exNeck, exLever, exHose, exNozzle, sprayJet);
+  extinguisherGroup.userData = { sprayJet, jetOuter, jetCore, exDir };
+  extinguisherGroup.rotation.x = isFirstPerson ? 0.06 : 0.18;
+  extinguisherGroup.visible = false;
+
+  // 15. Cartão de Visita da FATEC 3D (branco c/ faixa vermelha CPS/FATEC e linhas impressas!)
+  const fatecCardGroup = new THREE.Group();
+  const fcBody = new THREE.Mesh(new THREE.BoxGeometry(0.22 * s, 0.13 * s, 0.01 * s), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 }));
+  const fcStripe = new THREE.Mesh(new THREE.BoxGeometry(0.222 * s, 0.034 * s, 0.012 * s), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.4 }));
+  fcStripe.position.y = 0.046 * s;
+  const fcLine1 = new THREE.Mesh(new THREE.BoxGeometry(0.14 * s, 0.014 * s, 0.013 * s), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 }));
+  fcLine1.position.set(-0.02 * s, 0.004 * s, 0);
+  const fcLine2 = new THREE.Mesh(new THREE.BoxGeometry(0.11 * s, 0.01 * s, 0.013 * s), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5 }));
+  fcLine2.position.set(-0.035 * s, -0.026 * s, 0);
+  fatecCardGroup.add(fcBody, fcStripe, fcLine1, fcLine2);
+  fatecCardGroup.rotation.x = isFirstPerson ? -0.2 : -0.35;
+  fatecCardGroup.visible = false;
+
   root.add(
-    bucketGroup, shearsGroup, flaskGroup, jarGroup, pouchGroup,
+    bucketGroup, shearsGroup, flaskGroup, jarGroup, pouchGroup, extinguisherGroup, fatecCardGroup,
     leafyGroup, tomatoGroup, strawberryGroup, carrotGroup, cornGroup, wheatGroup,
     eggGroup, dishGroup, cheeseGroup, fishGroup, skewerGroup, churrascoGroup,
     woolGroup, truffleGroup, oldBootGroup, armorHoldGroup, phoneGroup,
@@ -626,7 +691,7 @@ function createGenericHeldItemRig(isFirstPerson = false) {
     shotgunGroup, shellGroup, breadGroup, bombGroup
   );
   root.userData = {
-    bucketGroup, bMilk, shearsGroup, flaskGroup, flaskLiquidMat, jarGroup, pouchGroup, pouchTagMat,
+    bucketGroup, bMilk, shearsGroup, flaskGroup, flaskLiquidMat, jarGroup, pouchGroup, pouchTagMat, extinguisherGroup, fatecCardGroup,
     leafyGroup, tomatoGroup, strawberryGroup, roundGroup, carrotGroup, cornGroup, wheatGroup,
     eggGroup, dishGroup, cheeseGroup, fishGroup, skewerGroup, churrascoGroup,
     woolGroup, truffleGroup, oldBootGroup, armorHoldGroup, phoneGroup,
@@ -641,7 +706,7 @@ function updateGenericHeldItemRig(rig, itemDef) {
   if (!rig || !rig.userData) return false;
   const u = rig.userData;
   [
-    u.bucketGroup, u.shearsGroup, u.flaskGroup, u.jarGroup, u.pouchGroup,
+    u.bucketGroup, u.shearsGroup, u.flaskGroup, u.jarGroup, u.pouchGroup, u.extinguisherGroup, u.fatecCardGroup,
     u.leafyGroup, u.tomatoGroup, u.strawberryGroup, u.carrotGroup, u.cornGroup, u.wheatGroup,
     u.eggGroup, u.dishGroup, u.cheeseGroup, u.fishGroup, u.skewerGroup, u.churrascoGroup,
     u.woolGroup, u.truffleGroup, u.oldBootGroup, u.armorHoldGroup, u.phoneGroup,
@@ -674,6 +739,10 @@ function updateGenericHeldItemRig(rig, itemDef) {
     u.shotgunGroup.visible = false;
   } else if (itemDef.id === "bala_escopeta") {
     u.shellGroup.visible = true;
+  } else if (itemDef.id === "extintor") {
+    u.extinguisherGroup.visible = true;
+  } else if (itemDef.id === "cartao_fatec") {
+    u.fatecCardGroup.visible = true;
   } else if (itemDef.id === "bomba_caseira") {
     u.bombGroup.visible = true;
   } else if (itemDef.id === "merenda_bolacha") {

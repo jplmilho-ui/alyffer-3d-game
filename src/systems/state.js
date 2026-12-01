@@ -49,6 +49,17 @@ const state = {
   paoStep: 0,
   pdfWins: 0,
   hasPdfUltimate: false,
+  hasFatecCard: false,
+  lab15Fire: {
+    active: false,
+    rolledDay: 0,
+    completedToday: false,
+    intensity: 0,
+    extinguishedCount: 0,
+    luciaPhase: "idle",
+    luciaTimer: 0,
+    cardGiven: false,
+  },
   pdfUltimateCd: 0,
   flyMode: false,
   titles: ["Estudante ETEC"],
@@ -173,6 +184,7 @@ const state = {
   camDist: 16.5,
   animTime: 0,
   swingTimer: 0,
+  extinguisherSprayTimer: 0,
   shotgunMag: 0,
   shotgunRecoilTimer: 0,
   shotgunPumpTimer: 0,
@@ -472,83 +484,93 @@ function closeAllModals() {
   if (inventoryModal) inventoryModal.classList.add("hidden");
   if (stationShopModal) stationShopModal.classList.add("hidden");
   if (typeof chestModal !== "undefined" && chestModal) chestModal.classList.add("hidden");
+  const _onlineM = document.getElementById("onlineModal");
+  if (_onlineM) _onlineM.classList.add("hidden");
   if (typeof cmdBar !== "undefined" && cmdBar) cmdBar.classList.add("hidden");
   if (typeof returnCursorItemToInventory === "function") returnCursorItemToInventory();
   if (typeof stopMiniArcade === "function") stopMiniArcade();
 }
 
 // Persistence
+function buildSavePayload() {
+  return {
+    money: state.money,
+    day: state.day,
+    isRainy: state.isRainy,
+    reputation: state.reputation,
+    insanity: state.insanity,
+    isCrazy: state.isCrazy,
+    isLambiHomem: state.isLambiHomem,
+    lambiTriggeredDay: state.lambiTriggeredDay,
+    lambiUntilDay: state.lambiUntilDay,
+    knockedNpcs: state.knockedNpcs,
+    visitedEtecToday: state.visitedEtecToday,
+    coopEggs: state.coopEggs,
+    chickenCount: state.chickenCount,
+    chickenLove: state.chickenLove,
+    npkDoneToday: state.npkDoneToday,
+    automationDoneToday: state.automationDoneToday,
+    goalScoredToday: state.goalScoredToday,
+    merendaTakenToday: state.merendaTakenToday,
+    felixStep: state.felixStep,
+    paoStep: state.paoStep,
+    pdfWins: state.pdfWins,
+    hasPdfUltimate: state.hasPdfUltimate,
+    hasFatecCard: state.hasFatecCard,
+    lab15ExtinguishedCount: (state.lab15Fire && state.lab15Fire.extinguishedCount) || 0,
+    titles: state.titles,
+    activeTitle: state.activeTitle,
+    kaioAdubo: state.kaioAdubo,
+    kaioSuperAdubo: state.kaioSuperAdubo,
+    hasTamedJaguar: state.hasTamedJaguar,
+    tamedJaguarHp: state.tamedJaguarHp,
+    tamedJaguarDown: state.tamedJaguarDown,
+    tamedJaguarRecoverTimer: state.tamedJaguarRecoverTimer,
+    tamedJaguarInBarn: state.tamedJaguarInBarn,
+    hasTamedAlligator: state.hasTamedAlligator,
+    tamedAlligatorHp: state.tamedAlligatorHp,
+    tamedAlligatorInBarn: state.tamedAlligatorInBarn,
+    marceloHired: state.marceloHired,
+    marceloDaysLeft: state.marceloDaysLeft,
+    basementStep: state.basementStep,
+    basementUnlocked: state.basementUnlocked,
+    machoSkin: state.machoSkin,
+    vaselina: state.vaselina,
+    ownedHoes: state.ownedHoes,
+    activeHoe: state.activeHoe,
+    landLevel: state.landLevel,
+    unlockedPlotIds: ensureUnlockedPlotIds(),
+    landStructures: state.landStructures,
+    feirinhaCash: state.feirinhaCash,
+    fishCaughtToday: state.fishCaughtToday,
+    horses: state.horses,
+    animals: state.animals.filter((a) => a.alive),
+    nextAnimalId: state.nextAnimalId,
+    upgrades: state.upgrades,
+    inventory: state.inventory,
+    slots: state.slots,
+    chestSlots: state.chestSlots,
+    activeHotbarSlot: state.activeHotbarSlot,
+    armor: state.armor,
+    shotgunMag: state.shotgunMag,
+    dailyGoals: state.dailyGoals,
+    phone: state.phone,
+    plots: plots.map((p) => ({
+      stage: p.stage,
+      cropId: p.cropId,
+      growth: p.growth,
+      waterTimer: p.waterTimer,
+      fertilized: !!p.fertilized,
+    })),
+  };
+}
+
 function saveGame() {
   try {
-    const data = {
-      money: state.money,
-      day: state.day,
-      isRainy: state.isRainy,
-      reputation: state.reputation,
-      insanity: state.insanity,
-      isCrazy: state.isCrazy,
-      isLambiHomem: state.isLambiHomem,
-      lambiTriggeredDay: state.lambiTriggeredDay,
-      lambiUntilDay: state.lambiUntilDay,
-      knockedNpcs: state.knockedNpcs,
-      visitedEtecToday: state.visitedEtecToday,
-      coopEggs: state.coopEggs,
-      chickenCount: state.chickenCount,
-      chickenLove: state.chickenLove,
-      npkDoneToday: state.npkDoneToday,
-      automationDoneToday: state.automationDoneToday,
-      goalScoredToday: state.goalScoredToday,
-      merendaTakenToday: state.merendaTakenToday,
-      felixStep: state.felixStep,
-      paoStep: state.paoStep,
-      pdfWins: state.pdfWins,
-      hasPdfUltimate: state.hasPdfUltimate,
-      titles: state.titles,
-      activeTitle: state.activeTitle,
-      kaioAdubo: state.kaioAdubo,
-      kaioSuperAdubo: state.kaioSuperAdubo,
-      hasTamedJaguar: state.hasTamedJaguar,
-      tamedJaguarHp: state.tamedJaguarHp,
-      tamedJaguarDown: state.tamedJaguarDown,
-      tamedJaguarRecoverTimer: state.tamedJaguarRecoverTimer,
-      tamedJaguarInBarn: state.tamedJaguarInBarn,
-      hasTamedAlligator: state.hasTamedAlligator,
-      tamedAlligatorHp: state.tamedAlligatorHp,
-      tamedAlligatorInBarn: state.tamedAlligatorInBarn,
-      marceloHired: state.marceloHired,
-      marceloDaysLeft: state.marceloDaysLeft,
-      basementStep: state.basementStep,
-      basementUnlocked: state.basementUnlocked,
-      machoSkin: state.machoSkin,
-      vaselina: state.vaselina,
-      ownedHoes: state.ownedHoes,
-      activeHoe: state.activeHoe,
-      landLevel: state.landLevel,
-      unlockedPlotIds: ensureUnlockedPlotIds(),
-      landStructures: state.landStructures,
-      feirinhaCash: state.feirinhaCash,
-      fishCaughtToday: state.fishCaughtToday,
-      horses: state.horses,
-      animals: state.animals.filter((a) => a.alive),
-      nextAnimalId: state.nextAnimalId,
-      upgrades: state.upgrades,
-      inventory: state.inventory,
-      slots: state.slots,
-      chestSlots: state.chestSlots,
-      activeHotbarSlot: state.activeHotbarSlot,
-      armor: state.armor,
-      shotgunMag: state.shotgunMag,
-      dailyGoals: state.dailyGoals,
-      phone: state.phone,
-      plots: plots.map((p) => ({
-        stage: p.stage,
-        cropId: p.cropId,
-        growth: p.growth,
-        waterTimer: p.waterTimer,
-        fertilized: !!p.fertilized,
-      })),
-    };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    const data = buildSavePayload();
+    const key = typeof getActiveStorageKey === "function" ? getActiveStorageKey() : STORAGE_KEY;
+    localStorage.setItem(key, JSON.stringify(data));
+    if (typeof scheduleCloudSave === "function") scheduleCloudSave(data);
   } catch (_) {
     // ignore storage errors
   }
@@ -556,9 +578,19 @@ function saveGame() {
 
 function loadSavedGame() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const key = typeof getActiveStorageKey === "function" ? getActiveStorageKey() : STORAGE_KEY;
+    const raw = localStorage.getItem(key);
     if (!raw) return false;
     const data = JSON.parse(raw);
+    return applySaveData(data);
+  } catch (_) {
+    return false;
+  }
+}
+
+function applySaveData(data) {
+  try {
+    if (!data || typeof data !== "object") return false;
     if (typeof data.money === "number") state.money = data.money;
     if (typeof data.day === "number") state.day = data.day;
     if (typeof data.isRainy === "boolean") state.isRainy = data.isRainy;
@@ -584,6 +616,8 @@ function loadSavedGame() {
     if (typeof data.paoStep === "number") state.paoStep = data.paoStep;
     if (typeof data.pdfWins === "number") state.pdfWins = THREE.MathUtils.clamp(Math.floor(data.pdfWins), 0, 5);
     if (typeof data.hasPdfUltimate === "boolean") state.hasPdfUltimate = data.hasPdfUltimate;
+    if (typeof data.hasFatecCard === "boolean") state.hasFatecCard = data.hasFatecCard;
+    if (typeof data.lab15ExtinguishedCount === "number" && state.lab15Fire) state.lab15Fire.extinguishedCount = Math.max(0, Math.floor(data.lab15ExtinguishedCount));
     if (Array.isArray(data.titles) && data.titles.length) state.titles = data.titles;
     if (typeof data.activeTitle === "string") state.activeTitle = data.activeTitle;
     if (typeof data.kaioAdubo === "number") state.kaioAdubo = data.kaioAdubo;
@@ -787,7 +821,7 @@ function setActiveSceneVisibility() {
   syncCoopEggsVisual();
 }
 
-function resetToNewFarm() {
+function resetToNewFarm(skipStorageRemove = false) {
   if (typeof clearSleepTimers === "function") clearSleepTimers();
   closeAllModals();
   if (deathModal) deathModal.classList.add("hidden");
@@ -795,7 +829,10 @@ function resetToNewFarm() {
     sleepOverlay.classList.remove("visible");
     sleepOverlay.classList.add("hidden");
   }
-  localStorage.removeItem(STORAGE_KEY);
+  if (!skipStorageRemove) {
+    const key = typeof getActiveStorageKey === "function" ? getActiveStorageKey() : STORAGE_KEY;
+    localStorage.removeItem(key);
+  }
   state.location = "yard";
   state.isRainy = false;
   state.money = 40;
@@ -826,6 +863,17 @@ function resetToNewFarm() {
   state.paoStep = 0;
   state.pdfWins = 0;
   state.hasPdfUltimate = false;
+  state.hasFatecCard = false;
+  state.lab15Fire = {
+    active: false,
+    rolledDay: 0,
+    completedToday: false,
+    intensity: 0,
+    extinguishedCount: 0,
+    luciaPhase: "idle",
+    luciaTimer: 0,
+    cardGiven: false,
+  };
   state.pdfUltimateCd = 0;
   state.flyMode = false;
   state.titles = ["Estudante ETEC"];
@@ -1028,12 +1076,26 @@ function updateHUD() {
     }
   }
   if (jaguarHudBar && jaguarHpFill && jaguarHpText) {
+    const showLab15Fire = state.location === "etec_inside" && state.lab15Fire && state.lab15Fire.active && state.mode === "playing";
     const showJag = state.location === "yard" && state.jaguar.active && state.mode === "playing";
     const showGatorBoss = gatorBossActive && !showJag && state.mode === "playing";
     const showFilipeBoss = filipeBossActive && state.mode === "playing";
     const showPdfBoss = pdfBossActive && !showFilipeBoss && state.mode === "playing";
-    jaguarHudBar.classList.toggle("hidden", !(showJag || showGatorBoss || showFilipeBoss || showPdfBoss));
-    if (showPdfBoss) {
+    jaguarHudBar.classList.toggle("hidden", !(showLab15Fire || showJag || showGatorBoss || showFilipeBoss || showPdfBoss));
+    if (showLab15Fire) {
+      if (typeof jaguarHudTitle !== "undefined" && jaguarHudTitle) {
+        jaguarHudTitle.textContent = "🔥 INCÊNDIO • LAB 15";
+      }
+      if (typeof jaguarHudHint !== "undefined" && jaguarHudHint) {
+        jaguarHudHint.classList.add("hidden");
+      }
+      if (typeof marceloBossHud !== "undefined" && marceloBossHud) {
+        marceloBossHud.classList.add("hidden");
+      }
+      const firePct = Math.max(0, Math.min(100, Math.round(state.lab15Fire.intensity || 0)));
+      jaguarHpText.textContent = `${firePct}%`;
+      jaguarHpFill.style.width = `${firePct}%`;
+    } else if (showPdfBoss) {
       if (typeof jaguarHudTitle !== "undefined" && jaguarHudTitle) {
         jaguarHudTitle.textContent = `⚔️ PDF • LUTA ${pdfFightEntity.round}/5`;
       }

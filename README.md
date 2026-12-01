@@ -674,3 +674,75 @@ alyffer-3d-game/
   * **Removida a rampinha sul** — agora há **uma única rampa larga central** (`10,0 m`, `z = -6,0..+4,0`, eixo `z = -1,0`) ladeada por dois guarda-corpos iguais de `18,0 m`.
   * **Tenda de Vendas de Alimentos (`13,2, 0,95, -9,0`)**, **Tenda de Pastel & Caldo de Cana (`13,2, 0,95, +7,0`)** e **Loja da Estação CLP (`13,2, 0,95, +13,0`, sem enxadas decorativas)** alinhadas na plataforma da estação viradas para Leste (`+X`).
   * Praça principal, cobertura, colunas, bancos, guarita, painel do 402, ônibus oeste, pilares da estação, LEDs, placa e trem todos alinhados simetricamente no eixo `z = -1,0`.
+
+## Melhorias da v62 (Evento Incêndio no Laboratório 15, 2 Extintores no Corredor, NPC Lucia da FATEC Animada & Comando `/event fire15`!)
+
+* **Evento Incêndio no Lab. Info 15 (`src/world/etec.js`, `src/systems/gameplay.js`, `src/systems/state.js`, `src/core/loop.js`, `src/core/audio.js`):**
+  * **Chance diária (~28%)** ao entrar na ETECAMP de o **Laboratório 15** começar a pegar fogo (5 focos de chamas 3D animados com fumaça subindo, faíscas, luz alaranjada piscando, som de alarme e barra `🔥 INCÊNDIO • LAB 15` no topo).
+  * **2 Extintores de Incêndio no corredor da escola:** montados nas paredes do corredor principal (`x = +4,36, z = -17,5` em frente ao Lab. 15 e `x = -4,36, z = +8,5` próximo ao Lab. Química) com placa vermelha `EXTINTOR` e cilindro 3D removível.
+  * Pegue o extintor com **`E`** (modelo 3D na mão em 1ª e 3ª pessoa) e aperte **`E`** ou **clique** no Lab. 15 para disparar jato de espuma branca com som pressurizado até zerar os 5 focos.
+* **NPC Lucia (FATEC) com Animação Completa de Entrega do Cartão (`src/world/etec.js`, `src/core/loop.js`, `src/systems/inventory.js`, `src/entities/player.js`):**
+  * Ao apagar o fogo, **Lucia** (senhora de meia-idade, cabelo bob preto pintado, vestido vermelho, óculos arredondados e olhos marrom) entra andando pela porta do Lab. 15 até você, acena agradecendo, estende o braço direito com o **Cartão de Visita da FATEC** na mão e entrega o cartão animado + **`R$ 150,00`**, depois acena e vai embora.
+  * Novo item colecionável **`🪪 Cartão de Visita da FATEC`** (`cartao_fatec`, renderizado em 3D na mão) guardado no Inventário como futura conquista.
+* **Novo comando `/event fire15` (`src/systems/extras.js`):**
+  * Digitar **`/event fire15`** na barra de comandos (`/`) dispara o incêndio no Laboratório 15 imediatamente (e leva você ao corredor perto do Lab. 15 caso não esteja dentro da escola).
+
+## Melhorias da v63 (Extintor Livre a Qualquer Hora, Jato 3D de Espuma Animado, Extinção Direcionada no Fogo & Diálogo da Lucia sobre FATEC vs Gamescom!)
+
+* **Extintor liberado a qualquer momento (`src/systems/gameplay.js`):**
+  * Os **2 extintores do corredor** da ETECAMP agora podem ser pegos (e devolvidos ao suporte vazio com `E`) **a qualquer hora**, mesmo fora do evento de incêndio, e permanecem na mochila para borrifar espuma onde quiser!
+* **Animação de jato de espuma 3D + segurar para borrifar contínuo (`src/entities/player.js`, `src/core/loop.js`, `src/input/controls.js`, `src/systems/gameplay.js`):**
+  * Adicionado **cone de jato pressurizado 3D** acoplado ao bico do extintor + **nuvens 3D volumétricas de espuma** (`extinguisherFoamPuffs`) que saem na direção da mira, expandem e dissipam no ar.
+  * Pose dedicada de duas mãos com vibração pressurizada em 3ª pessoa e tremor do extintor em 1ª pessoa; segure **`E`**, **Clique** ou o botão **Agir** para jato contínuo.
+* **Extinção 100% direcionada no fogo (`src/systems/gameplay.js`):**
+  * O extintor agora apaga **somente os focos de fogo dentro do cone direcionado do jato** (`~17°` a partir do bico em 1ª pessoa pela mira central e em 3ª pessoa pela direção do corpo/clique).
+* **Diálogo da Lucia atualizado (`src/core/loop.js`, `src/core/audio.js`, `src/systems/inventory.js`):**
+  * Lucia agradece e afirma que **o passeio para a FATEC é algo incrível e muito melhor que ir para a Gamescom**, entregando o Cartão de Visita da FATEC + **`R$ 150,00`** com duração estendida do aviso para leitura confortável.
+
+## Melhorias da v64 (Troca do Cartão da FATEC com o Professor Marcelo por 3x Vaselina!)
+
+* **Troca do Cartão da FATEC com o Professor Marcelo (`src/ui/modals.js`, `src/systems/inventory.js`):**
+  * Ao falar com o **Professor Marcelo** tendo o **`🪪 Cartão de Visita da FATEC`** na mochila, aparece a opção destacada **`Trocar Cartão da FATEC`** (**`+3 🧴`**).
+  * Ao trocar, o cartão é entregue ao Marcelo, ele responde dizendo que **gosta muito de ir para a FATEC** e te entrega **3 frascos de Vaselina** na hora (mantendo a flag `hasFatecCard` salva para a conquista futura).
+
+## Melhorias da v65 (Portas 3D de Entrada/Saída na Escola, Saída do Estacionamento Liberada, Sala de Automação Virada & NPC Silvio Santos!)
+
+* **Portas 3D de Entrada e Saída dentro da ETECAMP + Saída do Estacionamento corrigida (`src/world/etec.js`):**
+  * Instaladas **3 portas duplas escolares 3D** com batente metálico, visores de vidro, barra antipânico branca e placas (`ENTRADA / SAÍDA`, `SAÍDA • FUNDOS`, `ESTACIONAMENTO`) em frente aos 3 tapetes de saída do corredor.
+  * Removida a fileira de armários em `(4,5, 61,5)` que bloqueava a saída do estacionamento.
+* **Sala de Automação virada para o outro lado (`src/world/etec.js`, `src/systems/gameplay.js`):**
+  * A porta aberta de `4,2 m` da **Sala de Automação** agora fica na **parede Sul (`z = -14,5`)**, voltada diretamente para a Quadra/pátio frontal (com placa `SALA DE AUTOMAÇÃO` acima da entrada), com bancadas, esteira, painéis CLP e braço robótico reorganizados por dentro.
+* **NPC Silvio Santos no canto ao lado da Sala de Automação (`src/world/etec.js`, `src/core/loop.js`, `src/systems/gameplay.js`, `src/ui/modals.js`, `src/core/engine.js`, `src/systems/extras.js`):**
+  * Posicionado em **`(-14,8, 0,12, -27,2)`**, bem no canto entre a parede leste da Sala de Automação e o muro norte da escola, usando o visual clássico de programa (**terno azul-marinho, camisa branca, gravata vermelha, microfone quadrado no peito, topete grisalho e sorrisão largo**).
+  * Fala apenas **`"Posso perguntar?"`** e **`"Maa hooiiii!"`** e, às vezes quando você se aproxima, acena e **joga notas de dinheiro 3D voando** (cada nota coletada rende `R$ 10` a `R$ 25` na hora!).
+
+## Melhorias da v66 (Sala de Automação Reformulada Sem Bugs + Silvio Santos Escondido e Balanceado!)
+
+* **Sala de Automação completamente corrigida (`src/world/etec.js`, `src/systems/gameplay.js`):**
+  * **Zero Z-fighting / sobreposição:** paredes construídas borda-a-borda com pilastras metálicas nos 4 cantos, verga exata (`4,20 m`) com batente metálico na porta Sul, placa de face única emoldurada (`SALA DE AUTOMAÇÃO`), janelas industriais e faixa vermelha CPS no teto + iluminação interna.
+  * **Piso corrigido (`getFloorYAt = 0,22`):** os pés do jogador não afundam mais no chão da sala, com soleira metálica na entrada.
+  * **Equipamentos internos arrumados:** arco óptico da esteira agora é **vazado em U** (as caixas passam por baixo sem atravessar parede), farolete montado em mastro firme (sem flutuar), braço robótico encaixado sem vão no pedestal e bancadas com pés e osciloscópios voltados para dentro.
+* **Silvio Santos balanceado e escondido (`src/world/etec.js`, `src/systems/gameplay.js`, `src/core/loop.js`, `src/ui/modals.js`, `src/systems/extras.js`):**
+  * **Removida a placa/balão de nome** acima da cabeça e o marcador no Minimapa 2D para deixá-lo bem escondido no canto.
+  * **Dinheiro bem reduzido:** joga apenas **1 a 2 notas** de **`R$ 2` a `R$ 10`**, com chance reduzida (`28%`) e cooldown longo (`28–44 s`), respeitando o cooldown também no diálogo.
+
+## Melhorias da v67 (Célula Robótica de Automação Corrigida, Sem Rio/Rua Sobre os Trilhos & Estação Campo Limpo Estilo Botujuru c/ Plataforma 2 p/ Várzea/Jundiaí!)
+
+* **Máquina da Sala de Automação corrigida (`src/world/etec.js`, `src/core/engine.js`, `src/core/loop.js`):**
+  * **Braço robótico 6-eixos articulado de verdade** (pivôs reais no ombro `etecRobotArm` e no cotovelo `etecRobotForearm` — nada desencaixado!) fazendo movimento *pick-and-place* suave entre a **Esteira (`x = -27,4`)** e a **Mesa/Palete de Inspeção (`x = -21,7`)**.
+  * **Esteira industrial completa:** pés com sapatas no piso, roletes nas pontas, guias laterais, motor azul, **portal óptico apoiado no chão por fora da esteira** e torre luminosa 3 cores.
+* **Rio e rua cortando os trilhos removidos no Terminal CLP (`src/world/terminal.js`):**
+  * Removidos o **Rio Jundiaí**, as muretas de ponte/viaduto, o trecho da avenida sobre os trilhos, o carro avulso do lado leste e o poste que atravessava a bilheteria — a Av. Alfried Krupp agora encerra limpa com guia em `x = 19,6`, deixando a ferrovia 100% livre.
+* **Estação Campo Limpo Paulista igual à de Botujuru (`src/world/terminal.js`, `src/systems/gameplay.js`, `src/core/loop.js`, `src/systems/extras.js`):**
+  * **Plataforma 2 (Leste, `x = 32,3..41,5`)** completa com cobertura, pilares, LEDs, bancos, faixa tátil amarela, placa **`PLATAFORMA 2 • CAMPO LIMPO PTA / Sentido Várzea Paulista • Jundiaí`** e **2º Trem 7-Rubi (`VÁRZEA • JUNDIAÍ`)** interativo na Via 2 (`x = 28,8`).
+  * **Passarela Elevada 100% caminhável (`y = 5,45`) + Escadas nos dois lados (`18 degraus` em cada plataforma)** com guarda-corpos de vidro sólidos, placas direcionais, postes centrais em T entre as vias e suporte completo no Minimapa 2D.
+
+## Melhorias da v68 (Sem Placas de Passarela, Trens na Direção Certa & Telhado da Passarela de Campo Limpo Corrigido!)
+
+* **Placas de passarela removidas (`src/world/etec.js`, `src/world/terminal.js`):**
+  * Removidas as placas `PASSARELA ↗` tanto em **Botujuru** quanto nos dois lados das escadas de **Campo Limpo Paulista**, deixando a entrada das escadas 100% livre.
+* **Trens na direção certa com iluminação real dianteira/traseira (`src/core/engine.js`):**
+  * Atualizado `createTrain7RubiModel`: a **cabine dianteira** (sentido de viagem) agora exibe **faróis duplos brancos acesos + letreiro LED frontal âmbar**, enquanto a **cabine traseira** exibe **lanternas duplas vermelhas acesas** — diferenciando imediatamente os sentidos opostos (**Botujuru / Barra Funda** vs **Várzea Paulista / Jundiaí**).
+* **Telhado da passarela de Campo Limpo corrigido (`src/world/terminal.js`, `src/core/engine.js`, `src/core/loop.js`):**
+  * Cobertura elevada para **`3,55 m` de pé-direito** (`y = 9,00`, sem bater no chapéu), com forro branco, telha ondulada, testeira azul nos 4 lados, vigas transversais, LEDs e **10 montantes simétricos** sobre o deck (sem encostar no telhado da casinha histórica, movida para `z = -21,2`).
+  * Em 3ª pessoa, o teto (`termOverpassRoofGroup`) oculta suavemente enquanto você atravessa a passarela para nunca cortar o personagem nem bloquear a câmera.

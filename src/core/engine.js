@@ -849,10 +849,21 @@ let etecAutoGateCollider = null;
 let etecAutoGateLightMat = null;
 let etecAutoGateOpen = 0;
 let etecAutoRoofGroup = null;
+let termOverpassRoofGroup = null;
 let etecRobotPivot = null;
 let etecRobotArm = null;
+let etecRobotForearm = null;
 const etecConveyorBoxes = [];
 let etecBall = null;
+const etecExtinguishers = [];
+let lab15FireGroup = null;
+const lab15FireSpots = [];
+let lab15FireLight = null;
+let luciaEntity = null;
+let luciaFlyingCard = null;
+let silvioEntity = null;
+const silvioMoneyBills = [];
+const extinguisherFoamPuffs = [];
 
 function addObstacleBox(cx, cz, w, d, targetList = obstacles, extra = null) {
   const box = {
@@ -1238,15 +1249,34 @@ function createTrain7RubiModel(label = "LINHA 7-RUBI", opts = {}) {
     coupler.position.set(0, 0.9, endZ + dirZ * 0.35);
     carGrp.add(cabMask, cabRedLower, cabRedTop, cabWin, coupler);
 
-    [-1.08, 1.08].forEach((hx) => {
-      const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 10), hlMat);
-      hl.rotation.x = Math.PI / 2;
-      hl.position.set(hx, 1.48, endZ + dirZ * 0.27);
-      const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.08, 8), redLightMat);
-      rl.rotation.x = Math.PI / 2;
-      rl.position.set(hx * 0.72, 1.48, endZ + dirZ * 0.27);
-      carGrp.add(hl, rl);
-    });
+    const offLightMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.5 });
+    const destLedMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    if (isFront) {
+      // Cabine DIANTEIRA (direção de viagem): faróis BRANCOS acesos + letreiro LED frontal âmbar!
+      const destBar = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.18, 0.06), destLedMat);
+      destBar.position.set(0, 3.38, endZ + dirZ * 0.24);
+      carGrp.add(destBar);
+      [-1.06, 1.06].forEach((hx) => {
+        const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 10), hlMat);
+        hl.rotation.x = Math.PI / 2;
+        hl.position.set(hx, 1.48, endZ + dirZ * 0.27);
+        const aux = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.08, 8), hlMat);
+        aux.rotation.x = Math.PI / 2;
+        aux.position.set(hx * 0.7, 1.48, endZ + dirZ * 0.27);
+        carGrp.add(hl, aux);
+      });
+    } else {
+      // Cabine TRASEIRA (cauda): lanternas VERMELHAS acesas + faróis apagados!
+      [-1.06, 1.06].forEach((hx) => {
+        const hlOff = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.07, 10), offLightMat);
+        hlOff.rotation.x = Math.PI / 2;
+        hlOff.position.set(hx, 1.48, endZ + dirZ * 0.27);
+        const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 8), redLightMat);
+        rl.rotation.x = Math.PI / 2;
+        rl.position.set(hx * 0.72, 1.48, endZ + dirZ * 0.27);
+        carGrp.add(hlOff, rl);
+      });
+    }
 
     train.add(carGrp);
   });

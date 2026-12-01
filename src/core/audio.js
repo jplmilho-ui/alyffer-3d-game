@@ -415,6 +415,13 @@ class SoundFX {
       playTone(220, 55, 0.65, "square", 0.2, 0.1);
       playTone(880, 140, 0.55, "sine", 0.14, 0.08);
       playNoise(0.6, 0.22, 0.12, 1300);
+    } else if (type === "extinguisher") {
+      playNoise(0.28, 0.16, 0.0, 2800);
+      playTone(460, 290, 0.08, "triangle", 0.05, 0);
+    } else if (type === "fire_alarm") {
+      [0, 0.24, 0.48].forEach((dly) => {
+        playTone(960, 740, 0.16, "square", 0.11, dly);
+      });
     } else if (type === "error") {
       playTone(210, 140, 0.15, "sawtooth", 0.08);
     }
@@ -425,7 +432,7 @@ const sfx = new SoundFX();
 
 // Toast & Day Banner helpers
 let toastTimer;
-function showToast(icon, title, message) {
+function showToast(icon, title, message, durationMs = 3600) {
   toastIcon.textContent = icon;
   toastTitle.textContent = title;
   toastText.textContent = message;
@@ -433,7 +440,7 @@ function showToast(icon, title, message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toastBox.classList.add("hidden");
-  }, 3600);
+  }, Math.max(1800, Number(durationMs) || 3600));
 }
 
 let bannerTimer;

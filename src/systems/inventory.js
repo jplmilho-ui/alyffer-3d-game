@@ -78,6 +78,30 @@ function buildItemCatalog() {
     desc: STATION_TOOLS.tesoura.desc,
   };
 
+  ITEM_CATALOG.extintor = {
+    id: "extintor",
+    name: "Extintor de Incêndio",
+    shortName: "Extintor",
+    emoji: "🧯",
+    category: "tool",
+    stackable: false,
+    color: 0xdc2626,
+    accentColor: 0x18181b,
+    desc: "Mire no fogo e segure E ou Clique para jogar espuma.",
+  };
+
+  ITEM_CATALOG.cartao_fatec = {
+    id: "cartao_fatec",
+    name: "Cartão de Visita da FATEC",
+    shortName: "Cartão FATEC",
+    emoji: "🪪",
+    category: "trophy",
+    stackable: false,
+    color: 0xf8fafc,
+    accentColor: 0xb91c1c,
+    desc: "Cartão da Lucia (FATEC). Troque com o Professor Marcelo por 3x Vaselina.",
+  };
+
   ITEM_CATALOG.celular = {
     id: "celular",
     name: "Celular do Macho",
@@ -626,6 +650,9 @@ function useHeldConsumable() {
   if (held.id === "ovo_caipira" && typeof throwHeldEgg === "function") {
     return throwHeldEgg();
   }
+  if (held.id === "extintor" && typeof sprayFireExtinguisher === "function") {
+    return sprayFireExtinguisher();
+  }
   if (held.id === "bomba_caseira" && typeof throwHomemadeBomb === "function") {
     return throwHomemadeBomb();
   }
@@ -1025,7 +1052,7 @@ function handleInventorySlotRightClick(slotIdx, e) {
 
 function sortBackpackSlots() {
   returnCursorItemToInventory();
-  const catOrder = { tool: 0, armor: 1, seed: 2, supply: 3, crop: 4, animal: 5, dish: 6 };
+  const catOrder = { tool: 0, armor: 1, trophy: 2, seed: 3, supply: 4, crop: 5, animal: 6, dish: 7 };
   const merged = new Map();
   const uniques = [];
   for (let i = HOTBAR_SIZE; i < INVENTORY_SIZE; i++) {
@@ -1086,6 +1113,7 @@ function renderMcInventoryGrid() {
     const catLabels = {
       tool: "Ferramenta",
       armor: "Armadura",
+      trophy: "Conquista",
       seed: "Semente",
       supply: "Insumo",
       crop: "Colheita",
@@ -1495,7 +1523,7 @@ function handleChestGridRightClick(containerName, slotIdx, e) {
 function sortChestSlots() {
   returnCursorItemToInventory();
   const arr = getContainerSlots("chest");
-  const catOrder = { tool: 0, armor: 1, seed: 2, supply: 3, crop: 4, animal: 5, dish: 6 };
+  const catOrder = { tool: 0, armor: 1, trophy: 2, seed: 3, supply: 4, crop: 5, animal: 6, dish: 7 };
   const merged = new Map();
   const uniques = [];
   for (let i = 0; i < CHEST_SIZE; i++) {

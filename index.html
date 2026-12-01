@@ -86,6 +86,9 @@
         <button id="vaselinaHudBtn" class="hud-btn wide hidden" type="button" title="Tomar Vaselina do Marcelo p/ correr muito mais rápido (Z)">
           🧴 <span id="vaselinaHudLabel" class="btn-label">Vaselina (0)</span>
         </button>
+        <button id="onlineHudBtn" class="hud-btn wide" type="button" title="Modo Online, Sala, Amigos e Ranking Global">
+          🌐 <span id="onlineHudLabel" class="btn-label">Offline</span>
+        </button>
         <button id="inventoryHudBtn" class="hud-btn wide" type="button" title="Abrir Inventário &amp; Ferramentas (I)">
           🎒 <span class="btn-label">Mochila</span>
         </button>
@@ -162,6 +165,9 @@
       <div class="maluquinho-header">🍲 MENINO MALUQUINHO (TERMINAL À NOITE)</div>
       <div id="maluquinhoBubbleText" class="coringa-text">EI MOÇO! TEM JOGUINHO NO SEU CELULAR?!</div>
     </div>
+
+    <!-- Chat Online em Tempo Real -->
+    <div id="onlineChatFeed" class="online-chat-feed hidden" aria-live="polite"></div>
 
     <!-- Controles & Prompt Inferior -->
     <div class="hud-bottom-wrap">
@@ -268,6 +274,7 @@
 
       <div class="start-actions">
         <button id="startBtn" class="btn-primary" type="button">Ir para o Quintal</button>
+        <button id="startOnlineSwitchBtn" class="btn-secondary" type="button">🌐 Login / Modo Online (Save na Nuvem)</button>
         <button id="resetSaveBtn" class="btn-secondary hidden" type="button">Começar Sítio do Zero</button>
       </div>
           </div>
@@ -655,11 +662,89 @@
     </div>
   </div>
 
+  <!-- Tela de Login / Modo Online (Supabase) antes do Menu Inicial -->
+  <div id="authModal" class="overlay hidden">
+    <div class="panel auth-panel">
+      <span class="tabua-nail tl" aria-hidden="true"></span><span class="tabua-nail tr" aria-hidden="true"></span><span class="tabua-nail bl" aria-hidden="true"></span><span class="tabua-nail br" aria-hidden="true"></span>
+      <div class="panel-linen">
+        <div class="badge-mini">SUPABASE AUTH • SAVE NA NUVEM &amp; MULTIPLAYER REALTIME</div>
+        <h2>🌐 Conta Online — Horta do Macho 3D</h2>
+        <p class="desc compact">
+          Salve seu sítio na nuvem, dispute o ranking global e jogue em tempo real com seus amigos na mesma sala!
+          O <strong>save Online</strong> é separado do <strong>Offline</strong>.
+        </p>
+        <div class="auth-form">
+          <label class="auth-field">
+            <span>Apelido (Usuário)</span>
+            <input id="authUsernameInput" class="auth-input" type="text" maxlength="24" autocomplete="username" placeholder="Ex: macho_etec" />
+          </label>
+          <label class="auth-field">
+            <span>E-mail (opcional — se vazio usa apelido@alyffer.game)</span>
+            <input id="authEmailInput" class="auth-input" type="email" autocomplete="email" placeholder="Opcional" />
+          </label>
+          <label class="auth-field">
+            <span>Senha (mín. 6 caracteres)</span>
+            <input id="authPasswordInput" class="auth-input" type="password" autocomplete="current-password" placeholder="••••••" />
+          </label>
+          <label class="auth-field">
+            <span>Código da Sala Multiplayer</span>
+            <input id="authRoomInput" class="auth-input" type="text" maxlength="32" value="sala-pau-arcado" placeholder="sala-pau-arcado" />
+          </label>
+          <div id="authMsg" class="auth-msg" aria-live="polite"></div>
+          <div class="auth-btn-row">
+            <button id="authLoginBtn" class="btn-primary" type="button">Entrar Online</button>
+            <button id="authSignupBtn" class="btn-secondary" type="button">Criar Conta</button>
+          </div>
+          <button id="authOfflineBtn" class="btn-secondary" type="button">🚜 Jogar Offline (Save Local)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal da Sala Online, Amigos e Ranking Global -->
+  <div id="onlineModal" class="overlay hidden">
+    <div class="panel wide">
+      <span class="tabua-nail tl" aria-hidden="true"></span><span class="tabua-nail tr" aria-hidden="true"></span><span class="tabua-nail bl" aria-hidden="true"></span><span class="tabua-nail br" aria-hidden="true"></span>
+      <div class="panel-linen">
+        <div class="modal-header">
+          <div>
+            <div class="badge-mini">MULTIPLAYER REALTIME &amp; RANKING GLOBAL</div>
+            <h2>🌐 Sala Online &amp; Amigos</h2>
+          </div>
+          <button id="closeOnlineModalBtn" class="close-x" type="button" aria-label="Fechar">✕</button>
+        </div>
+        <p id="onlineModalStatus" class="desc compact"></p>
+        <div class="modal-section">
+          <h3>📡 Trocar de Sala (Co-op)</h3>
+          <div class="online-room-bar">
+            <input id="onlineRoomSwitchInput" class="auth-input" type="text" maxlength="32" value="sala-pau-arcado" placeholder="sala-pau-arcado" />
+            <button id="onlineSwitchRoomBtn" class="mini-btn green" type="button">Entrar na Sala</button>
+            <button id="onlineSyncNowBtn" class="mini-btn" type="button">☁️ Salvar Agora</button>
+          </div>
+          <div class="row-sub" style="margin-top:6px">Dica: aperte <kbd>/</kbd> no jogo e digite sem <code>/</code> para enviar mensagem no chat da sala!</div>
+        </div>
+        <div class="modal-section">
+          <h3>👥 Jogadores na Sala Agora</h3>
+          <div id="onlinePlayersList" class="online-list"></div>
+        </div>
+        <div class="modal-section">
+          <h3>🏆 Ranking Global (Save na Nuvem)</h3>
+          <div id="onlineRankingList" class="online-list"></div>
+        </div>
+        <div class="btn-stack" style="margin-top:12px">
+          <button id="onlineOpenAuthBtn" class="btn-primary hidden" type="button">🌐 Fazer Login Online</button>
+          <button id="onlineLogoutBtn" class="btn-secondary danger-outline hidden" type="button">Sair da Conta (Voltar p/ Offline)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Banner de Novo Dia / Evento -->
   <div id="dayBanner" class="level-banner hidden">
     <span id="dayBannerText">BOM DIA, MACHO! DIA 2 NA ROÇA</span>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="vendor/three.min.js"></script>
   <script src="src/core/dom.js"></script>
   <script src="src/data/config.js"></script>
@@ -679,6 +764,7 @@
   <script src="src/ui/phone.js"></script>
   <script src="src/ui/shops.js"></script>
   <script src="src/input/controls.js"></script>
+  <script src="src/systems/online.js"></script>
   <script src="src/core/loop.js"></script>
 </body>
 </html>

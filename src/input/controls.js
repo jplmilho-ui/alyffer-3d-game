@@ -262,6 +262,7 @@ window.addEventListener("contextmenu", (e) => {
 });
 
 let fpHoverLastX = null;
+let extinguisherMouseHeld = false;
 let fpHoverLastY = null;
 let fpEdgeTurnDir = 0;
 
@@ -315,10 +316,14 @@ document.addEventListener("pointerlockchange", () => {
   if (typeof syncPointerLockUI === "function") syncPointerLockUI();
 });
 
+window.addEventListener("pointerup", () => {
+  extinguisherMouseHeld = false;
+});
 window.addEventListener("blur", () => {
   fpHoverLastX = null;
   fpHoverLastY = null;
   fpEdgeTurnDir = 0;
+  extinguisherMouseHeld = false;
 });
 
 // Garante travamento imediato do mouse (Pointer Lock) em clique/mousedown no canvas em 1ª pessoa!
@@ -348,6 +353,11 @@ renderer.domElement.addEventListener("pointerdown", (e) => {
     }
     if (e.button === 0) {
       const heldL = typeof getHeldItem === "function" ? getHeldItem() : null;
+      if (heldL && heldL.id === "extintor") {
+        extinguisherMouseHeld = true;
+        sprayFireExtinguisher();
+        return;
+      }
       if (heldL && heldL.id === "escopeta") {
         fireShotgun();
         return;
@@ -508,6 +518,11 @@ function handleCanvasPointerEnd(e, isCancel) {
     const aimPt = !state.firstPerson && typeof resolveAimPointFromScreen === "function"
       ? resolveAimPointFromScreen(e.clientX, e.clientY, isTouchTap)
       : null;
+    if (heldAny && heldAny.id === "extintor") {
+      if (aimPt && typeof spawnTapAimReticle === "function") spawnTapAimReticle(e.clientX, e.clientY);
+      sprayFireExtinguisher(aimPt);
+      return;
+    }
     if (heldAny && heldAny.id === "escopeta") {
       if (aimPt && typeof spawnTapAimReticle === "function") spawnTapAimReticle(e.clientX, e.clientY);
       fireShotgun(aimPt);

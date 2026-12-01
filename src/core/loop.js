@@ -273,7 +273,7 @@ function updateGame(dt) {
       activeObstacles = basementObstacles;
     } else if (state.location === "terminal") {
       minX = -38.0;
-      maxX = 21.2;
+      maxX = 40.8;
       minZ = -26.6;
       maxZ = 24.0;
       activeObstacles = terminalObstacles;
@@ -552,9 +552,65 @@ function updateGame(dt) {
     }
   }
   syncHeldToolVisibility();
+  if (playerMesh.userData.heldItemGroup && playerMesh.userData.heldItemGroup.userData && playerMesh.userData.heldItemGroup.userData.extinguisherGroup) {
+    const tpExt = playerMesh.userData.heldItemGroup.userData.extinguisherGroup;
+    const tpJet = tpExt.userData && tpExt.userData.sprayJet;
+    if (tpJet) {
+      const sprayingNow = tpExt.visible && !state.firstPerson && state.extinguisherSprayTimer > 0;
+      tpJet.visible = sprayingNow;
+      if (sprayingNow) {
+        const pulse = 0.88 + Math.sin(state.animTime * 46) * 0.16;
+        tpJet.scale.set(pulse, pulse, 0.9 + Math.cos(state.animTime * 38) * 0.18);
+        tpJet.rotation.z = state.animTime * 14;
+      }
+    }
+  }
 
   if (state.swingTimer > 0) {
     state.swingTimer = Math.max(0, state.swingTimer - dt);
+  }
+  if (state.extinguisherSprayTimer > 0) {
+    state.extinguisherSprayTimer = Math.max(0, state.extinguisherSprayTimer - dt);
+  }
+  // Segurar E, Botão de Ação (Mobile) ou Clique em 1ª pessoa com Extintor borrifa espuma contínua!
+  if (state.mode === "playing" && !state.isSleeping) {
+    const heldExtNow = typeof getHeldItem === "function" ? getHeldItem() : null;
+    const extInputHeld = (typeof extinguisherMouseHeld !== "undefined" && extinguisherMouseHeld) || keys["KeyE"] || touchActionHeld;
+    if (heldExtNow && heldExtNow.id === "extintor" && extInputHeld) {
+      const ctxExt = typeof findCurrentContext === "function" ? findCurrentContext() : null;
+      if (!ctxExt || ctxExt.type === "spray_lab15_fire") {
+        if (typeof sprayFireExtinguisher === "function") sprayFireExtinguisher();
+      }
+    }
+  }
+  // Atualiza nuvens 3D de espuma do extintor (expandem, desaceleram e dissipam suavemente!)
+  if (typeof extinguisherFoamPuffs !== "undefined" && extinguisherFoamPuffs.length > 0) {
+    for (let fi = extinguisherFoamPuffs.length - 1; fi >= 0; fi--) {
+      const pf = extinguisherFoamPuffs[fi];
+      pf.age += dt;
+      if (pf.age >= pf.life) {
+        if (pf.parent && pf.mesh) pf.parent.remove(pf.mesh);
+        if (pf.mesh && pf.mesh.material) pf.mesh.material.dispose();
+        extinguisherFoamPuffs.splice(fi, 1);
+        continue;
+      }
+      const t = pf.age / pf.life;
+      pf.mesh.position.x += pf.vx * dt;
+      pf.mesh.position.y += pf.vy * dt;
+      pf.mesh.position.z += pf.vz * dt;
+      const drag = Math.pow(0.14, dt);
+      pf.vx *= drag;
+      pf.vz *= drag;
+      pf.vy = pf.vy * drag + 0.35 * dt;
+      if (pf.mesh.position.y < 0.14) {
+        pf.mesh.position.y = 0.14;
+        pf.vy = Math.max(0, pf.vy);
+      }
+      pf.mesh.rotation.x += pf.spinX * dt;
+      pf.mesh.rotation.y += pf.spinY * dt;
+      pf.mesh.scale.setScalar(THREE.MathUtils.lerp(pf.startScale, pf.endScale, Math.sqrt(t)));
+      pf.mesh.material.opacity = Math.max(0, (1 - t * t) * 0.88);
+    }
   }
   if (state.shotgunRecoilTimer > 0) {
     state.shotgunRecoilTimer = Math.max(0, state.shotgunRecoilTimer - dt);
@@ -787,6 +843,16 @@ function updateGame(dt) {
       if (tpSg && tpSg.userData && tpSg.userData.tpPump) {
         tpSg.userData.tpPump.position.z = tpSg.userData.pumpRestZ - pumpSlide * 0.14;
       }
+    } else if (typeof getHeldItem === "function" && getHeldItem() && getHeldItem().id === "extintor" && state.extinguisherSprayTimer > 0) {
+      // Pose de extintor disparando espuma: braço direito aponta o cilindro e esquerdo firma a mangueira com vibração!
+      const vib = Math.sin(state.animTime * 48) * 0.045;
+      rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, -1.24 + vib, 18 * dt);
+      rightArm.rotation.z = THREE.MathUtils.lerp(rightArm.rotation.z, -0.1, 16 * dt);
+      if (rightForearm) rightForearm.rotation.x = THREE.MathUtils.lerp(rightForearm.rotation.x, -0.34, 18 * dt);
+      leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, -1.06 - vib * 0.8, 18 * dt);
+      leftArm.rotation.y = THREE.MathUtils.lerp(leftArm.rotation.y, 0.48, 16 * dt);
+      leftArm.rotation.z = THREE.MathUtils.lerp(leftArm.rotation.z, 0.24, 16 * dt);
+      if (leftForearm) leftForearm.rotation.x = THREE.MathUtils.lerp(leftForearm.rotation.x, -0.52, 18 * dt);
     } else if (state.swingTimer > 0) {
       rightArm.rotation.x = -1.48 + Math.sin(state.swingTimer * 26) * 0.68;
       rightArm.rotation.z = -0.06;
@@ -1212,7 +1278,7 @@ function updateGame(dt) {
 
 
     // Jacaré 3D no Lago de Pau Arcado: patrulha na água e ataca o jogador quando chega perto!
-    if (alligatorEntity) {
+    if (alligatorEntity && (typeof isOnlineClient !== "function" || !isOnlineClient())) {
       const g = alligatorEntity;
       if (!g.alive) {
         if (state.alligatorDefeated) {
@@ -1424,8 +1490,10 @@ function updateGame(dt) {
       }
     }
 
-    // Evento Aleatório: Onça Pintada no Quintal!
-    if (state.jaguarDefeated && jaguarEntity) {
+    // Evento Aleatório: Onça Pintada no Quintal! (Em salas online, apenas o Host roda a IA/spawn)
+    if (typeof isOnlineClient === "function" && isOnlineClient()) {
+      // Estado e posição da Onça sincronizados pelo Host da sala
+    } else if (state.jaguarDefeated && jaguarEntity) {
       jaguarEntity.mesh.visible = true;
       state.jaguarDownTimer -= dt;
       if (state.jaguarDownTimer <= 0) {
@@ -2328,6 +2396,175 @@ function updateAmbient(dt) {
     for (let i = 0; i < classroomFans.length; i++) {
       classroomFans[i].rotation.x += 12 * dt;
     }
+    // === ANIMAÇÃO DO INCÊNDIO NO LAB. 15 (CHAMAS, FUMAÇA & LUZ PISCANDO!) ===
+    if (state.lab15Fire && state.lab15Fire.active && typeof lab15FireGroup !== "undefined" && lab15FireGroup) {
+      lab15FireGroup.visible = true;
+      const pct = (state.lab15Fire.intensity || 0) / 100;
+      if (lab15FireLight) {
+        lab15FireLight.intensity = (1.6 + Math.sin(state.animTime * 19) * 0.45 + Math.cos(state.animTime * 31) * 0.25) * Math.max(0.25, pct);
+      }
+      for (let fi = 0; fi < lab15FireSpots.length; fi++) {
+        const sp = lab15FireSpots[fi];
+        if (sp.hp <= 0) continue;
+        const ph = state.animTime * 11 + fi * 1.7;
+        sp.outerFlame.scale.set(0.92 + Math.sin(ph) * 0.14, 0.88 + Math.cos(ph * 1.3) * 0.22, 0.92 + Math.cos(ph) * 0.14);
+        sp.outerFlame.rotation.y = ph * 0.4;
+        sp.midFlame.scale.set(0.9 + Math.cos(ph * 1.2) * 0.16, 0.85 + Math.sin(ph * 1.5) * 0.24, 0.9 + Math.sin(ph) * 0.16);
+        sp.innerFlame.scale.setScalar(0.85 + Math.sin(ph * 1.8) * 0.2);
+        for (let si = 0; si < sp.smokePuffs.length; si++) {
+          const pf = sp.smokePuffs[si];
+          const cyc = ((state.animTime * 0.55 + fi * 0.23 + si * 0.33) % 1);
+          pf.position.y = 1.05 + cyc * 1.9;
+          pf.scale.setScalar(0.65 + cyc * 0.9);
+          pf.rotation.y = state.animTime * 0.8 + si;
+        }
+        if (Math.random() < dt * 2.4) {
+          spawnParticles(sp.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.9, (Math.random() - 0.5) * 0.5)), 0xf97316, 1);
+        }
+      }
+    }
+
+    // === ANIMAÇÃO COMPLETA DA LUCIA (ENTRANDO, AGRADECENDO, ESTENDENDO A MÃO COM O CARTÃO FATEC & SAINDO!) ===
+    if (state.lab15Fire && state.lab15Fire.luciaPhase !== "idle" && typeof luciaEntity !== "undefined" && luciaEntity) {
+      const lu = luciaEntity;
+      const lf = state.lab15Fire;
+      lu.mesh.visible = true;
+      lf.luciaTimer += dt;
+      if (lu.tag && camera) lu.tag.lookAt(camera.position);
+
+      const walkToward = (tx, tz, speed = 3.2) => {
+        const dx = tx - lu.mesh.position.x;
+        const dz = tz - lu.mesh.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.22) return true;
+        const step = Math.min(d, speed * dt);
+        lu.mesh.position.x += (dx / d) * step;
+        lu.mesh.position.z += (dz / d) * step;
+        const wantY = Math.atan2(dx, dz);
+        let diff = wantY - lu.mesh.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        lu.mesh.rotation.y += diff * Math.min(1, 9 * dt);
+        const stride = Math.sin(state.animTime * 11) * 0.52;
+        lu.lLeg.rotation.x = stride;
+        lu.rLeg.rotation.x = -stride;
+        lu.lArm.rotation.x = -stride * 0.55;
+        lu.rArm.rotation.x = stride * 0.55;
+        lu.mesh.position.y = Math.abs(stride) * 0.05;
+        return false;
+      };
+
+      const facePlayerSmooth = () => {
+        const wantY = Math.atan2(player.pos.x - lu.mesh.position.x, player.pos.z - lu.mesh.position.z);
+        let diff = wantY - lu.mesh.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        lu.mesh.rotation.y += diff * Math.min(1, 8 * dt);
+      };
+
+      if (lf.luciaPhase === "enter") {
+        if (lu.waypoints && lu.waypoints.length > 0) {
+          const wp = lu.waypoints[0];
+          if (walkToward(wp.x, wp.z, 3.6)) lu.waypoints.shift();
+        } else {
+          // Para a ~2.0m na frente do jogador dentro do Lab 15 (ou corredor)
+          const pdx = lu.mesh.position.x - player.pos.x;
+          const pdz = lu.mesh.position.z - player.pos.z;
+          const pd = Math.hypot(pdx, pdz) || 1;
+          const goalX = THREE.MathUtils.clamp(player.pos.x + (pdx / pd) * 2.0, -18.5, 3.5);
+          const goalZ = THREE.MathUtils.clamp(player.pos.z + (pdz / pd) * 2.0, -23.0, -13.0);
+          if (pd <= 2.3 || walkToward(goalX, goalZ, 3.5)) {
+            lf.luciaPhase = "thank";
+            lf.luciaTimer = 0;
+            sfx.play("phone_notif");
+            showToast("👩🏻", "Lucia", "Muito obrigada por apagar o fogo no Lab. 15! O passeio para a FATEC é algo incrível, muito melhor que ir para a Gamescom! Toma meu cartão e R$ 150,00!", 5500);
+          }
+        }
+      } else if (lf.luciaPhase === "thank") {
+        facePlayerSmooth();
+        lu.mesh.position.y = THREE.MathUtils.lerp(lu.mesh.position.y, 0, 10 * dt);
+        lu.lLeg.rotation.x = THREE.MathUtils.lerp(lu.lLeg.rotation.x, 0, 10 * dt);
+        lu.rLeg.rotation.x = THREE.MathUtils.lerp(lu.rLeg.rotation.x, 0, 10 * dt);
+        // Aceno simpático com a mão esquerda + cabeça concordando!
+        lu.lArm.rotation.x = THREE.MathUtils.lerp(lu.lArm.rotation.x, -2.15, 8 * dt);
+        lu.lArm.rotation.z = -0.35 + Math.sin(state.animTime * 11) * 0.25;
+        lu.rArm.rotation.x = THREE.MathUtils.lerp(lu.rArm.rotation.x, -0.35, 6 * dt);
+        lu.headGroup.rotation.x = Math.sin(state.animTime * 5.5) * 0.1;
+        if (lf.luciaTimer >= 2.8) {
+          lf.luciaPhase = "handover";
+          lf.luciaTimer = 0;
+          lu.handCard.visible = true;
+        }
+      } else if (lf.luciaPhase === "handover") {
+        facePlayerSmooth();
+        lu.lArm.rotation.x = THREE.MathUtils.lerp(lu.lArm.rotation.x, 0, 8 * dt);
+        lu.lArm.rotation.z = THREE.MathUtils.lerp(lu.lArm.rotation.z, 0, 8 * dt);
+        // Estende o braço direito oferecendo o Cartão de Visita da FATEC com a mão!
+        const liftTarget = lf.cardGiven ? -0.45 : -1.42;
+        lu.rArm.rotation.x = THREE.MathUtils.lerp(lu.rArm.rotation.x, liftTarget, 7 * dt);
+        lu.headGroup.rotation.x = 0.08;
+
+        if (!lf.cardGiven && lf.luciaTimer >= 0.85) {
+          lf.cardGiven = true;
+          lu.handCard.visible = false;
+          if (typeof luciaFlyingCard !== "undefined" && luciaFlyingCard) {
+            lu.handCard.getWorldPosition(lu.flyStart);
+            luciaFlyingCard.position.copy(lu.flyStart);
+            luciaFlyingCard.visible = true;
+            lu.flying = true;
+            lu.flyT = 0;
+          }
+          state.money = Math.round((state.money + 150) * 100) / 100;
+          state.hasFatecCard = true;
+          if (getItemCount("cartao_fatec") <= 0) {
+            addItemToInventory("cartao_fatec", 1);
+          }
+          sfx.play("upgrade");
+          spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0xfacc15, 22);
+          spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0x38bdf8, 14);
+          spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.0, 0)), "+R$ 150,00 • 🪪 Cartão FATEC!", "#4ade80");
+          updateHUD();
+          saveGame();
+        }
+        if (lu.flying && typeof luciaFlyingCard !== "undefined" && luciaFlyingCard) {
+          lu.flyT = Math.min(1, lu.flyT + dt * 1.9);
+          const pChest = new THREE.Vector3(player.pos.x, player.pos.y + 1.35, player.pos.z);
+          luciaFlyingCard.position.lerpVectors(lu.flyStart, pChest, lu.flyT);
+          luciaFlyingCard.position.y += Math.sin(lu.flyT * Math.PI) * 0.45;
+          luciaFlyingCard.rotation.y += 10 * dt;
+          if (lu.flyT >= 1) {
+            lu.flying = false;
+            luciaFlyingCard.visible = false;
+          }
+        }
+        if (lf.luciaTimer >= 2.2) {
+          lf.luciaPhase = "linger";
+          lf.luciaTimer = 0;
+          showToast("🪪", "Cartão da FATEC (+R$ 150)", "Lucia: \"Guarda esse cartão! O passeio para a FATEC é incrível e muito melhor que ir para a Gamescom!\"", 5200);
+        }
+      } else if (lf.luciaPhase === "linger") {
+        facePlayerSmooth();
+        lu.rArm.rotation.x = THREE.MathUtils.lerp(lu.rArm.rotation.x, 0, 8 * dt);
+        lu.lArm.rotation.x = THREE.MathUtils.lerp(lu.lArm.rotation.x, -1.9, 6 * dt);
+        lu.lArm.rotation.z = -0.3 + Math.sin(state.animTime * 9) * 0.2;
+        lu.headGroup.rotation.x = Math.sin(state.animTime * 4) * 0.06;
+        if (lf.luciaTimer >= 2.4) {
+          lf.luciaPhase = "leave";
+          lf.luciaTimer = 0;
+          lu.lArm.rotation.z = 0;
+          lu.waypoints = [new THREE.Vector3(-5.8, 0, -21.6), new THREE.Vector3(-1.2, 0, -21.6), new THREE.Vector3(0, 0, -32.0)];
+        }
+      } else if (lf.luciaPhase === "leave") {
+        if (lu.waypoints && lu.waypoints.length > 0) {
+          const wp = lu.waypoints[0];
+          if (walkToward(wp.x, wp.z, 3.2)) lu.waypoints.shift();
+        } else {
+          lu.mesh.visible = false;
+          lf.luciaPhase = "idle";
+        }
+      }
+    }
+
     for (let i = 0; i < etecNpcs.length; i++) {
       const npc = etecNpcs[i];
       if (npc.blastTimer > 0 && npc.blastVel) {
@@ -2398,7 +2635,7 @@ function updateAmbient(dt) {
       const f = filipeEntity;
       const fPos = f.mesh.position;
 
-      if (f.bossMode) {
+      if (f.bossMode && (typeof isOnlineClient !== "function" || !isOnlineClient())) {
         // === FILIPE TA PUTASSO!!! (500 HP): VOA, SOLTA ESFERAS DE FOGO VERMELHAS, SUPER BOLA DE FOGO ENORME & CAI NO SOCO COM O MARCELO! ===
         f.swoopClock = (f.swoopClock || 0) + dt;
         const speedMult = f.slowTimer > 0 ? 0.45 : 1.0;
@@ -2838,7 +3075,7 @@ function updateAmbient(dt) {
 
 
     // === PROFESSOR MARCELO VOADOR (750 HP): CAI NO SOCO, SOLTA RAJADAS DE KI & KAMEHAMEHA PRA PARAR O FILIPE! ===
-    if (marceloFightEntity && marceloFightEntity.active) {
+    if (marceloFightEntity && marceloFightEntity.active && (typeof isOnlineClient !== "function" || !isOnlineClient())) {
       const m = marceloFightEntity;
       const mPos = m.mesh.position;
       m.mesh.visible = true;
@@ -3319,9 +3556,104 @@ function updateAmbient(dt) {
       }
     }
 
+
+    // === NPC SILVIO SANTOS NO CANTO AO LADO DA SALA DE AUTOMAÇÃO (FALA E ÀS VEZES JOGA DINHEIRO!) ===
+    if (typeof silvioEntity !== "undefined" && silvioEntity) {
+      const sv = silvioEntity;
+      if (sv.tag && camera) sv.tag.lookAt(camera.position);
+      const dSv = distXZ(player.pos, sv.pos);
+
+      // Vira suavemente para o jogador quando ele chega perto
+      const wantYaw = dSv < 12.0 ? Math.atan2(player.pos.x - sv.pos.x, player.pos.z - sv.pos.z) : sv.baseYaw;
+      let sDiff = wantYaw - sv.mesh.rotation.y;
+      while (sDiff > Math.PI) sDiff -= Math.PI * 2;
+      while (sDiff < -Math.PI) sDiff += Math.PI * 2;
+      sv.mesh.rotation.y += sDiff * Math.min(1, 5.5 * dt);
+
+      if (sv.headGroup) {
+        sv.headGroup.rotation.y = Math.sin(state.animTime * 1.9) * 0.1;
+        sv.headGroup.rotation.x = Math.sin(state.animTime * 3.1) * 0.04;
+      }
+
+      if (sv.throwAnim > 0) {
+        sv.throwAnim = Math.max(0, sv.throwAnim - dt);
+        const swing = Math.sin((sv.throwAnim / 0.7) * Math.PI);
+        sv.rArm.rotation.x = -2.1 * swing;
+        sv.lArm.rotation.x = -0.8 * swing;
+      } else {
+        sv.rArm.rotation.x = THREE.MathUtils.lerp(sv.rArm.rotation.x, -0.35 + Math.sin(state.animTime * 3.2) * 0.12, 8 * dt);
+        sv.lArm.rotation.x = THREE.MathUtils.lerp(sv.lArm.rotation.x, -0.22 - Math.sin(state.animTime * 2.6) * 0.08, 8 * dt);
+      }
+
+      // Quando o jogador chega bem perto (< 6.5m), às vezes fala e raramente joga 1-2 notas!
+      sv.throwCd = Math.max(0, (sv.throwCd || 0) - dt);
+      if (state.mode === "playing" && !state.isSleeping && dSv < 6.5 && sv.throwCd <= 0) {
+        if (Math.random() < 0.28 && typeof silvioThrowMoneyAtPlayer === "function") {
+          silvioThrowMoneyAtPlayer();
+          sv.throwCd = 28.0 + Math.random() * 16.0;
+        } else {
+          const line = Math.random() < 0.5 ? "Posso perguntar?" : "Maa hooiiii!";
+          spawnFloatingText(sv.pos.clone().add(new THREE.Vector3(0, 2.8, 0)), `🎤 ${line}`, "#fef08a");
+          sfx.play("chuckle");
+          sv.throwCd = 14.0 + Math.random() * 8.0;
+        }
+      }
+    }
+
+    // Física & coleta das notas de dinheiro 3D jogadas pelo Silvio Santos!
+    if (typeof silvioMoneyBills !== "undefined" && silvioMoneyBills.length > 0) {
+      for (let bi = silvioMoneyBills.length - 1; bi >= 0; bi--) {
+        const b = silvioMoneyBills[bi];
+        b.life -= dt;
+        if (b.life <= 0) {
+          etecGroup.remove(b.mesh);
+          silvioMoneyBills.splice(bi, 1);
+          continue;
+        }
+        if (!b.grounded) {
+          b.vy -= 7.8 * dt; // Cai flutuando leve feito aviãozinho de papel!
+          b.mesh.position.x = THREE.MathUtils.clamp(b.mesh.position.x + b.vx * dt, -33.2, 33.2);
+          b.mesh.position.z = THREE.MathUtils.clamp(b.mesh.position.z + b.vz * dt, -28.4, 19.2);
+          b.mesh.position.y += b.vy * dt;
+          const flutter = Math.sin(state.animTime * 9 + bi * 2) * 0.8;
+          b.vx *= Math.pow(0.45, dt);
+          b.vz *= Math.pow(0.45, dt);
+          b.mesh.position.x += flutter * 0.25 * dt;
+          b.mesh.rotation.x += b.spinX * dt;
+          b.mesh.rotation.y += b.spinY * dt;
+          b.mesh.rotation.z += b.spinZ * dt;
+          if (b.mesh.position.y <= 0.18) {
+            b.mesh.position.y = 0.18;
+            b.mesh.rotation.x = 0;
+            b.mesh.rotation.z = 0;
+            b.grounded = true;
+          }
+        } else {
+          b.mesh.rotation.y += 1.8 * dt;
+        }
+        // Jogador pega o dinheiro ao encostar ou ser atingido no ar!
+        if (distXZ(player.pos, b.mesh.position) < 1.85 && Math.abs((player.pos.y + 1.0) - b.mesh.position.y) < 1.9) {
+          state.money = Math.round((state.money + b.value) * 100) / 100;
+          sfx.play("sell");
+          spawnParticles(b.mesh.position.clone(), 0x4ade80, 10);
+          spawnFloatingText(b.mesh.position.clone().add(new THREE.Vector3(0, 0.8, 0)), `+${formatBRL(b.value)} 💵`, "#4ade80");
+          etecGroup.remove(b.mesh);
+          silvioMoneyBills.splice(bi, 1);
+          updateHUD();
+          saveGame();
+        }
+      }
+    }
+
     if (etecRobotPivot && etecRobotArm) {
-      etecRobotPivot.rotation.y = Math.sin(state.animTime * 1.25) * 1.15;
-      etecRobotArm.rotation.x = 0.16 + Math.sin(state.animTime * 2.5) * 0.24;
+      // Ciclo pick-and-place suave entre a Esteira (-X) e o Palete de Inspeção (+X)!
+      const sweep = Math.sin(state.animTime * 1.1);
+      const dip = Math.pow(Math.abs(sweep), 3);
+      etecRobotPivot.rotation.y = sweep * 1.48;
+      etecRobotArm.rotation.x = 0.18 + dip * 0.42;
+      if (typeof etecRobotForearm !== "undefined" && etecRobotForearm) {
+        etecRobotForearm.rotation.x = 0.15 + dip * 0.35;
+      }
     }
     if (etecConveyorBoxes.length > 0) {
       for (let i = 0; i < etecConveyorBoxes.length; i++) {
@@ -3355,8 +3687,18 @@ function updateAmbient(dt) {
   if (state.location === "etec" && etecCreekWaterTex) {
     etecCreekWaterTex.offset.y -= dt * 0.24;
   }
-  if (state.location === "terminal" && termRiverWaterTex) {
-    termRiverWaterTex.offset.y -= dt * 0.22;
+  if (state.location === "terminal") {
+    if (termRiverWaterTex) termRiverWaterTex.offset.y -= dt * 0.22;
+    if (typeof termOverpassRoofGroup !== "undefined" && termOverpassRoofGroup) {
+      const onOverpass =
+        !state.firstPerson &&
+        player.pos.y >= 3.4 &&
+        player.pos.x >= 15.8 &&
+        player.pos.x <= 38.0 &&
+        player.pos.z >= -18.0 &&
+        player.pos.z <= -12.0;
+      termOverpassRoofGroup.visible = !onOverpass;
+    }
   }
 
   if (state.fishingCd > 0) {
@@ -4237,9 +4579,24 @@ function updateCamera(dt, immediate = false) {
           sgU.fpLeftHandGrp.rotation.set(0, 0, 0);
           sgU.fpLoadShell.visible = false;
         }
+      } else if (fpHeld.id === "extintor") {
+        const isSprayingFp = state.extinguisherSprayTimer > 0;
+        const fpExt = fpToolGroup.userData.fpHeldItem && fpToolGroup.userData.fpHeldItem.userData && fpToolGroup.userData.fpHeldItem.userData.extinguisherGroup;
+        if (fpExt && fpExt.userData && fpExt.userData.sprayJet) {
+          const fpJet = fpExt.userData.sprayJet;
+          fpJet.visible = isSprayingFp;
+          if (isSprayingFp) {
+            const pScale = 0.9 + Math.sin(state.animTime * 48) * 0.16;
+            fpJet.scale.set(pScale, pScale, 0.92 + Math.cos(state.animTime * 40) * 0.18);
+            fpJet.rotation.z = state.animTime * 15;
+          }
+        }
+        fpToolGroup.rotation.x = isSprayingFp ? 0.14 + Math.sin(state.animTime * 52) * 0.035 : 0;
+        fpToolGroup.rotation.z = isSprayingFp ? Math.cos(state.animTime * 44) * 0.025 : 0;
       } else {
         const swingAmt = state.swingTimer > 0 ? Math.sin(state.swingTimer * 24) * 0.65 : 0;
         fpToolGroup.rotation.x = -swingAmt;
+        fpToolGroup.rotation.z = 0;
       }
     }
     if (fpCrazyArmsGroup.visible) {
@@ -4420,6 +4777,9 @@ function animate(now) {
   if (state.mode === "playing") {
     updateGame(dt);
   }
+  if (typeof updateOnlineMultiplayer === "function") {
+    updateOnlineMultiplayer(dt);
+  }
   updateCamera(dt);
   renderer.render(scene, camera);
 }
@@ -4443,6 +4803,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+if (typeof initOnlineSystem === "function") initOnlineSystem();
 startRenderLoop();
 
 window.addEventListener("resize", updateCameraProjection);

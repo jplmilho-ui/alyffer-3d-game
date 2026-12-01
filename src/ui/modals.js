@@ -1069,7 +1069,12 @@ function renderNpcModal() {
       : state.marceloHired
         ? MARCELO_HIRED_LINES.map((fn) => fn(state.marceloDaysLeft)).concat(MARCELO_GENERAL_LINES)
         : MARCELO_GENERAL_LINES;
-    npcDialogue.textContent = pickNonRepeatingLine(marceloPool, "_lastMarceloLine");
+    if (window._marceloPostTradeMsg) {
+      npcDialogue.textContent = window._marceloPostTradeMsg;
+      window._marceloPostTradeMsg = "";
+    } else {
+      npcDialogue.textContent = pickNonRepeatingLine(marceloPool, "_lastMarceloLine");
+    }
 
     if (kaioShopBox) {
       kaioShopBox.classList.remove("hidden");
@@ -1093,6 +1098,40 @@ function renderNpcModal() {
           if (typeof summonMarceloVsFilipe === "function") summonMarceloVsFilipe("school");
         });
         kaioShopBox.appendChild(alertRow);
+      }
+      // Troca do Cartão de Visita da FATEC por 3x Vaselina!
+      const fatecCardsOwned = getItemCount("cartao_fatec");
+      if (fatecCardsOwned > 0) {
+        const tradeRow = document.createElement("div");
+        tradeRow.className = "row-card";
+        tradeRow.style.borderColor = "#eab308";
+        tradeRow.innerHTML = `
+          <div class="row-info">
+            <span class="row-emoji">🪪</span>
+            <div>
+              <div class="row-title">Trocar Cartão da FATEC (${fatecCardsOwned}x)</div>
+              <div class="row-sub">Recebe 3x Vaselina 🧴 do Professor Marcelo</div>
+            </div>
+          </div>
+          <button class="mini-btn green" type="button">Trocar (+3 🧴)</button>
+        `;
+        tradeRow.querySelector("button").addEventListener("click", () => {
+          if (getItemCount("cartao_fatec") <= 0) return;
+          if (!removeItemFromInventory("cartao_fatec", 1, false)) return;
+          addItemToInventory("vaselina", 3);
+          window._marceloPostTradeMsg =
+            'Professor Marcelo: "Opa, um cartão de visita da FATEC?! Rapaz, eu gosto muito de ir para a FATEC! Valeu demais, toma 3 frascos de Vaselina!"';
+          sfx.play("upgrade");
+          const mNpc = typeof etecNpcs !== "undefined" ? etecNpcs.find((n) => n.id === "marcelo") : null;
+          const fxPos = mNpc ? mNpc.pos.clone().add(new THREE.Vector3(0, 2.0, 0)) : player.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
+          spawnParticles(fxPos, 0x38bdf8, 18);
+          spawnFloatingText(fxPos, "+3x 🧴 Vaselina!", "#38bdf8");
+          showToast("🧴", "Troca com Marcelo", 'Recebeu 3x Vaselina • "Gosto muito de ir para a FATEC!"', 4500);
+          updateHUD();
+          saveGame();
+          renderNpcModal();
+        });
+        kaioShopBox.appendChild(tradeRow);
       }
       // Vaselina com seletor de quantidade!
       {
@@ -1548,6 +1587,28 @@ function renderNpcModal() {
         if (typeof startPdfFight === "function") startPdfFight(targetRound);
       };
     }
+  } else if (currentNpcId === "silvio") {
+    npcTag.textContent = "ETECAMP • PROGRAMA DO SILVIO";
+    npcName.textContent = "Silvio Santos";
+    const silvioLines = ["Posso perguntar?", "Maa hooiiii!"];
+    const lastIdx = typeof window._lastSilvioIdx === "number" ? window._lastSilvioIdx : -1;
+    const nextIdx = lastIdx === 0 ? 1 : 0;
+    window._lastSilvioIdx = nextIdx;
+    npcDialogue.textContent = `Silvio Santos: "${silvioLines[nextIdx]}"`;
+
+    npcActionBtn.textContent = "Falar de novo";
+    npcActionBtn.disabled = false;
+    npcActionBtn.onclick = () => {
+      sfx.play("chuckle");
+      const canSilvioThrow = typeof silvioEntity !== "undefined" && silvioEntity && (silvioEntity.throwCd || 0) <= 0;
+      if (canSilvioThrow && Math.random() < 0.2 && typeof silvioThrowMoneyAtPlayer === "function") {
+        silvioEntity.throwCd = 28.0 + Math.random() * 14.0;
+        closeNpcModal();
+        silvioThrowMoneyAtPlayer();
+      } else {
+        renderNpcModal();
+      }
+    };
   } else if (currentNpcId === "francelino") {
     npcTag.textContent = "BURACO EMBAIXO DA ESTAÇÃO • EX-PROF. DE MATEMÁTICA";
     npcName.textContent = "Francelino (Pica-Pau)";

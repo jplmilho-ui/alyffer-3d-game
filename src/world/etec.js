@@ -644,139 +644,470 @@ function buildEtecCampus() {
     addObstacleBox(tx, tz, 1.05, 1.05, etecObstacles);
   });
 
-  // ===================== SALA DE AUTOMAÇÃO (FUNDO-ESQUERDA — WALK-IN 3D!) =====================
-  // Posicionada entre a Quadra e os Fundos no lado ESQUERDO (x = -32.5..-16.5, z = -27.0..-14.5), porta aberta em x = -16.5, z = -20.7
-  const autoFloor = new THREE.Mesh(
-    new THREE.BoxGeometry(15.6, 0.16, 12.1),
-    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.15 })
-  );
-  autoFloor.position.set(-24.5, 0.14, -20.75);
-  autoFloor.receiveShadow = true;
-  etecGroup.add(autoFloor);
+  // ===================== SALA DE AUTOMAÇÃO REFORMULADA (BORDA-A-BORDA, ZERO Z-FIGHTING, PORTA SUL P/ QUADRA!) =====================
+  // Limites externos exatos: x = -32.5..-16.5 (16.0m), z = -27.0..-14.5 (12.5m), centro (-24.5, -20.75)
+  {
+    const autoFloorMat = new THREE.MeshStandardMaterial({
+      map: createWornConcreteTexture(),
+      color: 0x3f4c5e,
+      roughness: 0.62,
+      metalness: 0.12,
+    });
+    // Piso industrial nivelado em y = 0.22 (com rampa de soleira na porta!)
+    const autoFloor = new THREE.Mesh(new THREE.BoxGeometry(15.58, 0.22, 12.08), autoFloorMat);
+    autoFloor.position.set(-24.5, 0.11, -20.75);
+    autoFloor.receiveShadow = true;
+    const autoThreshold = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.1, 0.72), darkMetalMat);
+    autoThreshold.position.set(-24.5, 0.16, -14.35);
+    autoThreshold.receiveShadow = true;
+    etecGroup.add(autoFloor, autoThreshold);
 
-  // Faixas amarelas de segurança industrial em volta da célula robótica
-  const safetyZone = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.55, 4), yellowMat);
-  safetyZone.rotation.x = -Math.PI / 2;
-  safetyZone.rotation.z = Math.PI / 4;
-  safetyZone.position.set(-25.2, 0.23, -20.75);
-  etecGroup.add(safetyZone);
+    // Faixa amarela de segurança industrial em volta da célula robótica (anti-z-fighting!)
+    const safetyMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      roughness: 0.55,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const safetyZone = new THREE.Mesh(new THREE.RingGeometry(2.25, 2.48, 4), safetyMat);
+    safetyZone.rotation.x = -Math.PI / 2;
+    safetyZone.rotation.z = Math.PI / 4;
+    safetyZone.position.set(-24.5, 0.235, -20.75);
+    etecGroup.add(safetyZone);
 
-  // Paredes da Sala de Automação (porta aberta de 4.2m na parede leste)
-  function addAutoWall(cx, cz, w, d) {
-    const wM = new THREE.Mesh(new THREE.BoxGeometry(w, 3.8, d), buildingMat);
-    wM.position.set(cx, 1.9, cz);
-    wM.castShadow = true;
-    wM.receiveShadow = true;
-    etecGroup.add(wM);
-    addObstacleBox(cx, cz, w, d, etecObstacles);
-  }
-  addAutoWall(-24.5, -27.0, 16.0, 0.42); // Norte
-  addAutoWall(-24.5, -14.5, 16.0, 0.42); // Sul
-  addAutoWall(-32.5, -20.75, 0.42, 12.5); // Oeste
-  addAutoWall(-16.5, -24.9, 0.42, 4.2); // Leste (lado norte da porta)
-  addAutoWall(-16.5, -16.55, 0.42, 4.1); // Leste (lado sul da porta)
-  const autoLint = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.9, 4.4), buildingMat);
-  autoLint.position.set(-16.5, 3.35, -20.7);
-  etecGroup.add(autoLint);
+    // Paredes construídas EXATAMENTE borda-a-borda (ZERO sobreposição nos 4 cantos e ZERO overlap no vão da porta!)
+    // Pilastras metálicas de acabamento nos 4 cantos fechando perfeitamente as juntas!
+    const wallT = 0.42;
+    const wallH = 3.8;
+    const addAutoWall = (cx, cz, w, d) => {
+      const wM = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), buildingMat);
+      wM.position.set(cx, wallH * 0.5, cz);
+      wM.castShadow = true;
+      wM.receiveShadow = true;
+      etecGroup.add(wM);
+      addObstacleBox(cx, cz, w, d, etecObstacles, { hitHeight: 4.2 });
+    };
+    // Norte: x = -32.29..-16.71 (15.58m), z = -27.0
+    addAutoWall(-24.5, -27.0, 15.58, wallT);
+    // Oeste & Leste: z = -26.79..-14.71 (12.08m), x = -32.5 e -16.5
+    addAutoWall(-32.5, -20.75, wallT, 12.08);
+    addAutoWall(-16.5, -20.75, wallT, 12.08);
+    // Sul dividida com vão aberto exato de 4.20m (x = -26.60..-22.40):
+    // Ala esquerda: x = -32.29..-26.60 (5.69m, centro -29.445)
+    addAutoWall(-29.445, -14.5, 5.69, wallT);
+    // Ala direita: x = -22.40..-16.71 (5.69m, centro -19.555)
+    addAutoWall(-19.555, -14.5, 5.69, wallT);
 
-  // Telhado de fibrocimento da Sala de Automação (oculta ao entrar para visão limpa!)
-  etecAutoRoofGroup = new THREE.Group();
-  const autoRoof = new THREE.Mesh(new THREE.BoxGeometry(16.8, 0.26, 13.4), roofCorrugMat);
-  autoRoof.position.set(-24.5, 3.95, -20.75);
-  autoRoof.castShadow = true;
-  etecAutoRoofGroup.add(autoRoof);
-  etecGroup.add(etecAutoRoofGroup);
+    // 4 Pilastras de canto exatas (0.46 x 3.84 x 0.46) eliminando qualquer fresta ou z-fighting!
+    [[-32.5, -27.0], [-16.5, -27.0], [-32.5, -14.5], [-16.5, -14.5]].forEach(([cx, cz]) => {
+      const corner = new THREE.Mesh(new THREE.BoxGeometry(0.46, wallH + 0.04, 0.46), wallCapMat);
+      corner.position.set(cx, (wallH + 0.04) * 0.5, cz);
+      corner.castShadow = true;
+      etecGroup.add(corner);
+    });
 
+    // Verga superior do vão da porta EXATAMENTE entre x = -26.60 e -22.40 (w = 4.20, d = 0.42 — ZERO overlap!)
+    const autoLint = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.92, wallT), buildingMat);
+    autoLint.position.set(-24.5, wallH - 0.46, -14.5);
+    etecGroup.add(autoLint);
 
-  // --- Equipamentos 3D do Laboratório de Automação Industrial ---
-  const robotYellowMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.45, roughness: 0.35 });
-  const hmiScreenMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.65 });
-  const ledGreenMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.8 });
-  const ledRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.7 });
+    // Batente metálico azul/escuro emoldurando a entrada aberta (x = -26.6..-22.4, altura 2.88m)
+    [-26.54, -22.46].forEach((jx) => {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.88, 0.48), darkMetalMat);
+      jamb.position.set(jx, 1.44, -14.5);
+      etecGroup.add(jamb);
+    });
+    const doorHead = new THREE.Mesh(new THREE.BoxGeometry(4.22, 0.12, 0.48), darkMetalMat);
+    doorHead.position.set(-24.5, 2.88, -14.5);
+    etecGroup.add(doorHead);
 
-  // 1. Braço Robótico Industrial Articulado (centro da célula — anima ao vivo!)
-  const robotPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.82, 0.72, 16), darkMetalMat);
-  robotPedestal.position.set(-25.2, 0.58, -20.75);
-  robotPedestal.castShadow = true;
-  etecGroup.add(robotPedestal);
-
-  etecRobotPivot = new THREE.Group();
-  etecRobotPivot.position.set(-25.2, 0.96, -20.75);
-  const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.5, 0.36, 14), robotYellowMat);
-  turret.position.y = 0.18;
-  etecRobotPivot.add(turret);
-
-  etecRobotArm = new THREE.Group();
-  etecRobotArm.position.set(0, 0.36, 0);
-  const lowerBoom = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.25, 0.28), robotYellowMat);
-  lowerBoom.position.set(0, 0.55, 0.15);
-  lowerBoom.rotation.x = 0.28;
-  const elbowJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.36, 12), darkMetalMat);
-  elbowJoint.rotation.z = Math.PI / 2;
-  elbowJoint.position.set(0, 1.12, 0.32);
-  const upperBoom = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 1.15), robotYellowMat);
-  upperBoom.position.set(0, 1.12, 0.85);
-  const clawL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.32), steelMat);
-  clawL.position.set(-0.14, 1.08, 1.48);
-  const clawR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.32), steelMat);
-  clawR.position.set(0.14, 1.08, 1.48);
-  etecRobotArm.add(lowerBoom, elbowJoint, upperBoom, clawL, clawR);
-  etecRobotPivot.add(etecRobotArm);
-  etecGroup.add(etecRobotPivot);
-  addObstacleBox(-25.2, -20.75, 1.8, 1.8, etecObstacles);
-
-  // 2. Esteira Transportadora Industrial com sensor óptico e caixas deslizantes
-  const beltFrame = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.78, 6.4), steelMat);
-  beltFrame.position.set(-28.6, 0.6, -20.75);
-  beltFrame.castShadow = true;
-  const beltTrack = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.08, 6.2), darkMetalMat);
-  beltTrack.position.set(-28.6, 1.02, -20.75);
-  const sensorArch = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.95, 0.18), robotYellowMat);
-  sensorArch.position.set(-28.6, 1.45, -20.75);
-  const towerLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.34, 10), ledGreenMat);
-  towerLamp.position.set(-29.2, 2.1, -20.75);
-  etecGroup.add(beltFrame, beltTrack, sensorArch, towerLamp);
-  addObstacleBox(-28.6, -20.75, 1.5, 6.5, etecObstacles);
-
-  etecConveyorBoxes.length = 0;
-  [-2.2, 0.0, 2.2].forEach((oz) => {
-    const crate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.56, 0.44, 0.56),
-      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.75 })
+    // Placa limpa com moldura e face única (SEM texto espelhado/esticado nas laterais!)
+    const autoSignFrame = new THREE.Mesh(new THREE.BoxGeometry(3.86, 0.64, 0.1), darkMetalMat);
+    autoSignFrame.position.set(-24.5, 3.38, -14.23);
+    const autoSignFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.72, 0.52),
+      new THREE.MeshBasicMaterial({ map: createWoodSignTexture("SALA DE AUTOMAÇÃO", "", "#1e3a8a", "#fef08a") })
     );
-    crate.position.set(-28.6, 1.28, -20.75 + oz);
-    crate.castShadow = true;
-    etecGroup.add(crate);
-    etecConveyorBoxes.push(crate);
-  });
+    autoSignFace.position.set(-24.5, 3.38, -14.175);
+    etecGroup.add(autoSignFrame, autoSignFace);
 
-  // 3. Painéis Elétricos de CLP & Telas IHM (parede norte)
-  [-21.5, -25.0, -28.5].forEach((px) => {
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.35, 0.72), steelMat);
-    cab.position.set(px, 1.4, -26.2);
-    cab.castShadow = true;
-    const hmi = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.62, 0.06), hmiScreenMat);
-    hmi.position.set(px + 0.3, 1.75, -25.82);
-    const eStop = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 10), ledRedMat);
-    eStop.rotation.x = Math.PI / 2;
-    eStop.position.set(px - 0.55, 1.45, -25.82);
-    const okLed = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), ledGreenMat);
-    okLed.position.set(px - 0.55, 1.85, -25.82);
-    etecGroup.add(cab, hmi, eStop, okLed);
-    addObstacleBox(px, -26.2, 2.2, 0.9, etecObstacles);
-  });
+    // Janelas industriais emolduradas na fachada Sul (dos dois lados da entrada) e na parede Leste!
+    const addAutoWin = (wx, wy, wz, w, rotY = 0) => {
+      const wg = new THREE.Group();
+      wg.position.set(wx, wy, wz);
+      wg.rotation.y = rotY;
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 1.24, 0.12), steelMat);
+      const pn = new THREE.Mesh(new THREE.BoxGeometry(w, 1.08, 0.14), glassMat);
+      const bv = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.1, 0.16), steelMat);
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.08, 0.22), whiteMat);
+      sill.position.set(0, -0.64, 0.04);
+      wg.add(fr, pn, bv, sill);
+      etecGroup.add(wg);
+    };
+    addAutoWin(-29.45, 2.25, -14.26, 2.6, 0);
+    addAutoWin(-19.55, 2.25, -14.26, 2.6, 0);
+    addAutoWin(-16.26, 2.25, -20.75, 3.4, Math.PI / 2);
 
-  // 4. Bancadas Didáticas de Pneumática, Sensores & Eletrônica (parede sul)
-  [-21.5, -26.5].forEach((bx) => {
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.92, 1.1), darkMetalMat);
-    bench.position.set(bx, 0.68, -15.4);
-    const rack = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.85, 0.16), whiteMat);
-    rack.position.set(bx, 1.55, -14.95);
-    const scope = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.42, 0.36), hmiScreenMat);
-    scope.position.set(bx + 0.8, 1.35, -15.35);
-    etecGroup.add(bench, rack, scope);
-    addObstacleBox(bx, -15.4, 3.5, 1.2, etecObstacles);
-  });
+    // Faixa vermelha CPS no topo + Telhado ondulado + Iluminação interna (oculta teto ao entrar!)
+    etecAutoRoofGroup = new THREE.Group();
+    const autoBandN = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.34, 0.14), cpsRedMat);
+    autoBandN.position.set(-24.5, 3.92, -27.26);
+    const autoBandS = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.34, 0.14), cpsRedMat);
+    autoBandS.position.set(-24.5, 3.92, -14.24);
+    const autoBandW = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 13.02), cpsRedMat);
+    autoBandW.position.set(-32.76, 3.92, -20.75);
+    const autoBandE = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 13.02), cpsRedMat);
+    autoBandE.position.set(-16.24, 3.92, -20.75);
+    const autoRoof = new THREE.Mesh(new THREE.BoxGeometry(16.9, 0.24, 13.3), roofCorrugMat);
+    autoRoof.position.set(-24.5, 4.18, -20.75);
+    autoRoof.castShadow = true;
+    const autoSoffit = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.08, 12.1), whiteMat);
+    autoSoffit.position.set(-24.5, 3.84, -20.75);
+    etecAutoRoofGroup.add(autoBandN, autoBandS, autoBandW, autoBandE, autoRoof, autoSoffit);
+    etecGroup.add(etecAutoRoofGroup);
+
+    const autoIntLight = new THREE.PointLight(0xe0f2fe, 0.95, 16.0);
+    autoIntLight.position.set(-24.5, 3.55, -20.75);
+    etecGroup.add(autoIntLight);
+
+    // --- Equipamentos 3D do Laboratório de Automação Industrial (Célula Integrada: Esteira + Braço Robótico 6-Eixos + Mesa de Inspeção!) ---
+    const robotYellowMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.45, roughness: 0.35 });
+    const hmiScreenMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.65 });
+    const ledGreenMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.8 });
+    const ledYellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.65 });
+    const ledRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.7 });
+
+    // 1. Braço Robótico Industrial Articulado (ombro + cotovelo reais no pivô — nunca desencaixa!)
+    const robotBasePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.98, 0.08, 16), steelMat);
+    robotBasePlate.position.set(-24.5, 0.26, -20.75);
+    const robotPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.74, 0.6, 16), darkMetalMat);
+    robotPedestal.position.set(-24.5, 0.58, -20.75);
+    robotPedestal.castShadow = true;
+    etecGroup.add(robotBasePlate, robotPedestal);
+
+    etecRobotPivot = new THREE.Group();
+    etecRobotPivot.position.set(-24.5, 0.88, -20.75);
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.32, 14), robotYellowMat);
+    turret.position.y = 0.16;
+    const shoulderClevisL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.34), darkMetalMat);
+    shoulderClevisL.position.set(-0.22, 0.38, 0);
+    const shoulderClevisR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.34), darkMetalMat);
+    shoulderClevisR.position.set(0.22, 0.38, 0);
+    const shoulderAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.52, 12), darkMetalMat);
+    shoulderAxle.rotation.z = Math.PI / 2;
+    shoulderAxle.position.set(0, 0.44, 0);
+    etecRobotPivot.add(turret, shoulderClevisL, shoulderClevisR, shoulderAxle);
+
+    // Braço inferior articulado no eixo exato do ombro (y = 0.44 local)!
+    etecRobotArm = new THREE.Group();
+    etecRobotArm.position.set(0, 0.44, 0);
+    const lowerBoom = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.18, 0.28), robotYellowMat);
+    lowerBoom.position.set(0, 0.58, 0);
+    lowerBoom.castShadow = true;
+    const pistonRod = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.86, 8), steelMat);
+    pistonRod.position.set(0, 0.46, -0.19);
+    const elbowJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.42, 12), darkMetalMat);
+    elbowJoint.rotation.z = Math.PI / 2;
+    elbowJoint.position.set(0, 1.16, 0);
+    etecRobotArm.add(lowerBoom, pistonRod, elbowJoint);
+
+    // Antebraço articulado no eixo exato do cotovelo (y = 1.16 local) + punho + garra pneumática!
+    etecRobotForearm = new THREE.Group();
+    etecRobotForearm.position.set(0, 1.16, 0);
+    const upperBoom = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 1.12), robotYellowMat);
+    upperBoom.position.set(0, 0, 0.54);
+    upperBoom.castShadow = true;
+    const wristMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.24, 10), darkMetalMat);
+    wristMotor.rotation.x = Math.PI / 2;
+    wristMotor.position.set(0, 0, 1.16);
+    const gripBar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.08, 0.08), darkMetalMat);
+    gripBar.position.set(0, 0, 1.3);
+    const clawL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.11, 0.28), steelMat);
+    clawL.position.set(-0.15, -0.02, 1.44);
+    const clawR = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.11, 0.28), steelMat);
+    clawR.position.set(0.15, -0.02, 1.44);
+    etecRobotForearm.add(upperBoom, wristMotor, gripBar, clawL, clawR);
+
+    etecRobotArm.add(etecRobotForearm);
+    etecRobotPivot.add(etecRobotArm);
+    etecGroup.add(etecRobotPivot);
+    addObstacleBox(-24.5, -20.75, 1.9, 1.9, etecObstacles);
+
+    // 2. Esteira Transportadora Industrial posicionada ao alcance do Braço Robótico (x = -27.4, com roletes, motor e portal óptico!)
+    const beltX = -27.4;
+    const beltFrame = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.16, 6.2), steelMat);
+    beltFrame.position.set(beltX, 0.92, -20.75);
+    beltFrame.castShadow = true;
+    const beltTrack = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.06, 6.0), darkMetalMat);
+    beltTrack.position.set(beltX, 1.02, -20.75);
+    // Guias laterais + roletes metálicos nas duas extremidades + motor lateral!
+    [-0.56, 0.56].forEach((rx) => {
+      const guideRail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 6.1), robotYellowMat);
+      guideRail.position.set(beltX + rx, 1.08, -20.75);
+      etecGroup.add(guideRail);
+    });
+    [-23.82, -17.68].forEach((rz) => {
+      const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.06, 12), steelMat);
+      roller.rotation.z = Math.PI / 2;
+      roller.position.set(beltX, 0.95, rz);
+      etecGroup.add(roller);
+    });
+    const driveMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.42, 10), blueGateMat);
+    driveMotor.rotation.z = Math.PI / 2;
+    driveMotor.position.set(beltX - 0.84, 0.86, -18.4);
+    etecGroup.add(beltFrame, beltTrack, driveMotor);
+    // 8 pés firmes com sapatas apoiadas exatamente no piso (y = 0.22..0.86)
+    [-23.5, -21.7, -19.8, -18.0].forEach((lz) => {
+      [-0.54, 0.54].forEach((ox) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.64, 0.09), darkMetalMat);
+        leg.position.set(beltX + ox, 0.54, lz);
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.16), steelMat);
+        foot.position.set(beltX + ox, 0.24, lz);
+        etecGroup.add(leg, foot);
+      });
+    });
+    // Portal Óptico apoiado firmemente no CHÃO por fora da esteira (x = beltX ± 0.72, y = 0.22..1.98) + torre luminosa 3 cores!
+    [-0.72, 0.72].forEach((ox) => {
+      const archPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.76, 0.16), robotYellowMat);
+      archPost.position.set(beltX + ox, 1.1, -20.75);
+      const sensorEye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), ledRedMat);
+      sensorEye.position.set(beltX + ox * 0.84, 1.32, -20.75);
+      etecGroup.add(archPost, sensorEye);
+    });
+    const archTop = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.14, 0.18), robotYellowMat);
+    archTop.position.set(beltX, 1.98, -20.75);
+    const lampMast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.28, 8), steelMat);
+    lampMast.position.set(beltX - 0.62, 2.18, -20.75);
+    const tlRed = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 10), ledRedMat);
+    tlRed.position.set(beltX - 0.62, 2.34, -20.75);
+    const tlYel = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 10), ledYellowMat);
+    tlYel.position.set(beltX - 0.62, 2.45, -20.75);
+    const tlGrn = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 10), ledGreenMat);
+    tlGrn.position.set(beltX - 0.62, 2.56, -20.75);
+    etecGroup.add(archTop, lampMast, tlRed, tlYel, tlGrn);
+    addObstacleBox(beltX, -20.75, 1.55, 6.4, etecObstacles);
+
+    // Caixas deslizando limpas sobre a esteira (y = 1.27, passando com folga sob o portal óptico 1.91!)
+    etecConveyorBoxes.length = 0;
+    [-2.0, 0.0, 2.0].forEach((oz) => {
+      const crate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.54, 0.42, 0.54),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.75 })
+      );
+      crate.position.set(beltX, 1.27, -20.75 + oz);
+      crate.castShadow = true;
+      etecGroup.add(crate);
+      etecConveyorBoxes.push(crate);
+    });
+
+    // 2B. Mesa / Palete de Saída & Inspeção do outro lado do Braço Robótico (x = -21.7, z = -20.75)!
+    const palTop = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 2.0), woodMat);
+    palTop.position.set(-21.7, 0.92, -20.75);
+    palTop.castShadow = true;
+    [[-0.54, -0.86], [0.54, -0.86], [-0.54, 0.86], [0.54, 0.86]].forEach(([px, pz]) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.66, 0.09), darkMetalMat);
+      leg.position.set(-21.7 + px, 0.55, -20.75 + pz);
+      etecGroup.add(leg);
+    });
+    const outBox1 = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.42, 0.54), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.75 }));
+    outBox1.position.set(-21.7, 1.19, -21.25);
+    const outBox2 = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.42, 0.54), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.75 }));
+    outBox2.position.set(-21.7, 1.19, -20.3);
+    etecGroup.add(palTop, outBox1, outBox2);
+    addObstacleBox(-21.7, -20.75, 1.4, 2.1, etecObstacles);
+
+    // 3. Painéis Elétricos de CLP & Telas IHM encostados limpos na parede Norte (z = -26.35)
+    [-21.2, -24.5, -27.8].forEach((px) => {
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.2, 0.72), steelMat);
+      cab.position.set(px, 1.32, -26.35);
+      cab.castShadow = true;
+      const hmiFrame = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.68, 0.05), darkMetalMat);
+      hmiFrame.position.set(px + 0.28, 1.72, -25.98);
+      const hmi = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.58, 0.06), hmiScreenMat);
+      hmi.position.set(px + 0.28, 1.72, -25.97);
+      const eStop = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.08, 10), ledRedMat);
+      eStop.rotation.x = Math.PI / 2;
+      eStop.position.set(px - 0.55, 1.44, -25.96);
+      const okLed = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), ledGreenMat);
+      okLed.position.set(px - 0.55, 1.82, -25.96);
+      etecGroup.add(cab, hmiFrame, hmi, eStop, okLed);
+      addObstacleBox(px, -26.35, 2.2, 0.88, etecObstacles);
+    });
+
+    // 4. Bancadas Didáticas de Pneumática & Eletrônica encostadas na parede Leste (-17.45), com pés & osciloscópio voltado p/ sala!
+    [-18.2, -23.1].forEach((bz) => {
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 3.3), woodMat);
+      top.position.set(-17.45, 1.04, bz);
+      top.castShadow = true;
+      [-1.48, 1.48].forEach((oz) => {
+        [-0.46, 0.46].forEach((ox) => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.78, 0.09), darkMetalMat);
+          leg.position.set(-17.45 + ox, 0.61, bz + oz);
+          etecGroup.add(leg);
+        });
+      });
+      const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.88, 3.16), whiteMat);
+      backPanel.position.set(-16.92, 1.53, bz);
+      const scopeBody = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.62), darkMetalMat);
+      scopeBody.position.set(-17.32, 1.3, bz + 0.65);
+      const scopeScr = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.28, 0.42), hmiScreenMat);
+      scopeScr.position.set(-17.51, 1.32, bz + 0.65);
+      etecGroup.add(top, backPanel, scopeBody, scopeScr);
+      addObstacleBox(-17.45, bz, 1.2, 3.4, etecObstacles);
+    });
+  }
+
+  // ===================== NPC SILVIO SANTOS BEM NO CANTO AO LADO DA SALA DE AUTOMAÇÃO (-14.8, 0, -27.2)! =====================
+  {
+    const sGrp = new THREE.Group();
+    const sPos = new THREE.Vector3(-14.8, 0.12, -27.2);
+    sGrp.position.copy(sPos);
+    sGrp.rotation.y = 0.62; // Virado do canto p/ o pátio dos fundos!
+
+    const sSkin = new THREE.MeshStandardMaterial({ color: 0xe6b58f, roughness: 0.6 });
+    const sSkinShade = new THREE.MeshStandardMaterial({ color: 0xcf9a74, roughness: 0.68 });
+    const sSuitMat = new THREE.MeshStandardMaterial({ color: 0x172033, roughness: 0.58, metalness: 0.1 }); // Terno azul-marinho clássico dos programas!
+    const sLapelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+    const sShirtMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
+    const sTieMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.48 }); // Gravata vermelha clássica!
+    const sHairMat = new THREE.MeshStandardMaterial({ color: 0x52525b, roughness: 0.55 }); // Cabelo grisalho/penteado p/ trás!
+    const sSilverMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.55 });
+    const sShoeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.35, metalness: 0.2 });
+    const sMicMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.4, metalness: 0.45 });
+    const sEyeWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const sEyeDark = new THREE.MeshBasicMaterial({ color: 0x2c1b10 });
+    const sMouthBg = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+
+    // Terno + camisa branca + gravata vermelha + icônico microfone de lapela no peito!
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.04, 0.46), sSuitMat);
+    torso.position.y = 1.44;
+    torso.castShadow = true;
+    const shirtV = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.56, 0.04), sShirtMat);
+    shirtV.position.set(0, 1.66, 0.226);
+    const lapelL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.05), sLapelMat);
+    lapelL.position.set(-0.2, 1.64, 0.23);
+    lapelL.rotation.z = -0.18;
+    const lapelR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.05), sLapelMat);
+    lapelR.position.set(0.2, 1.64, 0.23);
+    lapelR.rotation.z = 0.18;
+    const tieKnot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.06), sTieMat);
+    tieKnot.position.set(0, 1.88, 0.242);
+    const tieBody = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.46, 0.05), sTieMat);
+    tieBody.position.set(0, 1.62, 0.242);
+    // Clássico microfone quadrado de peito do Silvio Santos!
+    const chestMic = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.18, 0.07), sMicMat);
+    chestMic.position.set(0, 1.68, 0.265);
+    const micGrid = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.02), sSilverMat);
+    micGrid.position.set(0, 1.72, 0.3);
+    const micCord = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.28, 0.02), sMicMat);
+    micCord.position.set(0, 1.48, 0.255);
+    // Lenço branco no bolso do paletó
+    const pocketSq = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.03), sShirtMat);
+    pocketSq.position.set(0.26, 1.72, 0.235);
+    sGrp.add(torso, shirtV, lapelL, lapelR, tieKnot, tieBody, chestMic, micGrid, micCord, pocketSq);
+
+    // Cabeça articulada com topete penteado p/ trás e SORRISÃO clássico do Silvio!
+    const sHeadGrp = new THREE.Group();
+    sHeadGrp.position.set(0, 2.34, 0);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.18, 8), sSkinShade);
+    neck.position.y = -0.34;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.64, 0.6), sSkin);
+    head.castShadow = true;
+
+    // Cabelo volumoso penteado para trás (topete grisalho/escuro característico!)
+    const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.2, 0.68), sHairMat);
+    hairTop.position.set(0, 0.34, -0.02);
+    const hairWave = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.12, 0.26), sSilverMat);
+    hairWave.position.set(0, 0.42, 0.16);
+    hairWave.rotation.x = -0.22;
+    const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.46, 0.14), sHairMat);
+    hairBack.position.set(0, 0.08, -0.3);
+    const hairSideL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.34, 0.48), sSilverMat);
+    hairSideL.position.set(-0.33, 0.12, -0.06);
+    const hairSideR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.34, 0.48), sSilverMat);
+    hairSideR.position.set(0.33, 0.12, -0.06);
+    sHeadGrp.add(neck, head, hairTop, hairWave, hairBack, hairSideL, hairSideR);
+
+    // Olhos alegres + sobrancelhas + nariz + SORRISÃO LARGO COM DENTES BRANCOS!
+    [-0.14, 0.14].forEach((ex) => {
+      const scl = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.015), sEyeWhite);
+      scl.position.set(ex, 0.06, 0.305);
+      const pup = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.062, 0.016), sEyeDark);
+      pup.position.set(ex, 0.06, 0.312);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.032, 0.018), sHairMat);
+      brow.position.set(ex, 0.145, 0.308);
+      brow.rotation.z = ex < 0 ? 0.1 : -0.1;
+      sHeadGrp.add(scl, pup, brow);
+    });
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.05), sSkinShade);
+    nose.position.set(0, -0.02, 0.318);
+    // Sorrisão bem largo e radiante!
+    const bigSmileBg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.13, 0.02), sMouthBg);
+    bigSmileBg.position.set(0, -0.155, 0.304);
+    const bigSmileTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.085, 0.022), sEyeWhite);
+    bigSmileTeeth.position.set(0, -0.145, 0.309);
+    [-0.175, 0.175].forEach((cx) => {
+      const corner = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.055, 0.02), sMouthBg);
+      corner.position.set(cx, -0.125, 0.304);
+      sHeadGrp.add(corner);
+    });
+    sHeadGrp.add(nose, bigSmileBg, bigSmileTeeth);
+    sGrp.add(sHeadGrp);
+
+    // Braços articulados de terno (com maço de dinheiro na mão direita para jogar!)
+    const makeSilvioArm = (sx) => {
+      const ag = new THREE.Group();
+      ag.position.set(sx * 0.54, 1.82, 0);
+      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.68, 0.25), sSuitMat);
+      sleeve.position.y = -0.34;
+      sleeve.castShadow = true;
+      const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.23), sShirtMat);
+      cuff.position.y = -0.7;
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.18), sSkin);
+      hand.position.y = -0.8;
+      ag.add(sleeve, cuff, hand);
+      sGrp.add(ag);
+      return ag;
+    };
+    const sLArm = makeSilvioArm(-1);
+    const sRArm = makeSilvioArm(1);
+
+    // Maço de notas verdes na mão direita do Silvio!
+    const wad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.06, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.55 })
+    );
+    wad.position.set(0, -0.84, 0.1);
+    sRArm.add(wad);
+
+    // Calça social + sapatos sociais
+    [-0.2, 0.2].forEach((lx) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.78, 0.3), sSuitMat);
+      leg.position.set(lx, 0.54, 0);
+      leg.castShadow = true;
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.42), sShoeMat);
+      shoe.position.set(lx, 0.08, 0.05);
+      sGrp.add(leg, shoe);
+    });
+
+    // Sem balão/placa de nome acima do Silvio Santos para ele ficar bem escondido no canto!
+    etecGroup.add(sGrp);
+    addObstacleBox(sPos.x, sPos.z, 1.15, 1.15, etecObstacles);
+
+    silvioEntity = {
+      mesh: sGrp,
+      pos: sPos.clone(),
+      headGroup: sHeadGrp,
+      lArm: sLArm,
+      rArm: sRArm,
+      tag: null,
+      throwCd: 10.0,
+      throwAnim: 0,
+      waveAnim: 0,
+      baseYaw: 0.62,
+    };
+  }
 
   // ===================== ESTAÇÃO BOTUJURU + ESCADARIA DE CONCRETO + RAMPA DE CADEIRANTE (2 PLATAFORMAS & PASSARELA!) =====================
   {
@@ -1225,20 +1556,7 @@ function buildEtecCampus() {
       addObstacleBox(21.58, 74.8, 0.35, 3.3, etecObstacles);
       addObstacleBox(19.9, 76.4, 3.5, 0.35, etecObstacles);
 
-      // Placa elevada sobre o vão de entrada da escada (y = pY + 3.72 -> 100% acima do chapéu do personagem!)
-      const passSign = new THREE.Mesh(
-        new THREE.BoxGeometry(0.18, 0.76, 3.2),
-        new THREE.MeshBasicMaterial({
-          map: createWoodSignTexture("PASSARELA ↗", "Plataforma 2 • Campo Limpo Pta", "#1e3a8a", "#fef08a"),
-        })
-      );
-      passSign.position.set(18.7, pY + 3.72, 54.0);
-      stGroup.add(passSign);
-      [52.85, 55.15].forEach((hz) => {
-        const hr = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.35, 6), steelMat);
-        hr.position.set(18.7, pY + 4.04, hz);
-        stGroup.add(hr);
-      });
+      // Placa da passarela removida para visão limpa!
 
       // PONTEZINHA ELEVADA A CÉU ABERTO SOBRE OS TRILHOS (SEM TETO, igual à Estação Botujuru real!)
       const bridgeLen = 24.0;
@@ -4790,13 +5108,365 @@ function buildEtecInside() {
   addCorridorLockerBank(4.5, 25.5, 6);
   addCorridorLockerBank(4.5, 37.5, 6);
   addCorridorLockerBank(4.5, 49.5, 6);
-  addCorridorLockerBank(4.5, 61.5, 5);
+  // Armários em (4.5, 61.5) removidos para liberar 100% a Saída do Estacionamento!
 
   addCorridorBench(-3.6, -5.0, Math.PI / 2);
   addCorridorBench(3.6, -5.0, Math.PI / 2);
   addCorridorBench(-12.0, 14.6, 0);
   addCorridorBench(12.0, 14.6, 0);
   // Entradas de todas as salas 100% livres (plantas removidas das portas!)
+
+
+  // ===================== 2 EXTINTORES DE INCÊNDIO NO CORREDOR + FOGO DO LAB 15 + NPC LUCIA (FATEC!) =====================
+  {
+    const extRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.35, roughness: 0.32 });
+    const extDarkMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.65 });
+    const extBrassMat = new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.78, roughness: 0.25 });
+    const extWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+    const extSignTex = createWoodSignTexture("EXTINTOR", "INCÊNDIO", "#b91c1c", "#ffffff");
+
+    const addWallExtinguisher = (wx, wz, rotY, label) => {
+      const holder = new THREE.Group();
+      holder.position.set(wx, 0, wz);
+      holder.rotation.y = rotY;
+
+      // Placa vermelha de sinalização na parede + suporte metálico
+      const sign = new THREE.Mesh(
+        new THREE.BoxGeometry(0.54, 0.34, 0.04),
+        new THREE.MeshBasicMaterial({ map: extSignTex })
+      );
+      sign.position.set(0, 1.98, 0.03);
+      const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.92, 0.05), extRedMat);
+      backPlate.position.set(0, 1.05, 0.03);
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 0.28), extDarkMat);
+      shelf.position.set(0, 0.58, 0.15);
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.26), extDarkMat);
+      strap.position.set(0, 1.12, 0.14);
+      holder.add(sign, backPlate, shelf, strap);
+
+      // Cilindro removível do extintor
+      const cylGrp = new THREE.Group();
+      cylGrp.position.set(0, 0.62, 0.17);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.12, 0.58, 12), extRedMat);
+      body.position.y = 0.29;
+      body.castShadow = true;
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 8), extRedMat);
+      dome.scale.set(1, 0.6, 1);
+      dome.position.y = 0.58;
+      const lbl = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.22, 0.24), extWhiteMat);
+      lbl.position.y = 0.3;
+      const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.042, 0.09, 8), extBrassMat);
+      valve.position.y = 0.67;
+      const lever = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.03, 0.18), extDarkMat);
+      lever.position.set(0, 0.73, 0.04);
+      lever.rotation.x = -0.25;
+      const hose = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 6), extDarkMat);
+      hose.position.set(0.13, 0.42, 0.02);
+      hose.rotation.z = -0.14;
+      const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.12, 8), extDarkMat);
+      nozzle.rotation.x = Math.PI;
+      nozzle.position.set(0.16, 0.18, 0.02);
+      cylGrp.add(body, dome, lbl, valve, lever, hose, nozzle);
+      holder.add(cylGrp);
+
+      etecInsideGroup.add(holder);
+      etecExtinguishers.push({
+        label,
+        pos: new THREE.Vector3(wx, 0, wz),
+        holder,
+        cylGrp,
+        taken: false,
+      });
+    };
+
+    // 2 Extintores no corredor principal (1 em frente ao Lab 15 na parede Leste, 1 perto do cruzamento/Química na parede Oeste!)
+    addWallExtinguisher(4.36, -17.5, -Math.PI / 2, "Extintor Norte (Corredor Lab. 15)");
+    addWallExtinguisher(-4.36, 8.5, Math.PI / 2, "Extintor Sul (Corredor Central)");
+
+    // === SISTEMA DE INCÊNDIO 3D DO LABORATÓRIO 15 (5 FOCOS ANIMADOS + FUMAÇA + LUZ ALARANJADA) ===
+    lab15FireGroup = new THREE.Group();
+    lab15FireGroup.visible = false;
+    const fRedMat = new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.85 });
+    const fOrangeMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.92 });
+    const fYellowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.96 });
+    const fSmokeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, transparent: true, opacity: 0.55, roughness: 1 });
+    const fEmberMat = new THREE.MeshBasicMaterial({ color: 0xea580c });
+
+    const fireCoords = [
+      [-7.75, 0.88, -19.3],
+      [-10.75, 0.88, -16.8],
+      [-13.75, 0.88, -16.8],
+      [-10.75, 0.88, -14.3],
+      [-13.75, 0.88, -19.3],
+    ];
+    fireCoords.forEach(([fx, fy, fz], idx) => {
+      const spotGrp = new THREE.Group();
+      spotGrp.position.set(fx, fy, fz);
+
+      const ember = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.08, 8), fEmberMat);
+      ember.position.y = 0.04;
+      const outerFlame = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.38, 7), fRedMat);
+      outerFlame.position.y = 0.68;
+      const midFlame = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.05, 7), fOrangeMat);
+      midFlame.position.set(0.05, 0.54, -0.04);
+      const innerFlame = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.68, 6), fYellowMat);
+      innerFlame.position.set(-0.04, 0.36, 0.04);
+
+      const smokePuffs = [];
+      for (let sp = 0; sp < 3; sp++) {
+        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24 + sp * 0.06, 0), fSmokeMat);
+        puff.position.set((sp - 1) * 0.14, 1.15 + sp * 0.55, ((sp % 2) - 0.5) * 0.14);
+        spotGrp.add(puff);
+        smokePuffs.push(puff);
+      }
+
+      spotGrp.add(ember, outerFlame, midFlame, innerFlame);
+      lab15FireGroup.add(spotGrp);
+      lab15FireSpots.push({
+        id: idx,
+        pos: new THREE.Vector3(fx, fy, fz),
+        group: spotGrp,
+        outerFlame,
+        midFlame,
+        innerFlame,
+        smokePuffs,
+        hp: 0,
+        maxHp: 100,
+      });
+    });
+
+    lab15FireLight = new THREE.PointLight(0xff6b1a, 0, 18.0);
+    lab15FireLight.position.set(-11.0, 2.8, -17.0);
+    lab15FireGroup.add(lab15FireLight);
+    etecInsideGroup.add(lab15FireGroup);
+
+    // === NPC LUCIA (SENHORA DE MEIA IDADE, CABELO BOB PRETO PINTADO, VESTIDO VERMELHO, ÓCULOS ARREDONDADO, OLHOS MARROM!) ===
+    const lGrp = new THREE.Group();
+    const lSkin = new THREE.MeshStandardMaterial({ color: 0xdfb08c, roughness: 0.62 });
+    const lSkinShade = new THREE.MeshStandardMaterial({ color: 0xc9926b, roughness: 0.7 });
+    const lHair = new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.32, metalness: 0.08 }); // Preto pintado brilhante!
+    const lDress = new THREE.MeshStandardMaterial({ color: 0xc81e1e, roughness: 0.68 }); // Vestido vermelho!
+    const lDressDark = new THREE.MeshStandardMaterial({ color: 0x881313, roughness: 0.72 });
+    const lShoe = new THREE.MeshStandardMaterial({ color: 0x27201e, roughness: 0.45 });
+    const lGlassFrame = new THREE.MeshStandardMaterial({ color: 0x3f2e22, metalness: 0.45, roughness: 0.35 });
+    const lGlassLens = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.32, metalness: 0.25, roughness: 0.12 });
+    const lEyeWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const lEyeBrown = new THREE.MeshBasicMaterial({ color: 0x5c3317 }); // Olhos marrom!
+    const lSmileMat = new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.5 });
+    const lPearlMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.35, metalness: 0.2 });
+
+    // Vestido vermelho (corpete + cinto + saia evasê rodada!)
+    const lBodice = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.88, 0.42), lDress);
+    lBodice.position.y = 1.44;
+    lBodice.castShadow = true;
+    const lBelt = new THREE.Mesh(new THREE.BoxGeometry(0.79, 0.1, 0.45), lDressDark);
+    lBelt.position.y = 1.02;
+    const lSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.56, 0.76, 12), lDress);
+    lSkirt.scale.set(1.08, 1, 0.72);
+    lSkirt.position.y = 0.64;
+    lSkirt.castShadow = true;
+    const lSkirtHem = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.57, 0.07, 12), lDressDark);
+    lSkirtHem.scale.set(1.08, 1, 0.72);
+    lSkirtHem.position.y = 0.28;
+    // Colar de pérolas discreto no decote
+    for (let p = -2; p <= 2; p++) {
+      const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), lPearlMat);
+      pearl.position.set(p * 0.075, 1.82 - Math.abs(p) * 0.015, 0.22);
+      lGrp.add(pearl);
+    }
+    lGrp.add(lBodice, lBelt, lSkirt, lSkirtHem);
+
+    // Cabeça articulada + Cabelo Bob Preto Pintado + Olhos Marrom + Óculos Arredondado!
+    const lHeadGrp = new THREE.Group();
+    lHeadGrp.position.set(0, 2.26, 0);
+    const lNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.18, 8), lSkinShade);
+    lNeck.position.y = -0.34;
+    const lHead = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.56), lSkin);
+    lHead.castShadow = true;
+
+    // Cabelo Bob Preto (coroa arredondada + mechas laterais até o queixo curvadas p/ dentro + nuca cheia + franja!)
+    const bobTop = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.18, 0.66), lHair);
+    bobTop.position.set(0, 0.28, -0.02);
+    const bobCrown = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), lHair);
+    bobCrown.scale.set(1.02, 0.55, 1.02);
+    bobCrown.position.set(0, 0.3, -0.02);
+    const bobBack = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.66, 0.18), lHair);
+    bobBack.position.set(0, -0.02, -0.28);
+    const bobLeft = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.52), lHair);
+    bobLeft.position.set(-0.33, -0.02, -0.04);
+    bobLeft.rotation.z = -0.08;
+    const bobRight = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.52), lHair);
+    bobRight.position.set(0.33, -0.02, -0.04);
+    bobRight.rotation.z = 0.08;
+    const bobBangs = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.11, 0.08), lHair);
+    bobBangs.position.set(0, 0.24, 0.27);
+    lHeadGrp.add(lNeck, lHead, bobTop, bobCrown, bobBack, bobLeft, bobRight, bobBangs);
+
+    // Olhos Marrom + Sobrancelhas + Óculos Arredondado (Torus!) + Sorriso simpático
+    [-0.13, 0.13].forEach((ex) => {
+      const sclera = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.015), lEyeWhite);
+      sclera.position.set(ex, 0.03, 0.285);
+      const iris = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.064, 0.016), lEyeBrown);
+      iris.position.set(ex, 0.03, 0.293);
+      const shine = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.014), lEyeWhite);
+      shine.position.set(ex + 0.016, 0.048, 0.3);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.024, 0.016), lHair);
+      brow.position.set(ex, 0.11, 0.288);
+      // Aro circular dos óculos arredondados!
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.013, 7, 16), lGlassFrame);
+      rim.position.set(ex, 0.03, 0.315);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.078, 14), lGlassLens);
+      lens.position.set(ex, 0.03, 0.312);
+      lHeadGrp.add(sclera, iris, shine, brow, rim, lens);
+    });
+    const gBridge = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.016, 0.016), lGlassFrame);
+    gBridge.position.set(0, 0.04, 0.315);
+    [-0.28, 0.28].forEach((tx) => {
+      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.32), lGlassFrame);
+      temple.position.set(tx, 0.04, 0.16);
+      lHeadGrp.add(temple);
+    });
+    const lNose = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.07, 0.04), lSkinShade);
+    lNose.position.set(0, -0.04, 0.295);
+    const lSmile = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.034, 0.018), lSmileMat);
+    lSmile.position.set(0, -0.145, 0.286);
+    lHeadGrp.add(gBridge, lNose, lSmile);
+    lGrp.add(lHeadGrp);
+
+    // Braços articulados (com o Cartão de Visita da FATEC na mão direita!)
+    const makeLuciaArm = (sx) => {
+      const ag = new THREE.Group();
+      ag.position.set(sx * 0.49, 1.78, 0);
+      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.24), lDress);
+      sleeve.position.y = -0.15;
+      sleeve.castShadow = true;
+      const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.44, 0.18), lSkin);
+      forearm.position.y = -0.49;
+      forearm.castShadow = true;
+      ag.add(sleeve, forearm);
+      lGrp.add(ag);
+      return ag;
+    };
+    const lLArm = makeLuciaArm(-1);
+    const lRArm = makeLuciaArm(1);
+
+    // Cartão de Visita da FATEC na mão direita da Lucia!
+    const handCard = new THREE.Group();
+    handCard.position.set(0, -0.7, 0.12);
+    handCard.rotation.x = Math.PI / 2 - 0.35;
+    const hcBg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.13, 0.012), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
+    const hcRed = new THREE.Mesh(new THREE.BoxGeometry(0.224, 0.036, 0.015), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.4 }));
+    hcRed.position.y = 0.046;
+    const hcLine = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.014, 0.015), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    handCard.add(hcBg, hcRed, hcLine);
+    handCard.visible = false;
+    lRArm.add(handCard);
+
+    // Pernas articuladas sob a saia + sapatos
+    const makeLuciaLeg = (sx) => {
+      const lg = new THREE.Group();
+      lg.position.set(sx * 0.16, 0.56, 0);
+      const calf = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.44, 0.16), lSkin);
+      calf.position.y = -0.22;
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.12, 0.29), lShoe);
+      shoe.position.set(0, -0.48, 0.05);
+      lg.add(calf, shoe);
+      lGrp.add(lg);
+      return lg;
+    };
+    const lLLeg = makeLuciaLeg(-1);
+    const lRLeg = makeLuciaLeg(1);
+
+    // Placa de nome acima da Lucia
+    const lTagTex = createWoodSignTexture("LUCIA", "FATEC", "#991b1b", "#fef08a");
+    const lTag = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.42), new THREE.MeshBasicMaterial({ map: lTagTex, side: THREE.DoubleSide }));
+    lTag.position.set(0, 2.95, 0);
+    lGrp.add(lTag);
+
+    lGrp.position.set(-2.0, 0, -21.6);
+    lGrp.visible = false;
+    etecInsideGroup.add(lGrp);
+
+    // Cartão voador animado que sai da mão da Lucia direto para o jogador!
+    luciaFlyingCard = handCard.clone();
+    luciaFlyingCard.visible = false;
+    etecInsideGroup.add(luciaFlyingCard);
+
+    luciaEntity = {
+      mesh: lGrp,
+      headGroup: lHeadGrp,
+      lArm: lLArm,
+      rArm: lRArm,
+      lLeg: lLLeg,
+      rLeg: lRLeg,
+      handCard,
+      tag: lTag,
+      waypoints: [],
+      flyStart: new THREE.Vector3(),
+      flyT: 0,
+      flying: false,
+    };
+  }
+
+  // ===================== PORTAS DE ENTRADA E SAÍDA 3D DENTRO DA ESCOLA (FRENTE, FUNDOS & ESTACIONAMENTO!) =====================
+  {
+    const exFrameMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.55, roughness: 0.35 });
+    const exGlassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.55, metalness: 0.25, roughness: 0.15 });
+    const exPushBarMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.4, roughness: 0.35 });
+
+    const addSchoolExitDoor = ({ x, z, rotY, width = 3.4, height = 3.4, leafMat = blueDoorMat, signText = "SAÍDA", signBg = "#14532d" }) => {
+      const dg = new THREE.Group();
+      dg.position.set(x, 0, z);
+      dg.rotation.y = rotY;
+
+      // Batente metálico externo (laterais + travessa superior)
+      const jambL = new THREE.Mesh(new THREE.BoxGeometry(0.16, height, 0.22), exFrameMat);
+      jambL.position.set(-width * 0.5, height * 0.5, 0);
+      const jambR = new THREE.Mesh(new THREE.BoxGeometry(0.16, height, 0.22), exFrameMat);
+      jambR.position.set(width * 0.5, height * 0.5, 0);
+      const header = new THREE.Mesh(new THREE.BoxGeometry(width + 0.16, 0.16, 0.24), exFrameMat);
+      header.position.set(0, height, 0);
+      // Bandeira de vidro superior
+      const transom = new THREE.Mesh(new THREE.BoxGeometry(width - 0.16, 0.46, 0.12), exGlassMat);
+      transom.position.set(0, height - 0.31, 0);
+      const transomBar = new THREE.Mesh(new THREE.BoxGeometry(width - 0.1, 0.08, 0.18), exFrameMat);
+      transomBar.position.set(0, height - 0.56, 0);
+      dg.add(jambL, jambR, header, transom, transomBar);
+
+      // Duas folhas de porta com vidro, rodapé de aço e barra antipânico branca!
+      const leafW = (width - 0.28) * 0.5;
+      const leafH = height - 0.6;
+      [-1, 1].forEach((side) => {
+        const lx = side * (leafW * 0.5 + 0.03);
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, 0.1), leafMat);
+        leaf.position.set(lx, leafH * 0.5, 0.02);
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(leafW * 0.64, leafH * 0.48, 0.12), exGlassMat);
+        glass.position.set(lx, leafH * 0.65, 0.02);
+        const kick = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.04, 0.26, 0.12), silverMat);
+        kick.position.set(lx, 0.14, 0.02);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(leafW * 0.72, 0.08, 0.1), exPushBarMat);
+        bar.position.set(lx, 1.18, 0.1);
+        dg.add(leaf, glass, kick, bar);
+      });
+
+      // Placa luminosa de SAÍDA acima da porta
+      const exitSign = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.min(width * 0.78, 2.6), 0.44, 0.1),
+        new THREE.MeshBasicMaterial({ map: createWoodSignTexture(signText, "", signBg, "#ffffff") })
+      );
+      exitSign.position.set(0, height + 0.38, 0.06);
+      dg.add(exitSign);
+
+      etecInsideGroup.add(dg);
+    };
+
+    // 1) Porta Dupla da Entrada / Saída Principal (Frente: z = 65.98, virada p/ Norte -Z)
+    addSchoolExitDoor({ x: 0, z: 65.98, rotY: Math.PI, width: 3.6, signText: "ENTRADA / SAÍDA", signBg: "#991b1b" });
+    // 2) Porta Dupla da Saída dos Fundos (z = -35.98, virada p/ Sul +Z)
+    addSchoolExitDoor({ x: 0, z: -35.98, rotY: 0, width: 3.6, signText: "SAÍDA • FUNDOS", signBg: "#1e3a8a" });
+    // 3) Porta Lateral da Saída do Estacionamento (x = 4.35, z = 62.2, virada p/ Oeste -X — 100% livre de armários!)
+    addSchoolExitDoor({ x: 4.35, z: 62.2, rotY: -Math.PI / 2, width: 2.4, signText: "ESTACIONAMENTO", signBg: "#0f766e" });
+  }
 
   // Tapetes das 3 saídas
   const exitMat = new THREE.Mesh(

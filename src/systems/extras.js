@@ -113,7 +113,7 @@ function updateMinimap(dt, force = false) {
   } else if (loc === "basement") {
     minX = -11.5; maxX = 11.5; minZ = -9.5; maxZ = 9.5;
   } else if (loc === "terminal") {
-    minX = -40; maxX = 24; minZ = -28; maxZ = 25;
+    minX = -40; maxX = 43; minZ = -28; maxZ = 25;
   } else if (loc === "etec") {
     minX = -47; maxX = 95; minZ = -30; maxZ = 79;
   } else if (loc === "etec_inside") {
@@ -191,11 +191,14 @@ function updateMinimap(dt, force = false) {
   } else if (loc === "terminal") {
     drawRect(-8.0, -1, 28, 32, "#475569");
     drawRect(15.75, -1, 11.5, 46, "#64748b");
+    drawRect(36.9, -1, 9.2, 46, "#64748b");
+    drawRect(26.9, -15.9, 21.0, 3.2, "#cbd5e1");
     drawDot(TERM_BUS_BACK_POS.x, TERM_BUS_BACK_POS.z, 3.8, "#3b82f6", "#fff");
     drawDot(TERM_SELL_POS.x, TERM_SELL_POS.z, 3.6, "#22c55e", "#fff");
     drawDot(TERM_PASTEL_POS.x, TERM_PASTEL_POS.z, 3.4, "#ef4444");
     drawDot(TERM_STATION_SHOP_POS.x, TERM_STATION_SHOP_POS.z, 3.6, "#facc15", "#000");
     drawDot(TERM_TRAIN_POS.x, TERM_TRAIN_POS.z, 3.8, "#be123c", "#fff");
+    drawDot(TERM_TRAIN_JUNDIAI_POS.x, TERM_TRAIN_JUNDIAI_POS.z, 3.8, "#0284c7", "#fef08a");
     if (state.maluquinho.active && maluquinhoEntity) drawDot(maluquinhoEntity.mesh.position.x, maluquinhoEntity.mesh.position.z, 3.5, "#f97316");
   } else if (loc === "etec") {
     drawRect(0, -4, 22, 24, "#991b1b");
@@ -231,6 +234,18 @@ function updateMinimap(dt, force = false) {
     for (let i = 0; i < etecNpcs.length; i++) {
       const n = etecNpcs[i];
       drawDot(n.pos.x, n.pos.z, 2.7, isNpcKnockedOut(n.id) ? "#64748b" : "#facc15");
+    }
+    if (typeof etecExtinguishers !== "undefined") {
+      etecExtinguishers.forEach((ext) => {
+        if (!ext.taken) drawDot(ext.pos.x, ext.pos.z, 2.6, "#ef4444", "#ffffff");
+      });
+    }
+    if (state.lab15Fire && state.lab15Fire.active) {
+      drawRect(-12.25, -18.0, 14.5, 11.5, "rgba(239,68,68,0.45)");
+      drawDot(-11.0, -17.5, 4.2, "#f97316", "#fef08a");
+    }
+    if (typeof luciaEntity !== "undefined" && luciaEntity && luciaEntity.mesh.visible) {
+      drawDot(luciaEntity.mesh.position.x, luciaEntity.mesh.position.z, 3.0, "#dc2626", "#fef08a");
     }
   } else if (loc === "room") {
     drawRect(0, 0, 20, 16, "#44372d");
@@ -275,7 +290,8 @@ function updateMinimap(dt, force = false) {
 function exportSaveJson() {
   saveGame();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const key = typeof getActiveStorageKey === "function" ? getActiveStorageKey() : STORAGE_KEY;
+    const raw = localStorage.getItem(key);
     if (!raw) {
       showToast("⚠️", "SEM SAVE", "Ainda não há progresso salvo para exportar.");
       return;
@@ -299,6 +315,11 @@ function exportSaveJson() {
 
 function importSaveJson(file) {
   if (!file) return;
+  if (typeof isOnlineMode === "function" && isOnlineMode() && typeof isOnlineAdmin === "function" && !isOnlineAdmin()) {
+    sfx.play("error");
+    showToast("🔒", "BLOQUEADO NO ONLINE", "Importar JSON só é permitido no Modo Offline para manter o ranking justo!");
+    return;
+  }
   const reader = new FileReader();
   reader.onload = () => {
     try {
@@ -306,7 +327,8 @@ function importSaveJson(file) {
       if (!parsed || typeof parsed !== "object" || typeof parsed.day !== "number" || typeof parsed.money !== "number") {
         throw new Error("Invalid save format");
       }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+      const key = typeof getActiveStorageKey === "function" ? getActiveStorageKey() : STORAGE_KEY;
+      localStorage.setItem(key, JSON.stringify(parsed));
       if (loadSavedGame()) {
         state.location = "yard";
         player.pos.set(0, 0, -11.5);
@@ -432,7 +454,9 @@ function openCommandBar() {
   closeAllModals();
   state.mode = "modal";
   cmdBar.classList.remove("hidden");
-  cmdInput.value = "/";
+  const onlineNow = typeof isOnlineMode === "function" && isOnlineMode();
+  cmdInput.placeholder = onlineNow ? "Digite mensagem no chat da sala ou /comando..." : "";
+  cmdInput.value = onlineNow ? "" : "/";
   setTimeout(() => {
     cmdInput.focus();
     cmdInput.setSelectionRange(cmdInput.value.length, cmdInput.value.length);
@@ -449,11 +473,32 @@ function closeCommandBar() {
 function executeGameCommand(rawStr) {
   const txt = String(rawStr || "").trim();
   if (!txt || txt === "/") return;
+
+  // Chat em tempo real no Modo Online quando o texto não começa com "/"
+  const onlineNow = typeof isOnlineMode === "function" && isOnlineMode();
+  if (onlineNow && !txt.startsWith("/")) {
+    if (typeof sendOnlineChat === "function") sendOnlineChat(txt);
+    return;
+  }
+
   const clean = txt.startsWith("/") ? txt.slice(1).trim() : txt;
   const parts = clean.split(/\s+/);
   const cmd = (parts[0] || "").toLowerCase();
   const arg1 = parts[1];
   const arg2 = parts[2];
+
+  // Bloqueio de comandos de cheat no Modo Online (liberado apenas para admin)
+  const ONLINE_BLOCKED_CMDS = new Set([
+    "money", "dinheiro", "give", "item", "give_food", "comida", "food",
+    "give_title", "givetitle", "title", "titulo", "fly", "voar",
+    "day", "dia", "time", "hora", "tp", "give_pdf", "pdf_ultimate", "pdf",
+    "heal", "vida", "rain", "chuva", "onca", "jaguar", "putasso", "filipe_putasso", "boss_filipe", "event", "evento",
+  ]);
+  if (onlineNow && ONLINE_BLOCKED_CMDS.has(cmd) && (typeof isOnlineAdmin !== "function" || !isOnlineAdmin())) {
+    sfx.play("error");
+    showToast("🔒", "CHEAT BLOQUEADO NO ONLINE", `O comando /${cmd} só funciona no Modo Offline (ou para Admin)!`);
+    return;
+  }
 
   if (cmd === "money" || cmd === "dinheiro") {
     if (!arg1) {
@@ -552,6 +597,9 @@ function executeGameCommand(rawStr) {
       pacu: "pacu",
       peixe_dourado: "peixe_dourado",
       bota: "bota_velha",
+      extintor: "extintor",
+      cartao_fatec: "cartao_fatec",
+      fatec: "cartao_fatec",
     };
 
     const resolvedId = ITEM_ALIASES[rawArg] || rawArg;
@@ -724,6 +772,16 @@ function executeGameCommand(rawStr) {
     state.water = getMaxWater();
     sfx.play("upgrade");
     updateHUD();
+  } else if (cmd === "event" || cmd === "evento") {
+    const ev = (arg1 || "").toLowerCase();
+    if (ev === "fire15" || ev === "fogo15" || ev === "lab15") {
+      if (typeof startLab15FireEvent === "function") {
+        startLab15FireEvent(true);
+      }
+    } else {
+      sfx.play("error");
+      showToast("⚡", "Eventos disponíveis", "Use: /event fire15");
+    }
   } else if (cmd === "rain" || cmd === "chuva") {
     state.isRainy = !state.isRainy;
     updateSkyAndTime(0);
