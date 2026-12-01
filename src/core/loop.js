@@ -252,22 +252,12 @@ function updateGame(dt) {
     const flyBoost = state.flyMode ? 1.55 : 1.0;
     const walkSpeed = baseSpeed * boostMult * rideBoost * waterSlow * flyBoost * analogScale;
 
-    // Sem barreiras nas pontas da Estrada do Garcia! Caminha livremente entre sua Ilha e as Ilhas vizinhas interligadas!
-    let minX = -79.0;
-    let maxX = 87.0;
+    // Sem paredes invisíveis no sítio! Limites amplos no vale; as cercas reais têm colisor pulável com Espaço!
+    let minX = -66.0;
+    let maxX = 76.0;
     let minZ = -36.0;
     let maxZ = 64.0;
     let activeObstacles = obstacles;
-
-    if (state.location === "yard" && typeof getActiveYardBoundsForPlayer === "function") {
-      const nb = getActiveYardBoundsForPlayer();
-      if (nb) {
-        minX = nb.minX;
-        maxX = nb.maxX;
-        minZ = nb.minZ;
-        maxZ = nb.maxZ;
-      }
-    }
 
     if (state.location === "room") {
       minX = -9.4;
@@ -358,11 +348,6 @@ function updateGame(dt) {
         finalX = THREE.MathUtils.clamp(finalX, minX, maxX);
         finalZ = THREE.MathUtils.clamp(finalZ, minZ, maxZ);
       }
-    }
-    if (state.location === "yard" && typeof clampPlayerToIslandWalkable === "function") {
-      const clamped = clampPlayerToIslandWalkable(finalX, finalZ);
-      finalX = clamped.x;
-      finalZ = clamped.z;
     }
     player.pos.x = finalX;
     player.pos.z = finalZ;

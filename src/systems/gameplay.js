@@ -2433,13 +2433,6 @@ function findCurrentContext() {
     return null;
   }
 
-  if (state.location === "yard" && typeof onlineState !== "undefined" && onlineState.visitingFarmOwnerId && onlineState.neighborFarms[onlineState.visitingFarmOwnerId]) {
-    const nf = onlineState.neighborFarms[onlineState.visitingFarmOwnerId];
-    if (Math.hypot(player.pos.x - nf.xOffset, player.pos.z - 24.5) < 3.6) {
-      return { type: "return_my_farm", key: "E", text: "🏡 Voltar para o Meu Sítio" };
-    }
-  }
-
   if (state.location === "room") {
     if (distXZ(player.pos, EXIT_POS) < 1.8) {
       return { type: "exit_room", key: "E", text: "Sair para o Quintal (Pau Arcado)" };
@@ -4296,10 +4289,6 @@ function triggerContextAction() {
   }
   if (ctx.type === "exit_pvp_arena") {
     if (typeof requestLeavePvpArena === "function") requestLeavePvpArena();
-    return;
-  }
-  if (ctx.type === "return_my_farm") {
-    if (typeof leaveNeighborFarm === "function") leaveNeighborFarm();
     return;
   }
   if (ctx.type === "pvp_attack") {

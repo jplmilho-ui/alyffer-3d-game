@@ -18,9 +18,7 @@ const CHAT_LIVE_DURATION_MS = 6500;
 const PVP_BASE_PRIZE = 250;
 const PVP_STREAK_BONUS = 50;
 const PVP_EXIT_DELAY_SEC = 5;
-const MAX_NEIGHBOR_FARMS = 20;
-const NEIGHBOR_ISLAND_HALF_W = 58;
-const NEIGHBOR_BRIDGE_LEN = 40;
+const MAX_SERVER_PLAYERS = 20;
 const SHARED_ONLINE_LOCS = new Set(["etec", "etec_inside", "terminal", "pvp_arena"]);
 
 let sbClient = null;
@@ -58,11 +56,6 @@ const onlineState = {
   pvpExitCountdown: 0, // >0 = contagem regressiva de 5s para sair da arena
   openedFromStart: false,
   activeModalTab: "servers", // "arena" | "servers" | "rankings"
-  // Fazendas vizinhas (lado a lado, máx. 20, só aparecem quando pede e aceita!)
-  visitingFarmOwnerId: null, // null = própria fazenda; uid = visitando fazenda do amigo
-  allowedGuests: new Set(), // uids que têm permissão na minha fazenda
-  pendingVisitRequest: null, // { fromUid, fromName }
-  neighborFarms: {}, // ownerUid -> { ownerUid, ownerName, slotIndex, xOffset, group, snapshot }
   remoteBossTargets: {
     jaguar: null,
     alligator: null,
@@ -289,7 +282,7 @@ async function createAndJoinServer(rawName, rawPassword) {
       host_user_id: onlineState.user.id,
       host_name: onlineState.username || "Macho",
       player_count: 1,
-      max_players: MAX_NEIGHBOR_FARMS,
+      max_players: MAX_SERVER_PLAYERS,
       last_heartbeat: new Date().toISOString(),
     },
     { onConflict: "id" }
@@ -311,7 +304,7 @@ async function joinProtectedServer(serverId, rawPassword) {
     .maybeSingle();
 
   if (error || !srv) return { ok: false, error: "Servidor não encontrado ou offline." };
-  if ((srv.player_count || 0) >= (srv.max_players || MAX_NEIGHBOR_FARMS)) {
+  if ((srv.player_count || 0) >= (srv.max_players || MAX_SERVER_PLAYERS)) {
     return { ok: false, error: "Servidor lotado (máximo 20 jogadores)." };
   }
 
@@ -326,392 +319,6 @@ async function joinProtectedServer(serverId, rawPassword) {
 
   await connectOnlineServer(srv.id, srv.name, srv.password_hash || "");
   return { ok: true };
-}
-
-// ============================================================================
-// FAZENDAS VIZINHAS LADO A LADO (MÁX. 20 — SÓ APARECE QUANDO PEDE E ACEITA!)
-// ============================================================================
-function buildFarmVisitSnapshot() {
-  return {
-    ownerUid: onlineState.user ? onlineState.user.id : "",
-    ownerName: onlineState.username || "Amigo",
-    day: state.day,
-    money: Math.round((Number(state.money) || 0) * 100) / 100,
-    isRainy: !!state.isRainy,
-    landLevel: state.landLevel || 0,
-    chickenCount: state.chickenCount || 3,
-    hasTamedJaguar: !!state.hasTamedJaguar,
-    hasTamedAlligator: !!state.hasTamedAlligator,
-    landStructures: { ...(state.landStructures || {}) },
-    animalsCount: Array.isArray(state.animals) ? state.animals.filter((a) => a.alive).length : 0,
-    plots:
-      typeof plots !== "undefined" && Array.isArray(plots)
-        ? plots.slice(0, 60).map((p) => ({
-            u: !!p.unlocked,
-            s: p.stage || "raw",
-            c: p.cropId || null,
-            g: +(p.growth || 0).toFixed(2),
-          }))
-        : [],
-  };
-}
-
-function getIslandSlotXOffset(slotIndex) {
-  const s = Math.max(1, Math.floor(slotIndex || 1));
-  if (s % 2 === 1) {
-    const k = (s - 1) / 2;
-    return 186 + k * 156; // Direita (+X): +186, +342, +498...
-  }
-  const k = s / 2 - 1;
-  return -178 - k * 156; // Esquerda (-X): -178, -334, -490...
-}
-
-function getNeighborFarmXOffset(ownerUid) {
-  if (!ownerUid || (onlineState.user && ownerUid === onlineState.user.id)) return 0;
-  const nf = onlineState.neighborFarms[ownerUid];
-  return nf ? nf.xOffset : 0;
-}
-
-function getAllYardIslandBounds() {
-  let minX = -79.0;
-  let maxX = 87.0;
-  Object.values(onlineState.neighborFarms).forEach((nf) => {
-    if (!nf) return;
-    minX = Math.min(minX, nf.xOffset - (NEIGHBOR_ISLAND_HALF_W - 1.5));
-    maxX = Math.max(maxX, nf.xOffset + (NEIGHBOR_ISLAND_HALF_W - 1.5));
-  });
-  return { minX, maxX, minZ: -42.0, maxZ: 64.0 };
-}
-
-function clampPlayerToIslandWalkable(x, z) {
-  // Vale contínuo: caminha livremente no seu sítio, na Estrada do Garcia e nos sítios vizinhos!
-  return { x, z: THREE.MathUtils.clamp(z, -40.0, 64.0) };
-}
-
-function getActiveYardBoundsForPlayer() {
-  return getAllYardIslandBounds();
-}
-
-function syncVisitingIslandFromPlayerPos() {
-  if (state.location !== "yard" || !isOnlineInServer()) return;
-  const px = player.pos.x;
-  let newOwner = null;
-  if (px < -80 || px > 88) {
-    const found = Object.values(onlineState.neighborFarms).find((nf) => px >= nf.xOffset - 60 && px <= nf.xOffset + 60);
-    if (found) newOwner = found.ownerUid;
-    else newOwner = onlineState.visitingFarmOwnerId; // atravessando ponte
-  }
-  if (newOwner !== onlineState.visitingFarmOwnerId) {
-    onlineState.visitingFarmOwnerId = newOwner;
-    updateVisitFarmBanner();
-  }
-}
-
-function pickUniqueIslandRoofColor(ownerUid) {
-  const palette = [0xb54524, 0x1d4ed8, 0x7c3aed, 0x0f766e, 0xb45309, 0xbe123c, 0x15803d, 0x334155];
-  let hash = 0;
-  const s = String(ownerUid || "a");
-  for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
-  return palette[hash % palette.length];
-}
-
-function buildNeighborFarm3D(ownerUid, ownerName, slotIndex, snapshot) {
-  if (onlineState.neighborFarms[ownerUid] && onlineState.neighborFarms[ownerUid].group) {
-    const oldG = onlineState.neighborFarms[ownerUid].group;
-    if (oldG.parent) oldG.parent.remove(oldG);
-  }
-
-  const xOffset = getIslandSlotXOffset(slotIndex);
-  const isRightSide = xOffset > 0;
-  const grp = new THREE.Group();
-  grp.position.set(xOffset, 0, 0);
-
-  // 1) Gramado rico do Sítio do amigo (mesma textura do sítio principal, nivelado no vale contínuo!)
-  const lawnTex = typeof createGrassTexture === "function" ? createGrassTexture("#599c46", "#4a8a39", 16, 14) : null;
-  const islandTop = new THREE.Mesh(
-    new THREE.PlaneGeometry(116, 98),
-    new THREE.MeshStandardMaterial(lawnTex ? { map: lawnTex, roughness: 0.92 } : { color: 0x559642, roughness: 0.92 })
-  );
-  islandTop.rotation.x = -Math.PI / 2;
-  islandTop.position.set(0, 0.015, 6);
-  islandTop.receiveShadow = true;
-  grp.add(islandTop);
-
-  const roadTex = typeof createDirtRoadTexture === "function" ? createDirtRoadTexture(12, 1) : null;
-  const roadMat = new THREE.MeshStandardMaterial(roadTex ? { map: roadTex, roughness: 0.92 } : { color: 0x9c6e44, roughness: 0.92 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4427, roughness: 0.85 });
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4e7cc, roughness: 0.85 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: pickUniqueIslandRoofColor(ownerUid), roughness: 0.74 });
-  const soilMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.94 });
-  const lanternGlow = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-
-  // 2) Estrada do Garcia contínua borda-com-borda (z = 44..50, ZERO sobreposição e ZERO Z-fighting!)
-  const prevRoadEdgeWorldX =
-    slotIndex === 1
-      ? 105
-      : slotIndex === 2
-        ? -105
-        : isRightSide
-          ? xOffset - 156 + NEIGHBOR_ISLAND_HALF_W
-          : xOffset + 156 - NEIGHBOR_ISLAND_HALF_W;
-  const thisRoadEdgeWorldX = isRightSide ? xOffset - NEIGHBOR_ISLAND_HALF_W : xOffset + NEIGHBOR_ISLAND_HALF_W;
-  const linkW = Math.max(2, Math.abs(thisRoadEdgeWorldX - prevRoadEdgeWorldX));
-  const linkCenterLocalX = (prevRoadEdgeWorldX + thisRoadEdgeWorldX) * 0.5 - xOffset;
-  const linkRoad = new THREE.Mesh(new THREE.PlaneGeometry(linkW, 6.0), roadMat);
-  linkRoad.rotation.x = -Math.PI / 2;
-  linkRoad.position.set(linkCenterLocalX, 0.036, 47.0);
-  grp.add(linkRoad);
-
-  const islandRoad = new THREE.Mesh(new THREE.PlaneGeometry(116, 6.0), roadMat);
-  islandRoad.rotation.x = -Math.PI / 2;
-  islandRoad.position.set(0, 0.036, 47.0);
-  grp.add(islandRoad);
-
-  const entryRoad = new THREE.Mesh(new THREE.PlaneGeometry(6.0, 33.0), roadMat);
-  entryRoad.rotation.x = -Math.PI / 2;
-  entryRoad.position.set(0, 0.036, 27.5);
-  grp.add(entryRoad);
-
-  // Postes de luz rurais na beira da estrada interligando os sítios (visíveis de longe!)
-  const postOffsets = linkW >= 30 ? [-14, 0, 14] : [-linkW * 0.28, linkW * 0.28];
-  postOffsets.forEach((bx) => {
-    [43.4, 50.6].forEach((rz) => {
-      const tallPost = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.8, 0.24), woodMat);
-      tallPost.position.set(linkCenterLocalX + bx, 1.9, rz);
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), lanternGlow);
-      lamp.position.set(linkCenterLocalX + bx, 3.9, rz);
-      grp.add(tallPost, lamp);
-    });
-  });
-
-  // 4) Cercado do sítio com porteira aberta p/ a estrada (z = +26)
-  const addFence = (x, z, w, d) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.25, d), woodMat);
-    m.position.set(x, 0.62, z);
-    grp.add(m);
-  };
-  addFence(0, -34, 88, 0.45);
-  addFence(-25, 26, 38, 0.45);
-  addFence(25, 26, 38, 0.45);
-  addFence(-44, -4, 0.45, 60);
-  addFence(44, -4, 0.45, 60);
-
-  // 5) Casa estilizada + varanda + janelas + Torre d'Água alta (visível de longe!)
-  const houseBody = new THREE.Mesh(new THREE.BoxGeometry(13, 5.4, 9.0), wallMat);
-  houseBody.position.set(0, 2.7, -21);
-  houseBody.castShadow = true;
-  const houseRoof = new THREE.Mesh(new THREE.ConeGeometry(10.2, 4.2, 4), roofMat);
-  houseRoof.rotation.y = Math.PI / 4;
-  houseRoof.position.set(0, 7.4, -21);
-  const door = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.2, 0.25), woodMat);
-  door.position.set(0, 1.6, -16.45);
-  const winMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  [-3.8, 3.8].forEach((wx) => {
-    const w = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 0.2), winMat);
-    w.position.set(wx, 2.8, -16.45);
-    grp.add(w);
-  });
-  grp.add(houseBody, houseRoof, door);
-
-  // Torre / Caixa d'água alta na ilha (marco visual de longe!)
-  const towerLegs = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 8.5, 6), woodMat);
-  towerLegs.position.set(-28, 4.25, -22);
-  const waterTank = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 3.4, 12), roofMat);
-  waterTank.position.set(-28, 9.8, -22);
-  const beaconTop = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), lanternGlow);
-  beaconTop.position.set(-28, 12.1, -22);
-  grp.add(towerLegs, waterTank, beaconTop);
-
-  // Placa gigante da Ilha (visível de longe!)
-  const signTex =
-    typeof createPvpBannerTexture === "function"
-      ? createPvpBannerTexture(
-          `🏝️ ILHA DE ${String(ownerName || "AMIGO").toUpperCase()}`,
-          `DIA ${snapshot.day || 1} • CAIXA ${typeof formatBRL === "function" ? formatBRL(snapshot.money || 40) : "R$ " + snapshot.money}`,
-          "#1d4430",
-          "#f0e6cc",
-          "#facc15"
-        )
-      : null;
-  if (signTex) {
-    const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(15.5, 3.8), new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide }));
-    signMesh.position.set(0, 11.4, -16.0);
-    grp.add(signMesh);
-  }
-
-  // 6) Canteiros reais do amigo
-  const snapPlots = Array.isArray(snapshot.plots) ? snapshot.plots : [];
-  for (let i = 0; i < Math.min(24, snapPlots.length); i++) {
-    const sp = snapPlots[i];
-    if (!sp || !sp.u) continue;
-    const col = i % 6;
-    const row = Math.floor(i / 6);
-    const px = -12.5 + col * 5.0;
-    const pz = -4 + row * 4.5;
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 3.2), soilMat);
-    bed.position.set(px, 0.11, pz);
-    grp.add(bed);
-    if (sp.s === "planted" || sp.s === "ready") {
-      const cropDef = typeof CROPS !== "undefined" && sp.c ? CROPS[sp.c] : null;
-      const cropColor = cropDef ? cropDef.color : 0x4ade80;
-      const sc = sp.s === "ready" ? 1.0 : Math.max(0.35, sp.g || 0.45);
-      const plant = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(0.65 * sc, 0),
-        new THREE.MeshStandardMaterial({ color: cropColor, roughness: 0.75 })
-      );
-      plant.position.set(px, 0.45 * sc + 0.2, pz);
-      grp.add(plant);
-    }
-  }
-
-  // 7) Galinheiro, animais e árvores decorativas da ilha
-  const coop = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.8, 3.8), woodMat);
-  coop.position.set(24, 1.4, -16);
-  grp.add(coop);
-  const animalsToShow = Math.min(8, (snapshot.animalsCount || 0) + (snapshot.chickenCount || 2));
-  const animalMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 });
-  for (let a = 0; a < animalsToShow; a++) {
-    const mob = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.82, 1.25), animalMat);
-    mob.position.set(17 + (a % 4) * 3.4, 0.45, -7 + Math.floor(a / 4) * 3.6);
-    grp.add(mob);
-  }
-  const treeCrownMat = new THREE.MeshStandardMaterial({ color: 0x2e6b27, roughness: 0.88 });
-  [[-36, 12], [-34, -10], [36, 12], [35, -24], [-40, 34], [40, 34]].forEach(([tx, tz]) => {
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 3.6, 7), woodMat);
-    tr.position.set(tx, 1.8, tz);
-    const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(2.5, 1), treeCrownMat);
-    cr.position.set(tx, 4.6, tz);
-    grp.add(tr, cr);
-  });
-
-  // 8) Portão de retorno p/ seu Sítio na entrada da estrada (z = +26)
-  const retSignTex =
-    typeof createPvpBannerTexture === "function"
-      ? createPvpBannerTexture("🏡 VOLTAR P/ SEU SÍTIO", "Ande pela estrada ou aperte E", "#245139", "#f0e6cc", "#86efac")
-      : null;
-  if (retSignTex) {
-    const retSign = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 2.0), new THREE.MeshBasicMaterial({ map: retSignTex, side: THREE.DoubleSide }));
-    retSign.position.set(0, 3.6, 26.2);
-    retSign.rotation.y = Math.PI;
-    grp.add(retSign);
-  }
-
-  if (typeof exteriorGroup !== "undefined" && exteriorGroup) {
-    exteriorGroup.add(grp);
-  }
-
-  onlineState.neighborFarms[ownerUid] = {
-    ownerUid,
-    ownerName: ownerName || "Amigo",
-    slotIndex,
-    xOffset,
-    group: grp,
-    snapshot,
-  };
-  return onlineState.neighborFarms[ownerUid];
-}
-
-function clearAllNeighborFarms() {
-  Object.values(onlineState.neighborFarms).forEach((nf) => {
-    if (nf && nf.group && nf.group.parent) nf.group.parent.remove(nf.group);
-  });
-  onlineState.neighborFarms = {};
-  onlineState.visitingFarmOwnerId = null;
-  onlineState.allowedGuests.clear();
-  updateVisitFarmBanner();
-}
-
-function requestFarmVisit(targetUid, targetName) {
-  if (!isOnlineInServer() || !targetUid || targetUid === onlineState.user.id) return;
-  // Se já tem permissão nessa sessão, entra direto!
-  if (onlineState.neighborFarms[targetUid]) {
-    enterNeighborFarm(targetUid);
-    return;
-  }
-  if (Object.keys(onlineState.neighborFarms).length >= MAX_NEIGHBOR_FARMS) {
-    showToast("🏡", "LIMITE DE 20 FAZENDAS", "Limite máximo de 20 fazendas vizinhas atingido nesta sessão!");
-    return;
-  }
-  broadcastOnlineAction("farm_visit_req", {
-    toUid: targetUid,
-    fromUid: onlineState.user.id,
-    fromName: onlineState.username || "Amigo",
-  });
-  showToast("📨", "PEDIDO ENVIADO", `Pedido de visita enviado para ${targetName}! Aguarde permissão.`);
-}
-
-function showFarmVisitPopup(fromUid, fromName) {
-  onlineState.pendingVisitRequest = { fromUid, fromName };
-  const pop = document.getElementById("farmVisitPopup");
-  const txt = document.getElementById("farmVisitPopupText");
-  if (txt) txt.textContent = `🏡 ${fromName} pediu permissão para visitar a sua Fazenda!`;
-  if (pop) pop.classList.remove("hidden");
-  if (typeof sfx !== "undefined" && sfx.play) sfx.play("phone_notif");
-}
-
-function respondFarmVisit(allow) {
-  const pop = document.getElementById("farmVisitPopup");
-  if (pop) pop.classList.add("hidden");
-  const req = onlineState.pendingVisitRequest;
-  onlineState.pendingVisitRequest = null;
-  if (!req || !isOnlineInServer()) return;
-
-  if (allow) {
-    onlineState.allowedGuests.add(req.fromUid);
-    broadcastOnlineAction("farm_visit_ok", {
-      ownerUid: onlineState.user.id,
-      ownerName: onlineState.username || "Amigo",
-      guestUid: req.fromUid,
-      snapshot: buildFarmVisitSnapshot(),
-    });
-    showToast("✅", "VISITA PERMITIDA!", `${req.fromName} agora pode visitar o seu Sítio (Dia ${state.day})!`);
-  } else {
-    broadcastOnlineAction("farm_visit_deny", {
-      ownerUid: onlineState.user.id,
-      ownerName: onlineState.username || "Amigo",
-      guestUid: req.fromUid,
-    });
-    showToast("❌", "VISITA RECUSADA", `Pedido de ${req.fromName} recusado.`);
-  }
-}
-
-function enterNeighborFarm(ownerUid) {
-  const nf = onlineState.neighborFarms[ownerUid];
-  if (!nf) return;
-  if (state.location === "pvp_arena") {
-    showToast("⚔️", "SAIA DA ARENA PRIMEIRO", "Use o delay de 5s para sair da Arena PvP antes de visitar um sítio!");
-    return;
-  }
-  closeOnlineModal();
-  onlineState.visitingFarmOwnerId = ownerUid;
-  if (typeof switchLocation === "function") {
-    switchLocation("yard", nf.xOffset, -10.5, 0, 0.2, 0.48, 16.5);
-  }
-  updateVisitFarmBanner();
-  showToast("🏡", `VISITANDO ${nf.ownerName.toUpperCase()}`, `Sítio vizinho (Lote #${nf.slotIndex} • Dia ${nf.snapshot.day || 1}) carregado ao lado do seu!`);
-}
-
-function leaveNeighborFarm() {
-  onlineState.visitingFarmOwnerId = null;
-  if (typeof switchLocation === "function") {
-    switchLocation("yard", 0, -11.5, 0, 0.2, 0.48, 16.5);
-  }
-  updateVisitFarmBanner();
-  showToast("🏡", "DE VOLTA AO SEU SÍTIO", `Você retornou para a sua fazenda (Dia ${state.day})!`);
-}
-
-function updateVisitFarmBanner() {
-  const bar = document.getElementById("visitFarmBar");
-  const lbl = document.getElementById("visitFarmLabel");
-  if (!bar || !lbl) return;
-  const ownerId = onlineState.visitingFarmOwnerId;
-  const nf = ownerId ? onlineState.neighborFarms[ownerId] : null;
-  if (nf && state.location === "yard") {
-    bar.classList.remove("hidden");
-    lbl.textContent = `🏡 Visitando Sítio de ${nf.ownerName} (Dia ${nf.snapshot.day || 1})`;
-  } else {
-    bar.classList.add("hidden");
-  }
 }
 
 // ============================================================================
@@ -733,9 +340,7 @@ function enterPvpArena() {
   }
   closeOnlineModal();
   if (typeof closeAllModals === "function") closeAllModals();
-  onlineState.visitingFarmOwnerId = null;
   onlineState.pvpExitCountdown = 0;
-  updateVisitFarmBanner();
   updatePvpExitBar();
 
   state.mode = "playing";
@@ -783,11 +388,9 @@ function completeLeavePvpArena(fromDeath = false) {
   state.playerHp = state.maxHp;
   onlineState.pvpStreak = 0;
   onlineState.pvpRespawnInvuln = 0;
-  onlineState.visitingFarmOwnerId = null;
   if (typeof switchLocation === "function") {
     switchLocation("yard", 0, -11.5, 0, 0.2, 0.48, 16.5);
   }
-  updateVisitFarmBanner();
   updateOnlineHudBadge();
   if (!fromDeath && typeof showToast === "function") {
     showToast("🏡", "DE VOLTA AO SÍTIO", "Você saiu da Arena PvP com vida restaurada!");
@@ -1166,7 +769,6 @@ function buildRemoteAvatar(userId, username) {
     chatSprite: null,
     chatTimer: 0,
     loc: "yard",
-    farmOwnerId: userId, // Em qual fazenda ele está (dele mesmo ou visitando outro)
     rawX: 0,
     rawY: 0,
     rawZ: -11.5,
@@ -1291,29 +893,12 @@ function applyRemoteVisuals(remote) {
   updateRemoteNameSprite(remote);
 }
 
-// Regra de visibilidade: ETEC/Botujuru/Terminal/Arena PvP compartilhados; Casa e Sítio privados (só visíveis c/ permissão!)
+// Regra de visibilidade: ETEC, Botujuru, Terminal e Arena PvP são compartilhados; Sítio, Casa e Porão são individuais!
 function computeRemoteVisibilityAndOffset(remote) {
   if (!remote) return { visible: false, xOff: 0 };
   if (remote.loc !== state.location) return { visible: false, xOff: 0 };
   if (SHARED_ONLINE_LOCS.has(state.location)) {
     return { visible: true, xOff: 0 };
-  }
-  // Casa / Porão são 100% privados por jogador
-  if (state.location === "room" || state.location === "basement") {
-    return { visible: false, xOff: 0 };
-  }
-  // Sítio ("yard"): cada fazenda é privada; só vê quem está na MESMA fazenda permitida (minha ou vizinha)
-  const myUid = onlineState.user ? onlineState.user.id : "";
-  const myViewingOwner = onlineState.visitingFarmOwnerId || myUid;
-  const remOwner = remote.farmOwnerId || remote.userId;
-
-  // Se ele está na minha fazenda (com permissão) e eu estou na minha fazenda -> visível em xOff=0
-  if (remOwner === myUid && myViewingOwner === myUid && onlineState.allowedGuests.has(remote.userId)) {
-    return { visible: true, xOff: 0 };
-  }
-  // Se ele está em uma fazenda vizinha que eu tenho carregada ao lado -> visível no lote dela!
-  if (onlineState.neighborFarms[remOwner]) {
-    return { visible: true, xOff: onlineState.neighborFarms[remOwner].xOffset };
   }
   return { visible: false, xOff: 0 };
 }
@@ -1329,7 +914,6 @@ function updateRemotePlayerTarget(payload) {
   if (payload.name) remote.username = payload.name;
   const changedLoc = remote.loc !== payload.loc;
   remote.loc = payload.loc || "yard";
-  remote.farmOwnerId = payload.farmOwnerId || payload.uid;
   remote.rawX = Number(payload.x) || 0;
   remote.rawY = Number(payload.y) || 0;
   remote.rawZ = Number(payload.z) || 0;
@@ -1475,7 +1059,6 @@ function spawnWorldItemDrop(info) {
     itemId: info.itemId,
     qty: Math.max(1, Math.floor(Number(info.qty) || 1)),
     loc: info.loc || "yard",
-    farmOwnerId: info.farmOwnerId || "",
     rawX: Number(info.x) || 0,
     rawY: Number(info.y) || 0,
     rawZ: Number(info.z) || 0,
@@ -1520,8 +1103,6 @@ function dropHeldItem(dropWholeStack = false) {
   const fx = Math.sin(player.facingYaw);
   const fz = Math.cos(player.facingYaw);
   const myUid = onlineState.user ? onlineState.user.id : "offline";
-  const myFarmOwner = onlineState.visitingFarmOwnerId || myUid;
-  const xOff = state.location === "yard" && onlineState.visitingFarmOwnerId ? getNeighborFarmXOffset(onlineState.visitingFarmOwnerId) : 0;
   const dx = player.pos.x + fx * 1.6;
   const dz = player.pos.z + fz * 1.6;
   const dy = typeof getFloorYAt === "function" ? getFloorYAt(dx, dz) : 0;
@@ -1532,14 +1113,13 @@ function dropHeldItem(dropWholeStack = false) {
     itemId: def.id,
     qty,
     loc: state.location,
-    farmOwnerId: myFarmOwner,
-    x: +(dx - xOff).toFixed(2),
+    x: +dx.toFixed(2),
     y: +dy.toFixed(2),
     z: +dz.toFixed(2),
     dropperUid: myUid,
   };
   spawnWorldItemDrop(payload);
-  if (isOnlineInServer()) broadcastOnlineAction("item_drop", payload);
+  if (isOnlineInServer() && SHARED_ONLINE_LOCS.has(state.location)) broadcastOnlineAction("item_drop", payload);
   if (typeof sfx !== "undefined" && sfx.play) sfx.play("plant");
   if (typeof updateHUD === "function") updateHUD();
   if (typeof saveGame === "function") saveGame();
@@ -1560,20 +1140,10 @@ function updateWorldDrops(dt) {
       continue;
     }
 
-    // Verifica visibilidade no mapa / fazenda atual
+    // Verifica visibilidade no mapa atual (sítio/casa são privados p/ quem dropou; mapas públicos são compartilhados!)
     let visible = d.loc === state.location;
-    let xOff = 0;
-    if (visible && d.loc === "yard" && isOnlineInServer()) {
-      const myView = onlineState.visitingFarmOwnerId || myUid;
-      if (d.farmOwnerId && d.farmOwnerId !== myView) {
-        if (onlineState.neighborFarms[d.farmOwnerId]) {
-          xOff = onlineState.neighborFarms[d.farmOwnerId].xOffset;
-        } else {
-          visible = false;
-        }
-      } else if (onlineState.visitingFarmOwnerId) {
-        xOff = getNeighborFarmXOffset(onlineState.visitingFarmOwnerId);
-      }
+    if (visible && !SHARED_ONLINE_LOCS.has(d.loc) && d.dropperUid !== myUid) {
+      visible = false;
     }
 
     // Pisca nos últimos 5 segundos antes de sumir
@@ -1581,7 +1151,7 @@ function updateWorldDrops(dt) {
     d.group.visible = visible && !blinkHide;
     if (!visible) continue;
 
-    d.group.position.set(d.rawX + xOff, d.rawY, d.rawZ);
+    d.group.position.set(d.rawX, d.rawY, d.rawZ);
     d.box.rotation.y += 2.2 * dt;
     d.box.position.y = 0.36 + Math.sin(now * 0.005 + i) * 0.1;
 
@@ -1770,27 +1340,6 @@ function handleRemoteAction(payload) {
       if (typeof updateHUD === "function") updateHUD();
       if (typeof saveGame === "function") saveGame();
       showToast("🛡️", "DINHEIRO DO ADMIN!", `${payload.by} enviou ${formatBRL(val)}!`);
-    }
-    return;
-  }
-  if (payload.kind === "farm_visit_req") {
-    if (payload.toUid === myUid) showFarmVisitPopup(payload.fromUid, payload.fromName || "Amigo");
-    return;
-  }
-  if (payload.kind === "farm_visit_ok") {
-    if (payload.guestUid === myUid && payload.ownerUid && payload.snapshot) {
-      const existing = onlineState.neighborFarms[payload.ownerUid];
-      const slotIndex = existing ? existing.slotIndex : Object.keys(onlineState.neighborFarms).length + 1;
-      if (slotIndex <= MAX_NEIGHBOR_FARMS) {
-        buildNeighborFarm3D(payload.ownerUid, payload.ownerName || "Amigo", slotIndex, payload.snapshot);
-        enterNeighborFarm(payload.ownerUid);
-      }
-    }
-    return;
-  }
-  if (payload.kind === "farm_visit_deny") {
-    if (payload.guestUid === myUid) {
-      showToast("🚫", "VISITA RECUSADA", `${payload.ownerName || "O jogador"} não liberou a entrada na fazenda agora.`);
     }
     return;
   }
@@ -2090,8 +1639,6 @@ async function disconnectOnlineServer() {
   const remaining = Object.keys(onlineState.presenceMap).filter((id) => id !== myUid).length;
 
   if (state.location === "pvp_arena") completeLeavePvpArena(true);
-  if (onlineState.visitingFarmOwnerId) leaveNeighborFarm();
-  clearAllNeighborFarms();
   clearAllWorldItemDrops();
 
   // Remove ou decrementa imediatamente o servidor no banco para não ficar fantasma com 1 pessoa!
@@ -2144,7 +1691,6 @@ function getLocalMountType() {
 
 function updateOnlineMultiplayer(dt) {
   updateWorldDrops(dt);
-  syncVisitingIslandFromPlayerPos();
 
   if (onlineState.pvpRespawnInvuln > 0) {
     onlineState.pvpRespawnInvuln = Math.max(0, onlineState.pvpRespawnInvuln - dt);
@@ -2210,16 +1756,14 @@ function updateOnlineMultiplayer(dt) {
       const heldId = held ? held.id : "";
       const mount = getLocalMountType();
       const spraying = (state.extinguisherSprayTimer || 0) > 0;
-      const myFarmOwnerId = onlineState.visitingFarmOwnerId || onlineState.user.id;
-      const localXOff = state.location === "yard" && onlineState.visitingFarmOwnerId ? getNeighborFarmXOffset(onlineState.visitingFarmOwnerId) : 0;
-      const px = +(player.pos.x - localXOff).toFixed(2);
+      const px = +player.pos.x.toFixed(2);
       const py = +(player.pos.y + (player.jumpOffset || 0)).toFixed(2);
       const pz = +player.pos.z.toFixed(2);
       const yaw = +player.facingYaw.toFixed(2);
       const hp = Math.round(state.playerHp || 100);
       const maxHp = Math.round(state.maxHp || 100);
       const a = state.armor || {};
-      const sig = `${state.location}|${myFarmOwnerId}|${px}|${py}|${pz}|${yaw}|${heldId}|${mount}|${spraying ? 1 : 0}|${state.activeTitle}|${state.machoSkin}|${a.head || ""}|${a.chest || ""}|${a.legs || ""}|${a.boots || ""}|${state.isCrazy ? 1 : 0}|${state.isLambiHomem ? 1 : 0}|${hp}|${maxHp}`;
+      const sig = `${state.location}|${px}|${py}|${pz}|${yaw}|${heldId}|${mount}|${spraying ? 1 : 0}|${state.activeTitle}|${state.machoSkin}|${a.head || ""}|${a.chest || ""}|${a.legs || ""}|${a.boots || ""}|${state.isCrazy ? 1 : 0}|${state.isLambiHomem ? 1 : 0}|${hp}|${maxHp}`;
 
       if (sig !== onlineState.lastSentSig || onlineState.heartbeatAccum >= 2.0) {
         onlineState.lastSentSig = sig;
@@ -2231,7 +1775,6 @@ function updateOnlineMultiplayer(dt) {
             uid: onlineState.user.id,
             name: onlineState.username || "Macho",
             loc: state.location,
-            farmOwnerId: myFarmOwnerId,
             x: px,
             y: py,
             z: pz,
@@ -2497,19 +2040,14 @@ async function renderOnlineModalContent() {
           const locName = (typeof LOCATION_LABELS !== "undefined" && LOCATION_LABELS[loc]) || loc;
           const pDay = isMe ? state.day : Number(info.day) || 1;
           const pMoney = isMe ? state.money : Number(info.money) || 40;
-          const hasPerm = !!onlineState.neighborFarms[uid];
           const isAdm = isOnlineAdmin();
           const adminBtns =
             isAdm && !isMe
-              ? `<button class="mini-btn adm-pull-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}" title="Puxar jogador até você">⚡ Puxar</button>
+              ? `<div class="admin-btn-row"><button class="mini-btn adm-pull-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}" title="Puxar jogador até você">⚡ Puxar</button>
                  <button class="mini-btn adm-goto-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}" title="Ir até o jogador">🧭 Ir</button>
-                 <button class="mini-btn adm-give-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}" title="Dar item ao jogador">🎁 Item</button>`
+                 <button class="mini-btn adm-give-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}" title="Dar item ao jogador">🎁 Item</button></div>`
               : "";
-          const actionHtml = isMe
-            ? onlineState.visitingFarmOwnerId
-              ? `<button class="mini-btn return-home-btn" type="button">🏡 Meu Sítio</button>`
-              : `<span class="rank-sub">Você</span>`
-            : `<div class="admin-btn-row"><button class="mini-btn green visit-farm-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}">${hasPerm ? "🏡 Entrar Sítio" : "🔑 Pedir Sítio"}</button>${adminBtns}</div>`;
+          const actionHtml = isMe ? `<span class="rank-sub">Você</span>` : adminBtns || `<span class="rank-sub">Online</span>`;
           return `<tr>
             <td><strong>${isH ? "👑 " : ""}${escHtml(info.username)}</strong></td>
             <td><span class="online-loc-pill">${escHtml(locName)}</span></td>
@@ -2520,9 +2058,6 @@ async function renderOnlineModalContent() {
         })
         .join("");
 
-      playersEl.querySelectorAll(".visit-farm-btn").forEach((b) => {
-        b.addEventListener("click", () => requestFarmVisit(b.getAttribute("data-uid"), b.getAttribute("data-name")));
-      });
       playersEl.querySelectorAll(".adm-pull-btn").forEach((b) => {
         b.addEventListener("click", () => adminPullPlayerHere(b.getAttribute("data-uid"), b.getAttribute("data-name")));
       });
@@ -2536,12 +2071,6 @@ async function renderOnlineModalContent() {
           if (!raw) return;
           const [itemId, qtyStr] = raw.trim().split(/\s+/);
           adminGiveItemToPlayer(b.getAttribute("data-uid"), tName, itemId, Number(qtyStr) || 1);
-        });
-      });
-      playersEl.querySelectorAll(".return-home-btn").forEach((b) => {
-        b.addEventListener("click", () => {
-          closeOnlineModal();
-          leaveNeighborFarm();
         });
       });
     }
@@ -2803,23 +2332,7 @@ function bindOnlineUI() {
     byId("pvpExitCancelBtn").addEventListener("click", () => cancelLeavePvpArena("Você decidiu continuar lutando na Arena PvP!"));
   }
 
-  if (byId("visitFarmReturnBtn")) {
-    byId("visitFarmReturnBtn").addEventListener("click", leaveNeighborFarm);
-  }
-
-  if (byId("farmVisitAllowBtn")) {
-    byId("farmVisitAllowBtn").addEventListener("click", (e) => {
-      e.stopPropagation();
-      respondFarmVisit(true);
-    });
-  }
-  if (byId("farmVisitDenyBtn")) {
-    byId("farmVisitDenyBtn").addEventListener("click", (e) => {
-      e.stopPropagation();
-      respondFarmVisit(false);
-    });
-  }
-  ["farmVisitPopup", "pvpExitBar", "visitFarmBar"].forEach((id) => {
+  ["pvpExitBar"].forEach((id) => {
     const el = byId(id);
     if (el) {
       el.addEventListener("pointerdown", (e) => e.stopPropagation());
