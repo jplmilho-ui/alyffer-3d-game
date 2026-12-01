@@ -166,6 +166,23 @@
       <div id="maluquinhoBubbleText" class="coringa-text">EI MOÇO! TEM JOGUINHO NO SEU CELULAR?!</div>
     </div>
 
+    <!-- Banners Online: Delay de Saída PvP (20s), Visita à Fazenda & Pedido de Permissão -->
+    <div id="pvpExitBar" class="online-hud-banner danger hidden" aria-live="assertive">
+      <span id="pvpExitText">⏳ Saindo da Arena PvP em 20s...</span>
+      <button id="pvpExitCancelBtn" class="mini-btn" type="button">Cancelar</button>
+    </div>
+    <div id="visitFarmBar" class="online-hud-banner hidden" aria-live="polite">
+      <span id="visitFarmLabel">🏡 Visitando Sítio de Amigo</span>
+      <button id="visitFarmReturnBtn" class="mini-btn green" type="button">🏡 Voltar p/ Meu Sítio</button>
+    </div>
+    <div id="farmVisitPopup" class="online-hud-banner request hidden" aria-live="assertive">
+      <span id="farmVisitPopupText">🏡 Um amigo pediu para visitar sua Fazenda!</span>
+      <div class="online-banner-actions">
+        <button id="farmVisitAllowBtn" class="mini-btn green" type="button">✅ Permitir</button>
+        <button id="farmVisitDenyBtn" class="mini-btn" type="button">❌ Recusar</button>
+      </div>
+    </div>
+
     <!-- Chat Online em Tempo Real -->
     <div id="onlineChatFeed" class="online-chat-feed hidden" aria-live="polite"></div>
 
@@ -694,10 +711,6 @@
             <span>🔑 Senha <small>(mín. 6 caracteres)</small></span>
             <input id="authPasswordInput" class="auth-input" type="password" autocomplete="current-password" placeholder="••••••" />
           </label>
-          <label class="auth-field">
-            <span>📡 Código da Sala Multiplayer</span>
-            <input id="authRoomInput" class="auth-input" type="text" maxlength="32" value="sala-pau-arcado" placeholder="sala-pau-arcado" />
-          </label>
           <div id="authMsg" class="auth-msg" aria-live="polite"></div>
           <div class="auth-btn-row">
             <button id="authLoginBtn" class="btn-primary" type="button">🌐 Entrar Online</button>
@@ -709,14 +722,14 @@
     </div>
   </div>
 
-  <!-- Modal da Sala Online, Arena PvP, Amigos e Ranking de Kills -->
+  <!-- Modal da Sala Online, Servidores c/ Senha, Arena PvP, Jogadores & Rankings Separados -->
   <div id="onlineModal" class="overlay hidden">
-    <div class="panel wide">
+    <div class="panel wide online-wide-panel">
       <span class="tabua-nail tl" aria-hidden="true"></span><span class="tabua-nail tr" aria-hidden="true"></span><span class="tabua-nail bl" aria-hidden="true"></span><span class="tabua-nail br" aria-hidden="true"></span>
       <div class="panel-linen">
         <div class="modal-header">
           <div>
-            <div class="badge-mini">MULTIPLAYER REALTIME • ARENA PVP &amp; RANKING DE KILLS</div>
+            <div class="badge-mini">SERVIDORES C/ SENHA • ARENA PVP • FAZENDAS VIZINHAS</div>
             <h2>🌐 Menu Online &amp; Arena PvP</h2>
           </div>
           <button id="closeOnlineModalBtn" class="close-x" type="button" aria-label="Fechar">✕</button>
@@ -724,31 +737,62 @@
         <p id="onlineModalStatus" class="desc compact"></p>
 
         <div class="modal-section pvp-card-section">
-          <h3>⚔️ Arena PvP do Macho (Prêmio em Dinheiro)</h3>
+          <h3>⚔️ Grande Arena PvP do Macho (Prêmio em Dinheiro)</h3>
           <p class="desc compact" style="margin-bottom:8px">
-            Lute contra amigos usando <strong>Enxada</strong>, <strong>Escopeta</strong>, <strong>Bomba Caseira</strong> ou <strong>PDF Ultimate</strong>! Quem vencer ganha <strong>+R$ 250,00 por Kill</strong> (+R$ 50 de bônus por sequência) sem perder itens da fazenda!
+            Arena 76×76m diversificada! Use <strong>Enxada</strong>, <strong>Escopeta</strong>, <strong>Bomba</strong> ou <strong>PDF Ultimate (U)</strong>. Cada Kill dá <strong>+R$ 250,00</strong> (+bônus streak). Sair exige <strong>delay de 20s</strong>; quem morre respawna na própria Fazenda!
           </p>
           <div id="onlineMyPvpStats" class="pvp-stats-strip hidden"></div>
-          <button id="onlinePvpArenaBtn" class="btn-primary pvp-cta-btn" type="button">⚔️ Ir para a Arena PvP (+R$ 250 / Kill)</button>
+          <button id="onlinePvpArenaBtn" class="btn-primary pvp-cta-btn" type="button">⚔️ Ir para a Grande Arena PvP (+R$ 250 / Kill)</button>
         </div>
 
         <div class="modal-section">
-          <h3>📡 Trocar de Sala (Co-op &amp; PvP)</h3>
-          <div class="online-room-bar">
-            <input id="onlineRoomSwitchInput" class="auth-input" type="text" maxlength="32" value="sala-pau-arcado" placeholder="sala-pau-arcado" />
-            <button id="onlineSwitchRoomBtn" class="mini-btn green" type="button">Entrar na Sala</button>
+          <div class="section-head-row">
+            <h3>🟢 Servidores Online (Senha Obrigatória)</h3>
+            <button id="onlineRefreshServersBtn" class="mini-btn" type="button">🔄 Atualizar</button>
           </div>
-          <div class="row-sub" style="margin-top:6px">Dica: aperte <kbd>/</kbd> no jogo e digite sem <code>/</code> para enviar mensagem no chat da sala!</div>
+          <div class="online-room-bar" style="margin-bottom:8px">
+            <input id="onlineJoinPassInput" class="auth-input" type="password" maxlength="32" placeholder="🔒 Senha para entrar no servidor escolhido..." />
+          </div>
+          <div id="onlineServersList" class="online-list" style="margin-bottom:10px"></div>
+          <div class="server-create-box">
+            <div class="row-sub" style="margin-bottom:6px"><strong>➕ Criar Novo Servidor Privado (com Senha)</strong></div>
+            <div class="online-room-bar">
+              <input id="onlineNewServerName" class="auth-input" type="text" maxlength="32" placeholder="Nome do servidor (ex: Turma ETEC)" />
+              <input id="onlineNewServerPass" class="auth-input" type="password" maxlength="32" placeholder="🔒 Senha obrigatória" />
+              <button id="onlineCreateServerBtn" class="mini-btn green" type="button">Criar &amp; Entrar</button>
+            </div>
+          </div>
+          <div class="row-sub" style="margin-top:6px">ETEC, Botujuru e Terminal são compartilhados; Casa e Sítio são privados (cada fazenda tem seu próprio Dia).</div>
         </div>
 
         <div class="modal-section">
-          <h3>👥 Jogadores na Sala Agora</h3>
-          <div id="onlinePlayersList" class="online-list"></div>
+          <h3>👥 Jogadores Online (Dia, Dinheiro &amp; Visita à Fazenda)</h3>
+          <div class="online-table-wrap">
+            <table class="online-table">
+              <thead>
+                <tr>
+                  <th>Jogador</th>
+                  <th>Local</th>
+                  <th>Dia</th>
+                  <th>Dinheiro</th>
+                  <th>Fazenda</th>
+                </tr>
+              </thead>
+              <tbody id="onlinePlayersTableBody"></tbody>
+            </table>
+          </div>
+          <div class="row-sub" style="margin-top:6px">Peça permissão para visitar o sítio de um amigo — a fazenda dele aparece ao lado da sua (máx. 20 ao mesmo tempo).</div>
         </div>
 
-        <div class="modal-section">
-          <h3>🏆 Ranking PvP (Kills)</h3>
-          <div id="onlineRankingList" class="online-list"></div>
+        <div class="rankings-split">
+          <div class="modal-section">
+            <h3>⚔️ Ranking de Kills (PvP)</h3>
+            <div id="onlineKillsRankingList" class="online-list"></div>
+          </div>
+          <div class="modal-section">
+            <h3>💰 Ranking de Dinheiro</h3>
+            <div id="onlineMoneyRankingList" class="online-list"></div>
+          </div>
         </div>
 
         <div class="btn-stack" style="margin-top:12px">

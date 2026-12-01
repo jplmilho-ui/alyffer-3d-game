@@ -267,6 +267,9 @@ function getFloorYAt(x, z, refY = null) {
     if (insideTop > 0) return insideTop;
     return 0;
   }
+  if (state.location === "pvp_arena" && typeof getPvpArenaFloorY === "function") {
+    return getPvpArenaFloorY(x, z);
+  }
   return 0;
 }
 
@@ -2420,14 +2423,21 @@ function findCurrentContext() {
   plots.forEach((p) => (p.ring.visible = false));
 
   if (state.location === "pvp_arena") {
-    if (typeof PVP_EXIT_POS !== "undefined" && distXZ(player.pos, PVP_EXIT_POS) < 2.8) {
-      return { type: "exit_pvp_arena", key: "E", text: "Sair da Arena PvP (Voltar p/ Sítio)" };
+    if (typeof PVP_EXIT_POS !== "undefined" && distXZ(player.pos, PVP_EXIT_POS) < 3.4) {
+      return { type: "exit_pvp_arena", key: "E", text: "Sair da Arena PvP (Delay de 20s)" };
     }
-    const pvpTgt = typeof findNearestPvpTarget === "function" ? findNearestPvpTarget(3.9) : null;
+    const pvpTgt = typeof findNearestPvpTarget === "function" ? findNearestPvpTarget(4.1) : null;
     if (pvpTgt) {
       return { type: "pvp_attack", target: pvpTgt, key: "E", text: `⚔️ Atacar ${pvpTgt.username}` };
     }
     return null;
+  }
+
+  if (state.location === "yard" && typeof onlineState !== "undefined" && onlineState.visitingFarmOwnerId && onlineState.neighborFarms[onlineState.visitingFarmOwnerId]) {
+    const nf = onlineState.neighborFarms[onlineState.visitingFarmOwnerId];
+    if (Math.hypot(player.pos.x - nf.xOffset, player.pos.z - 24.5) < 3.6) {
+      return { type: "return_my_farm", key: "E", text: "🏡 Voltar para o Meu Sítio" };
+    }
   }
 
   if (state.location === "room") {
@@ -3901,12 +3911,9 @@ function detonateHomemadeBomb(pos, loc) {
       spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.1, 0)), `💣 -${selfDmg} HP!`, "#ef4444");
       if (state.playerHp <= 0) {
         updateHUD();
-        if (state.location === "pvp_arena" && typeof pickPvpSpawnPoint === "function") {
-          const sp = pickPvpSpawnPoint();
-          player.pos.set(sp.x, 0, sp.z);
-          state.playerHp = state.maxHp;
-          showToast("💣", "AUTODANO NA ARENA!", "Você se explodiu e renasceu na Arena PvP!");
-          updateHUD();
+        if (state.location === "pvp_arena" && typeof completeLeavePvpArena === "function") {
+          completeLeavePvpArena(true);
+          showToast("💣", "AUTODANO NA ARENA!", "Você se explodiu na Arena PvP e respawnou na sua Fazenda!");
           return;
         }
         triggerPlayerDeath("bomb");
@@ -4237,8 +4244,8 @@ function triggerPdfUltimate() {
     if (state.maluquinho.active && maluquinhoEntity && distXZ(player.pos, maluquinhoEntity.mesh.position) <= ultR) {
       kickMaluquinho();
     }
-  } else if (state.location === "pvp_arena" && typeof pvpApplyAreaDamage === "function") {
-    pvpApplyAreaDamage(player.pos, ultR, 65, "PDF Ultimate");
+  } else if (state.location === "pvp_arena" && typeof triggerPvpPdfUltimate === "function") {
+    triggerPvpPdfUltimate(origin, ultR, ultDmg);
   }
 
   updateHUD();
@@ -4288,7 +4295,11 @@ function triggerContextAction() {
     if (useHeldConsumable()) return;
   }
   if (ctx.type === "exit_pvp_arena") {
-    if (typeof leavePvpArena === "function") leavePvpArena();
+    if (typeof requestLeavePvpArena === "function") requestLeavePvpArena();
+    return;
+  }
+  if (ctx.type === "return_my_farm") {
+    if (typeof leaveNeighborFarm === "function") leaveNeighborFarm();
     return;
   }
   if (ctx.type === "pvp_attack") {

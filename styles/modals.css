@@ -627,4 +627,122 @@ kbd {
   font-size: 0.76rem;
 }
 
+.online-wide-panel {
+  width: min(860px, 100%) !important;
+}
+
+.section-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.section-head-row h3 {
+  margin: 0 !important;
+}
+
+.server-create-box {
+  background: #f5ecd8;
+  border: 1.5px dashed #a48556;
+  border-radius: 6px;
+  padding: 10px;
+}
+
+.online-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 6px;
+  border: 1.5px solid #bfa57a;
+  background: #fcf7eb;
+}
+
+.online-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  color: #2f2014;
+}
+
+.online-table th {
+  background: #e9dcbf;
+  color: #3d2817;
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1.5px solid #bfa57a;
+  font-family: "Rokkitt", Georgia, serif;
+  font-size: 0.92rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.online-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid #e3d4b5;
+  vertical-align: middle;
+}
+
+.online-table tr:last-child td {
+  border-bottom: none;
+}
+
+.online-empty-cell {
+  text-align: center;
+  color: #6b4e31;
+  padding: 12px !important;
+}
+
+.rankings-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.money-pill-rank {
+  background: linear-gradient(180deg, #245139 0%, #173826 100%);
+  color: #fcf7e8;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid #0e2217;
+}
+
+.online-hud-banner {
+  position: fixed;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #eadfc8 0%, #dccaa8 100%);
+  border: 3px solid #5b381e;
+  color: #2f2014;
+  font-size: 0.88rem;
+  font-weight: 700;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+}
+
+.online-hud-banner.danger {
+  background: linear-gradient(180deg, #b54524 0%, #8a2c12 100%);
+  border-color: #f0e6cc;
+  color: #fcf7e8;
+}
+
+.online-hud-banner.request {
+  top: 126px;
+  border-color: #245139;
+}
+
+.online-banner-actions {
+  display: flex;
+  gap: 6px;
+}
+
 

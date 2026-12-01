@@ -1,41 +1,60 @@
 // ============================================================================
-// MODO ONLINE, LOGIN, MULTIPLAYER REALTIME & ARENA PVP (SUPABASE)
+// MODO ONLINE, SERVIDORES COM SENHA, FAZENDAS VIZINHAS (ATÉ 20), ARENA PVP E RANKINGS
 // - Save 100% local (sem save na nuvem)
-// - Login/Cadastro via Supabase Auth (apelido + senha)
-// - Multiplayer Realtime: Presença, Movimento 12.5Hz, Visuais, Chat e Host Co-op
-// - Arena PvP: combate entre jogadores, prêmio em dinheiro por Kill e Ranking de Kills
+// - Lista de Servidores Online com senha obrigatória (SHA-256 no Supabase `game_servers`)
+// - ETEC / Botujuru / Terminal / Arena PvP compartilhados; Casa e Sítio privados (dias independentes)
+// - Visita à fazenda de amigos mediante permissão -> fazenda vizinha aparece lado a lado (máx. 20)
+// - Arena PvP: delay 20s p/ sair, morte respawna na fazenda, PDF Ultimate 100% funcional, +R$ 250/kill
+// - Tabela de jogadores online (Dia + Dinheiro atual) e Rankings SEPARADOS (Kills vs Dinheiro)
 // ============================================================================
 
 const SUPABASE_URL = "https://uffjhezaouqaxkwyvkxt.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_MC9yRewJ6t_28hUVjAq6oQ_0NDeM2Yr";
-const ONLINE_DEFAULT_ROOM = "sala-pau-arcado";
 const ONLINE_ADMIN_EMAILS = ["jplmilho@gmail.com"];
 const ONLINE_ADMIN_USER_IDS = [];
 const PVP_BASE_PRIZE = 250;
 const PVP_STREAK_BONUS = 50;
+const PVP_EXIT_DELAY_SEC = 20;
+const MAX_NEIGHBOR_FARMS = 20;
+const NEIGHBOR_FARM_SPACING = 112;
+const SHARED_ONLINE_LOCS = new Set(["etec", "etec_inside", "terminal", "pvp_arena"]);
 
 let sbClient = null;
 const onlineState = {
   enabled: false,
   user: null,
   username: "",
-  room: ONLINE_DEFAULT_ROOM,
+  serverId: "",
+  serverName: "",
+  serverPasswordHash: "",
   joinedAt: Date.now(),
   isHost: false,
   hostUserId: null,
   channel: null,
-  presenceMap: {},
+  presenceMap: {}, // uid -> { username, day, money, loc, joinedAt }
   remotes: {},
   chatLog: [],
   moveAccum: 0,
   heartbeatAccum: 0,
+  presenceSyncAccum: 0,
+  serverHeartbeatAccum: 0,
+  statsSyncAccum: 0,
   lastSentSig: "",
+  lastPresenceSig: "",
+  lastStatsSig: "",
   worldBroadcastAccum: 0,
+  // PvP state
   pvpKills: 0,
   pvpDeaths: 0,
   pvpPrizeMoney: 0,
   pvpStreak: 0,
   pvpRespawnInvuln: 0,
+  pvpExitCountdown: 0, // >0 = contagem regressiva de 20s para sair da arena
+  // Fazendas vizinhas (lado a lado, máx. 20, só aparecem quando pede e aceita!)
+  visitingFarmOwnerId: null, // null = própria fazenda; uid = visitando fazenda do amigo
+  allowedGuests: new Set(), // uids que têm permissão na minha fazenda
+  pendingVisitRequest: null, // { fromUid, fromName }
+  neighborFarms: {}, // ownerUid -> { ownerUid, ownerName, slotIndex, xOffset, group, snapshot }
   remoteBossTargets: {
     jaguar: null,
     alligator: null,
@@ -59,12 +78,16 @@ function isOnlineMode() {
   return !!(onlineState.enabled && onlineState.user);
 }
 
+function isOnlineInServer() {
+  return !!(isOnlineMode() && onlineState.channel && onlineState.serverId);
+}
+
 function isOnlineHost() {
-  return !isOnlineMode() || onlineState.isHost;
+  return !isOnlineInServer() || onlineState.isHost;
 }
 
 function isOnlineClient() {
-  return isOnlineMode() && !onlineState.isHost;
+  return isOnlineInServer() && !onlineState.isHost;
 }
 
 function isOnlineAdmin() {
@@ -74,40 +97,50 @@ function isOnlineAdmin() {
   return ONLINE_ADMIN_USER_IDS.includes(uid) || ONLINE_ADMIN_EMAILS.includes(email);
 }
 
-function normalizeUsernameToSlug(raw) {
+function escHtml(s) {
+  return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function normalizeSlug(raw, maxLen = 28) {
   return String(raw || "")
     .trim()
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9._-]/g, "")
-    .slice(0, 24);
-}
-
-function sanitizeRoomName(raw) {
-  const slug = String(raw || ONLINE_DEFAULT_ROOM)
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9_-]/g, "-")
+    .replace(/[^a-z0-9._-]/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "")
-    .slice(0, 32);
-  return slug || ONLINE_DEFAULT_ROOM;
+    .slice(0, maxLen);
 }
 
 function resolveAuthEmail(usernameInput, emailInput) {
   const email = String(emailInput || "").trim().toLowerCase();
   if (email && email.includes("@")) return email;
-  const slug = normalizeUsernameToSlug(usernameInput);
+  const slug = normalizeSlug(usernameInput, 24);
   return slug ? `${slug}@alyffer.game` : "";
 }
 
+async function hashServerPassword(pwd) {
+  const clean = String(pwd || "").trim();
+  if (typeof crypto !== "undefined" && crypto.subtle && typeof TextEncoder !== "undefined") {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("alyffer_srv:" + clean));
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  // Fallback determinístico caso rode em contexto sem crypto.subtle
+  let h1 = 0x811c9dc5;
+  for (let i = 0; i < clean.length; i++) {
+    h1 ^= clean.charCodeAt(i);
+    h1 = Math.imul(h1, 0x01000193);
+  }
+  return "fb_" + (h1 >>> 0).toString(16).padStart(8, "0");
+}
+
 // ============================================================================
-// RANKING PVP (KILLS / MORTES / PRÊMIOS EM DINHEIRO NO SUPABASE)
+// RANKINGS SEPARADOS (KILLS & DINHEIRO) NO SUPABASE
 // ============================================================================
-async function loadOrInitPvpStats(user, preferredUsername = "") {
+async function loadOrInitOnlineProfile(user, preferredUsername = "") {
   const sb = getSupabaseClient();
   if (!sb || !user) return;
   const fallbackName =
@@ -117,11 +150,11 @@ async function loadOrInitPvpStats(user, preferredUsername = "") {
 
   const { data, error } = await sb
     .from("pvp_rankings")
-    .select("username, kills, deaths, prize_money")
+    .select("username, kills, deaths, prize_money, money, day")
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (error) console.warn("[PvP] Erro ao carregar ranking:", error.message);
+  if (error) console.warn("[Online] Erro ao buscar perfil:", error.message);
 
   if (data) {
     onlineState.username = data.username || fallbackName;
@@ -133,33 +166,33 @@ async function loadOrInitPvpStats(user, preferredUsername = "") {
     onlineState.pvpKills = 0;
     onlineState.pvpDeaths = 0;
     onlineState.pvpPrizeMoney = 0;
-    await persistPvpStats();
   }
+  await persistOnlineRankingRow();
 }
 
-async function persistPvpStats() {
+async function persistOnlineRankingRow() {
   if (!isOnlineMode() || !onlineState.user) return;
   const sb = getSupabaseClient();
   if (!sb) return;
   try {
-    const { error } = await sb.from("pvp_rankings").upsert(
-      {
-        user_id: onlineState.user.id,
-        username: onlineState.username || "Macho",
-        kills: Math.max(0, Math.floor(onlineState.pvpKills || 0)),
-        deaths: Math.max(0, Math.floor(onlineState.pvpDeaths || 0)),
-        prize_money: Math.max(0, Math.round((onlineState.pvpPrizeMoney || 0) * 100) / 100),
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" }
-    );
-    if (error) console.warn("[PvP] Erro ao salvar kills:", error.message);
+    const row = {
+      user_id: onlineState.user.id,
+      username: onlineState.username || "Macho",
+      kills: Math.max(0, Math.floor(onlineState.pvpKills || 0)),
+      deaths: Math.max(0, Math.floor(onlineState.pvpDeaths || 0)),
+      prize_money: Math.max(0, Math.round((onlineState.pvpPrizeMoney || 0) * 100) / 100),
+      money: Math.max(0, Math.round((Number(state.money) || 0) * 100) / 100),
+      day: Math.max(1, Math.floor(Number(state.day) || 1)),
+      updated_at: new Date().toISOString(),
+    };
+    const { error } = await sb.from("pvp_rankings").upsert(row, { onConflict: "user_id" });
+    if (error) console.warn("[Ranking] Erro ao atualizar:", error.message);
   } catch (err) {
-    console.warn("[PvP] Exceção ao salvar ranking:", err);
+    console.warn("[Ranking] Exceção:", err);
   }
 }
 
-async function fetchPvpRanking() {
+async function fetchKillsRanking() {
   const sb = getSupabaseClient();
   if (!sb) return [];
   const { data, error } = await sb
@@ -168,31 +201,415 @@ async function fetchPvpRanking() {
     .order("kills", { ascending: false })
     .order("prize_money", { ascending: false })
     .limit(15);
-  if (error || !Array.isArray(data)) return [];
-  return data;
+  return error || !Array.isArray(data) ? [] : data;
+}
+
+async function fetchMoneyRanking() {
+  const sb = getSupabaseClient();
+  if (!sb) return [];
+  const { data, error } = await sb
+    .from("pvp_rankings")
+    .select("username, money, day")
+    .order("money", { ascending: false })
+    .order("day", { ascending: false })
+    .limit(15);
+  return error || !Array.isArray(data) ? [] : data;
 }
 
 // ============================================================================
-// ARENA PVP — ENTRAR, SAIR, COMBATE E PRÊMIOS EM DINHEIRO
+// LISTA DE SERVIDORES ONLINE COM SENHA OBRIGATÓRIA (`game_servers`)
+// ============================================================================
+async function fetchOnlineServers() {
+  const sb = getSupabaseClient();
+  if (!sb) return [];
+  const cutoffIso = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  const { data, error } = await sb
+    .from("game_servers")
+    .select("id, name, host_name, player_count, max_players, last_heartbeat")
+    .gte("last_heartbeat", cutoffIso)
+    .order("player_count", { ascending: false })
+    .limit(20);
+  return error || !Array.isArray(data) ? [] : data;
+}
+
+async function pingCurrentServerHeartbeat() {
+  if (!isOnlineInServer() || !isOnlineHost()) return;
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  const count = Math.max(1, Object.keys(onlineState.presenceMap).length);
+  await sb
+    .from("game_servers")
+    .update({
+      host_user_id: onlineState.user.id,
+      host_name: onlineState.username || "Host",
+      player_count: count,
+      last_heartbeat: new Date().toISOString(),
+    })
+    .eq("id", onlineState.serverId);
+}
+
+async function createAndJoinServer(rawName, rawPassword) {
+  const sb = getSupabaseClient();
+  if (!sb || !isOnlineMode()) return { ok: false, error: "Faça login Online primeiro." };
+  const name = String(rawName || "").trim().slice(0, 32);
+  const password = String(rawPassword || "").trim();
+  if (name.length < 2) return { ok: false, error: "Digite um nome de servidor (mín. 2 caracteres)." };
+  if (password.length < 3) return { ok: false, error: "Defina uma senha obrigatória (mín. 3 caracteres)." };
+
+  const id = normalizeSlug(name, 28) || "srv-" + Math.floor(Math.random() * 9000 + 1000);
+  const password_hash = await hashServerPassword(password);
+
+  // Verifica se já existe um servidor ativo com mesmo ID
+  const { data: existing } = await sb.from("game_servers").select("id, password_hash, last_heartbeat").eq("id", id).maybeSingle();
+  const isRecentlyAlive = existing && Date.now() - new Date(existing.last_heartbeat).getTime() < 2 * 60 * 1000;
+  if (isRecentlyAlive && existing.password_hash !== password_hash) {
+    return { ok: false, error: "Já existe um servidor online com esse nome e outra senha." };
+  }
+
+  const { error } = await sb.from("game_servers").upsert(
+    {
+      id,
+      name,
+      password_hash,
+      host_user_id: onlineState.user.id,
+      host_name: onlineState.username || "Macho",
+      player_count: 1,
+      max_players: MAX_NEIGHBOR_FARMS,
+      last_heartbeat: new Date().toISOString(),
+    },
+    { onConflict: "id" }
+  );
+  if (error) return { ok: false, error: `Erro ao criar servidor: ${error.message}` };
+
+  await connectOnlineServer(id, name, password_hash);
+  return { ok: true };
+}
+
+async function joinProtectedServer(serverId, rawPassword) {
+  const sb = getSupabaseClient();
+  if (!sb || !isOnlineMode()) return { ok: false, error: "Faça login Online primeiro." };
+  const password = String(rawPassword || "").trim();
+  if (!password) return { ok: false, error: "Digite a senha do servidor para entrar." };
+
+  const { data: srv, error } = await sb
+    .from("game_servers")
+    .select("id, name, password_hash, player_count, max_players")
+    .eq("id", serverId)
+    .maybeSingle();
+
+  if (error || !srv) return { ok: false, error: "Servidor não encontrado ou offline." };
+  if ((srv.player_count || 0) >= (srv.max_players || MAX_NEIGHBOR_FARMS)) {
+    return { ok: false, error: "Servidor lotado (máximo 20 jogadores)." };
+  }
+
+  const hash = await hashServerPassword(password);
+  if (hash !== srv.password_hash) {
+    return { ok: false, error: "Senha incorreta para este servidor!" };
+  }
+
+  await connectOnlineServer(srv.id, srv.name, srv.password_hash);
+  return { ok: true };
+}
+
+// ============================================================================
+// FAZENDAS VIZINHAS LADO A LADO (MÁX. 20 — SÓ APARECE QUANDO PEDE E ACEITA!)
+// ============================================================================
+function buildFarmVisitSnapshot() {
+  return {
+    ownerUid: onlineState.user ? onlineState.user.id : "",
+    ownerName: onlineState.username || "Amigo",
+    day: state.day,
+    money: Math.round((Number(state.money) || 0) * 100) / 100,
+    isRainy: !!state.isRainy,
+    landLevel: state.landLevel || 0,
+    chickenCount: state.chickenCount || 3,
+    hasTamedJaguar: !!state.hasTamedJaguar,
+    hasTamedAlligator: !!state.hasTamedAlligator,
+    landStructures: { ...(state.landStructures || {}) },
+    animalsCount: Array.isArray(state.animals) ? state.animals.filter((a) => a.alive).length : 0,
+    plots:
+      typeof plots !== "undefined" && Array.isArray(plots)
+        ? plots.slice(0, 60).map((p) => ({
+            u: !!p.unlocked,
+            s: p.stage || "raw",
+            c: p.cropId || null,
+            g: +(p.growth || 0).toFixed(2),
+          }))
+        : [],
+  };
+}
+
+function getNeighborFarmXOffset(ownerUid) {
+  if (!ownerUid || (onlineState.user && ownerUid === onlineState.user.id)) return 0;
+  const nf = onlineState.neighborFarms[ownerUid];
+  return nf ? nf.xOffset : 0;
+}
+
+function getActiveYardBoundsForPlayer() {
+  if (onlineState.visitingFarmOwnerId && onlineState.neighborFarms[onlineState.visitingFarmOwnerId]) {
+    const cx = onlineState.neighborFarms[onlineState.visitingFarmOwnerId].xOffset;
+    return { minX: cx - 44, maxX: cx + 44, minZ: -32, maxZ: 34 };
+  }
+  return null;
+}
+
+function buildNeighborFarm3D(ownerUid, ownerName, slotIndex, snapshot) {
+  // Remove versão anterior se o dono atualizou
+  if (onlineState.neighborFarms[ownerUid] && onlineState.neighborFarms[ownerUid].group) {
+    const oldG = onlineState.neighborFarms[ownerUid].group;
+    if (oldG.parent) oldG.parent.remove(oldG);
+  }
+
+  // Alterna direita (+1, +2...) e esquerda (-1, -2...) ou fila limpa à direita lado a lado
+  const xOffset = slotIndex * NEIGHBOR_FARM_SPACING;
+  const grp = new THREE.Group();
+  grp.position.set(xOffset, 0, 0);
+
+  // Chão gramado do sítio vizinho
+  const grass = new THREE.Mesh(
+    new THREE.PlaneGeometry(92, 74),
+    new THREE.MeshStandardMaterial({ color: 0x457c3a, roughness: 0.95 })
+  );
+  grass.rotation.x = -Math.PI / 2;
+  grass.position.set(0, 0.01, 0);
+  grass.receiveShadow = true;
+  grp.add(grass);
+
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4427, roughness: 0.85 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xf2e4c6, roughness: 0.85 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xa63e22, roughness: 0.78 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.94 });
+
+  // Cercado do terreno vizinho
+  const addFence = (x, z, w, d) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.3, d), woodMat);
+    m.position.set(x, 0.65, z);
+    grp.add(m);
+  };
+  addFence(0, -33, 88, 0.4);
+  addFence(0, 34, 88, 0.4);
+  addFence(-44, 0, 0.4, 67);
+  addFence(44, 0, 0.4, 67);
+
+  // Casa do Amigo no topo norte do sítio
+  const houseBody = new THREE.Mesh(new THREE.BoxGeometry(12, 5.2, 8.5), wallMat);
+  houseBody.position.set(0, 2.6, -21);
+  houseBody.castShadow = true;
+  const houseRoof = new THREE.Mesh(new THREE.ConeGeometry(9.2, 3.6, 4), roofMat);
+  houseRoof.rotation.y = Math.PI / 4;
+  houseRoof.position.set(0, 7.0, -21);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.8, 3.0, 0.25), woodMat);
+  door.position.set(0, 1.5, -16.65);
+  grp.add(houseBody, houseRoof, door);
+
+  // Placa com Nome + Dia independente da fazenda do amigo!
+  const signTex =
+    typeof createPvpBannerTexture === "function"
+      ? createPvpBannerTexture(
+          `🏡 SÍTIO DE ${String(ownerName || "AMIGO").toUpperCase()}`,
+          `DIA ${snapshot.day || 1} • CAIXA ${typeof formatBRL === "function" ? formatBRL(snapshot.money || 40) : "R$ " + snapshot.money}`,
+          "#1d4430",
+          "#f0e6cc",
+          "#facc15"
+        )
+      : null;
+  if (signTex) {
+    const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 2.8), new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide }));
+    signMesh.position.set(0, 6.2, -16.2);
+    grp.add(signMesh);
+  }
+
+  // Canteiros reais do amigo renderizados conforme o estado dele
+  const snapPlots = Array.isArray(snapshot.plots) ? snapshot.plots : [];
+  for (let i = 0; i < Math.min(24, snapPlots.length); i++) {
+    const sp = snapPlots[i];
+    if (!sp || !sp.u) continue;
+    const col = i % 6;
+    const row = Math.floor(i / 6);
+    const px = -12.5 + col * 5.0;
+    const pz = -4 + row * 4.5;
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 3.2), soilMat);
+    bed.position.set(px, 0.11, pz);
+    grp.add(bed);
+    if (sp.s === "planted" || sp.s === "ready") {
+      const cropDef = typeof CROPS !== "undefined" && sp.c ? CROPS[sp.c] : null;
+      const cropColor = cropDef ? cropDef.color : 0x4ade80;
+      const sc = sp.s === "ready" ? 1.0 : Math.max(0.35, sp.g || 0.45);
+      const plant = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.65 * sc, 0),
+        new THREE.MeshStandardMaterial({ color: cropColor, roughness: 0.75 })
+      );
+      plant.position.set(px, 0.45 * sc + 0.2, pz);
+      grp.add(plant);
+    }
+  }
+
+  // Galinheiro / Curral se o amigo tiver animais
+  const coop = new THREE.Mesh(new THREE.BoxGeometry(4.5, 2.6, 3.6), woodMat);
+  coop.position.set(22, 1.3, -15);
+  grp.add(coop);
+  const animalsToShow = Math.min(8, (snapshot.animalsCount || 0) + (snapshot.chickenCount || 2));
+  const animalMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 });
+  for (let a = 0; a < animalsToShow; a++) {
+    const mob = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 1.2), animalMat);
+    mob.position.set(16 + (a % 4) * 3.2, 0.45, -7 + Math.floor(a / 4) * 3.5);
+    grp.add(mob);
+  }
+
+  // Portão de retorno p/ o seu próprio sítio (em z = +24)
+  const retSignTex =
+    typeof createPvpBannerTexture === "function"
+      ? createPvpBannerTexture("🏡 VOLTAR P/ MEU SÍTIO", "Aperte E perto do portão", "#245139", "#f0e6cc", "#86efac")
+      : null;
+  if (retSignTex) {
+    const retSign = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.8), new THREE.MeshBasicMaterial({ map: retSignTex, side: THREE.DoubleSide }));
+    retSign.position.set(0, 3.2, 24.5);
+    retSign.rotation.y = Math.PI;
+    grp.add(retSign);
+  }
+
+  if (typeof exteriorGroup !== "undefined" && exteriorGroup) {
+    exteriorGroup.add(grp);
+  }
+
+  onlineState.neighborFarms[ownerUid] = {
+    ownerUid,
+    ownerName: ownerName || "Amigo",
+    slotIndex,
+    xOffset,
+    group: grp,
+    snapshot,
+  };
+  return onlineState.neighborFarms[ownerUid];
+}
+
+function clearAllNeighborFarms() {
+  Object.values(onlineState.neighborFarms).forEach((nf) => {
+    if (nf && nf.group && nf.group.parent) nf.group.parent.remove(nf.group);
+  });
+  onlineState.neighborFarms = {};
+  onlineState.visitingFarmOwnerId = null;
+  onlineState.allowedGuests.clear();
+  updateVisitFarmBanner();
+}
+
+function requestFarmVisit(targetUid, targetName) {
+  if (!isOnlineInServer() || !targetUid || targetUid === onlineState.user.id) return;
+  // Se já tem permissão nessa sessão, entra direto!
+  if (onlineState.neighborFarms[targetUid]) {
+    enterNeighborFarm(targetUid);
+    return;
+  }
+  if (Object.keys(onlineState.neighborFarms).length >= MAX_NEIGHBOR_FARMS) {
+    showToast("🏡", "LIMITE DE 20 FAZENDAS", "Limite máximo de 20 fazendas vizinhas atingido nesta sessão!");
+    return;
+  }
+  broadcastOnlineAction("farm_visit_req", {
+    toUid: targetUid,
+    fromUid: onlineState.user.id,
+    fromName: onlineState.username || "Amigo",
+  });
+  showToast("📨", "PEDIDO ENVIADO", `Pedido de visita enviado para ${targetName}! Aguarde permissão.`);
+}
+
+function showFarmVisitPopup(fromUid, fromName) {
+  onlineState.pendingVisitRequest = { fromUid, fromName };
+  const pop = document.getElementById("farmVisitPopup");
+  const txt = document.getElementById("farmVisitPopupText");
+  if (txt) txt.textContent = `🏡 ${fromName} pediu permissão para visitar a sua Fazenda!`;
+  if (pop) pop.classList.remove("hidden");
+  if (typeof sfx !== "undefined" && sfx.play) sfx.play("phone_notif");
+}
+
+function respondFarmVisit(allow) {
+  const pop = document.getElementById("farmVisitPopup");
+  if (pop) pop.classList.add("hidden");
+  const req = onlineState.pendingVisitRequest;
+  onlineState.pendingVisitRequest = null;
+  if (!req || !isOnlineInServer()) return;
+
+  if (allow) {
+    onlineState.allowedGuests.add(req.fromUid);
+    broadcastOnlineAction("farm_visit_ok", {
+      ownerUid: onlineState.user.id,
+      ownerName: onlineState.username || "Amigo",
+      guestUid: req.fromUid,
+      snapshot: buildFarmVisitSnapshot(),
+    });
+    showToast("✅", "VISITA PERMITIDA!", `${req.fromName} agora pode visitar o seu Sítio (Dia ${state.day})!`);
+  } else {
+    broadcastOnlineAction("farm_visit_deny", {
+      ownerUid: onlineState.user.id,
+      ownerName: onlineState.username || "Amigo",
+      guestUid: req.fromUid,
+    });
+    showToast("❌", "VISITA RECUSADA", `Pedido de ${req.fromName} recusado.`);
+  }
+}
+
+function enterNeighborFarm(ownerUid) {
+  const nf = onlineState.neighborFarms[ownerUid];
+  if (!nf) return;
+  if (state.location === "pvp_arena") {
+    showToast("⚔️", "SAIA DA ARENA PRIMEIRO", "Use o delay de 20s para sair da Arena PvP antes de visitar um sítio!");
+    return;
+  }
+  closeOnlineModal();
+  onlineState.visitingFarmOwnerId = ownerUid;
+  if (typeof switchLocation === "function") {
+    switchLocation("yard", nf.xOffset, -10.5, 0, 0.2, 0.48, 16.5);
+  }
+  updateVisitFarmBanner();
+  showToast("🏡", `VISITANDO ${nf.ownerName.toUpperCase()}`, `Sítio vizinho (Lote #${nf.slotIndex} • Dia ${nf.snapshot.day || 1}) carregado ao lado do seu!`);
+}
+
+function leaveNeighborFarm() {
+  onlineState.visitingFarmOwnerId = null;
+  if (typeof switchLocation === "function") {
+    switchLocation("yard", 0, -11.5, 0, 0.2, 0.48, 16.5);
+  }
+  updateVisitFarmBanner();
+  showToast("🏡", "DE VOLTA AO SEU SÍTIO", `Você retornou para a sua fazenda (Dia ${state.day})!`);
+}
+
+function updateVisitFarmBanner() {
+  const bar = document.getElementById("visitFarmBar");
+  const lbl = document.getElementById("visitFarmLabel");
+  if (!bar || !lbl) return;
+  const ownerId = onlineState.visitingFarmOwnerId;
+  const nf = ownerId ? onlineState.neighborFarms[ownerId] : null;
+  if (nf && state.location === "yard") {
+    bar.classList.remove("hidden");
+    lbl.textContent = `🏡 Visitando Sítio de ${nf.ownerName} (Dia ${nf.snapshot.day || 1})`;
+  } else {
+    bar.classList.add("hidden");
+  }
+}
+
+// ============================================================================
+// ARENA PVP — ENTRAR, DELAY DE 20s PARA SAIR, MORTE -> FAZENDA, PDF ULTIMATE
 // ============================================================================
 function pickPvpSpawnPoint() {
   if (typeof PVP_SPAWN_POINTS !== "undefined" && PVP_SPAWN_POINTS.length > 0) {
     return PVP_SPAWN_POINTS[Math.floor(Math.random() * PVP_SPAWN_POINTS.length)];
   }
-  return { x: 0, z: 14, yaw: Math.PI };
+  return { x: 0, z: 22, yaw: Math.PI };
 }
 
 function enterPvpArena() {
-  if (!isOnlineMode()) {
+  if (!isOnlineInServer()) {
     closeOnlineModal();
-    showToast("🌐", "LOGIN NECESSÁRIO", "Entre na sua conta Online para batalhar na Arena PvP!");
-    state.mode = "start";
-    if (typeof hud !== "undefined" && hud) hud.classList.add("hidden");
-    showAuthModal();
+    showToast("🌐", "ENTRE EM UM SERVIDOR", "Entre em um servidor Online no Menu Online para acessar a Arena PvP!");
+    openOnlineModal();
     return;
   }
   closeOnlineModal();
   if (typeof closeAllModals === "function") closeAllModals();
+  onlineState.visitingFarmOwnerId = null;
+  onlineState.pvpExitCountdown = 0;
+  updateVisitFarmBanner();
+  updatePvpExitBar();
+
   state.mode = "playing";
   state.flyMode = false;
   state.playerHp = state.maxHp;
@@ -200,39 +617,74 @@ function enterPvpArena() {
 
   const sp = pickPvpSpawnPoint();
   if (typeof switchLocation === "function") {
-    switchLocation("pvp_arena", sp.x, sp.z, sp.yaw, sp.yaw + Math.PI, 0.45, 14.5);
+    switchLocation("pvp_arena", sp.x, sp.z, sp.yaw, sp.yaw + Math.PI, 0.45, 15.0);
   }
   if (typeof showDayBanner === "function") {
-    showDayBanner("⚔️ ARENA PVP DO MACHO! DERROTE AMIGOS POR +R$ 250,00!");
+    showDayBanner("⚔️ GRANDE ARENA PVP DO MACHO! +R$ 250 POR KILL!");
   }
   if (typeof showToast === "function") {
-    showToast("⚔️", "ARENA PVP ATIVA", "Use Enxada (E), Escopeta, Bomba ou PDF Ultimate! Cada kill dá +R$ 250,00!");
+    showToast("⚔️", "ARENA PVP ATIVA", "Enxada, Escopeta, Bomba e PDF Ultimate (U) liberados! Saída tem delay de 20s.");
   }
   broadcastOnlineAction("pvp_join", { loc: "pvp_arena" });
   updateOnlineHudBadge();
 }
 
-function leavePvpArena() {
+function requestLeavePvpArena() {
+  if (state.location !== "pvp_arena") return;
+  closeOnlineModal();
+  if (onlineState.pvpExitCountdown > 0) {
+    showToast("⏳", "SAÍDA EM ANDAMENTO", `Aguarde ${Math.ceil(onlineState.pvpExitCountdown)}s para voltar ao Sítio!`);
+    return;
+  }
+  onlineState.pvpExitCountdown = PVP_EXIT_DELAY_SEC;
+  updatePvpExitBar();
+  showToast("⏳", "SAINDO DA ARENA (20s)", "Aguarde 20 segundos sem levar dano para voltar ao Sítio!");
+}
+
+function cancelLeavePvpArena(reasonMsg = "") {
+  if (onlineState.pvpExitCountdown <= 0) return;
+  onlineState.pvpExitCountdown = 0;
+  updatePvpExitBar();
+  if (reasonMsg) showToast("⚔️", "SAÍDA CANCELADA", reasonMsg);
+}
+
+function completeLeavePvpArena(fromDeath = false) {
+  onlineState.pvpExitCountdown = 0;
+  updatePvpExitBar();
   if (typeof closeOnlineModal === "function") closeOnlineModal();
   state.playerHp = state.maxHp;
   onlineState.pvpStreak = 0;
   onlineState.pvpRespawnInvuln = 0;
+  onlineState.visitingFarmOwnerId = null;
   if (typeof switchLocation === "function") {
     switchLocation("yard", 0, -11.5, 0, 0.2, 0.48, 16.5);
   }
-  if (typeof showToast === "function") {
+  updateVisitFarmBanner();
+  updateOnlineHudBadge();
+  if (!fromDeath && typeof showToast === "function") {
     showToast("🏡", "DE VOLTA AO SÍTIO", "Você saiu da Arena PvP com vida restaurada!");
   }
-  updateOnlineHudBadge();
 }
 
-function findNearestPvpTarget(maxDist = 4.0) {
-  if (state.location !== "pvp_arena" || !isOnlineMode()) return null;
+function updatePvpExitBar() {
+  const bar = document.getElementById("pvpExitBar");
+  const txt = document.getElementById("pvpExitText");
+  if (!bar || !txt) return;
+  if (state.location === "pvp_arena" && onlineState.pvpExitCountdown > 0) {
+    bar.classList.remove("hidden");
+    txt.textContent = `⏳ Saindo da Arena PvP em ${Math.ceil(onlineState.pvpExitCountdown)}s... (não leve dano!)`;
+  } else {
+    bar.classList.add("hidden");
+  }
+}
+
+function findNearestPvpTarget(maxDist = 4.2) {
+  if (state.location !== "pvp_arena" || !isOnlineInServer()) return null;
   let best = null;
   let bestD = maxDist;
   Object.values(onlineState.remotes).forEach((r) => {
     if (!r || r.loc !== "pvp_arena" || !r.root || !r.root.visible) return;
-    const d = distXZ(player.pos, r.root.position);
+    const d = Math.min(distXZ(player.pos, r.root.position), distXZ(player.pos, r.targetPos));
     if (d <= bestD) {
       bestD = d;
       best = r;
@@ -242,7 +694,7 @@ function findNearestPvpTarget(maxDist = 4.0) {
 }
 
 function pvpSendHitToRemote(remote, dmg, weapon = "Enxada", knockback = 6.5) {
-  if (!remote || !isOnlineMode() || !onlineState.channel || state.location !== "pvp_arena") return false;
+  if (!remote || !isOnlineInServer() || !onlineState.channel || state.location !== "pvp_arena") return false;
   const finalDmg = Math.max(1, Math.round(dmg));
   onlineState.channel.send({
     type: "broadcast",
@@ -264,19 +716,19 @@ function pvpSendHitToRemote(remote, dmg, weapon = "Enxada", knockback = 6.5) {
     spawnParticles(remote.root.position.clone().add(new THREE.Vector3(0, 1.35, 0)), 0xef4444, 10);
   }
   if (typeof spawnFloatingText === "function") {
-    spawnFloatingText(remote.root.position.clone().add(new THREE.Vector3(0, 2.35, 0)), `⚔️ -${finalDmg} HP`, "#facc15");
+    spawnFloatingText(remote.root.position.clone().add(new THREE.Vector3(0, 2.45, 0)), `⚔️ -${finalDmg} HP`, "#facc15");
   }
   return true;
 }
 
 function attackPvpWithHoe() {
-  if (state.location !== "pvp_arena" || !isOnlineMode()) return false;
+  if (state.location !== "pvp_arena" || !isOnlineInServer()) return false;
   const held = typeof getHeldItem === "function" ? getHeldItem() : null;
   if (!held || !held.hoeId) return false;
   if (typeof consumeHoeAttackCooldown === "function" && !consumeHoeAttackCooldown()) return true;
   const hoe = typeof getActiveHoe === "function" ? getActiveHoe() : { damage: 22, name: "Enxada" };
   state.swingTimer = 0.28;
-  const target = findNearestPvpTarget(3.9);
+  const target = findNearestPvpTarget(4.1);
   if (!target) {
     if (typeof sfx !== "undefined" && sfx.play) sfx.play("dig");
     return true;
@@ -287,13 +739,13 @@ function attackPvpWithHoe() {
 }
 
 function pvpCheckShotgunPelletHit(pelletPos, dmg = 14) {
-  if (state.location !== "pvp_arena" || !isOnlineMode()) return false;
+  if (state.location !== "pvp_arena" || !isOnlineInServer()) return false;
   const remotes = Object.values(onlineState.remotes);
   for (let i = 0; i < remotes.length; i++) {
     const r = remotes[i];
     if (!r || r.loc !== "pvp_arena" || !r.root || !r.root.visible) continue;
     const rp = r.root.position;
-    if (distXZ(pelletPos, rp) < 0.92 && pelletPos.y >= rp.y - 0.1 && pelletPos.y <= rp.y + 2.55) {
+    if (distXZ(pelletPos, rp) < 1.0 && pelletPos.y >= rp.y - 0.1 && pelletPos.y <= rp.y + 2.6) {
       pvpSendHitToRemote(r, dmg, "Escopeta", 5.5);
       return true;
     }
@@ -301,51 +753,73 @@ function pvpCheckShotgunPelletHit(pelletPos, dmg = 14) {
   return false;
 }
 
-function pvpApplyAreaDamage(centerPos, radius, maxDmg, weapon = "Bomba") {
-  if (state.location !== "pvp_arena" || !isOnlineMode()) return;
+function pvpApplyAreaDamage(centerPos, radius, maxDmg, weapon = "Bomba", knockback = 14.0) {
+  if (state.location !== "pvp_arena" || !isOnlineInServer()) return 0;
+  let hits = 0;
   Object.values(onlineState.remotes).forEach((r) => {
     if (!r || r.loc !== "pvp_arena" || !r.root || !r.root.visible) return;
-    const d = distXZ(centerPos, r.root.position);
+    const d = Math.min(distXZ(centerPos, r.root.position), distXZ(centerPos, r.targetPos));
     if (d <= radius) {
-      const falloff = THREE.MathUtils.clamp(1.0 - d / (radius * 1.1), 0.35, 1.0);
-      pvpSendHitToRemote(r, Math.round(maxDmg * falloff), weapon, 14.0 * falloff);
+      const falloff = THREE.MathUtils.clamp(1.0 - d / (radius * 1.15), 0.45, 1.0);
+      pvpSendHitToRemote(r, Math.round(maxDmg * falloff), weapon, knockback * falloff);
+      hits++;
     }
   });
+  return hits;
+}
+
+function triggerPvpPdfUltimate(origin, radius, dmg) {
+  if (state.location !== "pvp_arena" || !isOnlineInServer()) return;
+  const pvpRadius = Math.max(radius || 7.0, 10.0);
+  broadcastOnlineAction("pdf_ultimate", {
+    x: +origin.x.toFixed(2),
+    y: +origin.y.toFixed(2),
+    z: +origin.z.toFixed(2),
+    r: pvpRadius,
+    loc: "pvp_arena",
+  });
+  const hitCount = pvpApplyAreaDamage(origin, pvpRadius, dmg || 85, "PDF Ultimate", 18.0);
+  if (hitCount > 0 && typeof showToast === "function") {
+    showToast("💥", "PDF ULTIMATE NO PVP!", `Acertou ${hitCount} ${hitCount === 1 ? "adversário" : "adversários"} na Arena!`);
+  }
 }
 
 function handleIncomingPvpHit(payload) {
-  if (!isOnlineMode() || state.location !== "pvp_arena") return;
+  if (!isOnlineInServer() || state.location !== "pvp_arena") return;
   if (!payload || payload.targetUid !== onlineState.user.id) return;
   if (onlineState.pvpRespawnInvuln > 0) return;
 
-  const dmg = Math.min(200, Math.max(1, Number(payload.dmg) || 15));
+  // Levou dano -> cancela contagem de saída de 20s!
+  if (onlineState.pvpExitCountdown > 0) {
+    cancelLeavePvpArena("Você entrou em combate! Contagem de 20s cancelada.");
+  }
+
+  const dmg = Math.min(220, Math.max(1, Number(payload.dmg) || 15));
   state.playerHp = Math.max(0, state.playerHp - dmg);
 
-  // Knockback leve no PvP
   const dx = player.pos.x - (Number(payload.ax) || 0);
   const dz = player.pos.z - (Number(payload.az) || 0);
   const d = Math.hypot(dx, dz) || 1;
-  const kb = Math.min(16, Number(payload.kb) || 6);
+  const kb = Math.min(20, Number(payload.kb) || 6);
   player.blastVx = (dx / d) * kb;
   player.blastVz = (dz / d) * kb;
-  player.blastTimer = 0.25;
+  player.blastTimer = 0.28;
 
-  if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(0.42);
+  if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(0.45);
   if (typeof sfx !== "undefined" && sfx.play) sfx.play("hit");
   if (typeof spawnParticles === "function") {
-    spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xef4444, 12);
+    spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xef4444, 14);
   }
   if (typeof spawnFloatingText === "function") {
-    spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.1, 0)), `-${dmg} HP (${payload.name || "Rival"})`, "#ef4444");
+    spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), `-${dmg} HP (${payload.name || "Rival"})`, "#ef4444");
   }
   if (typeof updateHUD === "function") updateHUD();
 
   if (state.playerHp <= 0) {
     onlineState.pvpDeaths += 1;
     onlineState.pvpStreak = 0;
-    persistPvpStats();
+    persistOnlineRankingRow();
 
-    // Notifica toda a sala para creditar a Kill + Prêmio em dinheiro ao vencedor!
     broadcastOnlineAction("pvp_kill", {
       killerUid: payload.uid,
       killerName: payload.name || "Macho",
@@ -355,18 +829,14 @@ function handleIncomingPvpHit(payload) {
       loc: "pvp_arena",
     });
 
-    // Respawn imediato na Arena PvP (sem perder itens nem dinheiro!)
-    const sp = pickPvpSpawnPoint();
-    player.pos.set(sp.x, 0, sp.z);
-    player.facingYaw = sp.yaw;
-    player.vy = 0;
-    player.jumpOffset = 0;
-    state.playerHp = state.maxHp;
-    onlineState.pvpRespawnInvuln = 2.5;
-    if (typeof showToast === "function") {
-      showToast("💀", `DERROTADO POR ${(payload.name || "RIVAL").toUpperCase()}!`, "Você renasceu na Arena PvP com escudo de 2,5s!");
+    // Morreu na Arena PvP -> RESPAWNA NA FAZENDA (não na arena)!
+    completeLeavePvpArena(true);
+    if (typeof showDayBanner === "function") {
+      showDayBanner(`💀 DERROTADO POR ${(payload.name || "RIVAL").toUpperCase()}! VOCÊ VOLTOU P/ SUA FAZENDA!`);
     }
-    if (typeof updateHUD === "function") updateHUD();
+    if (typeof showToast === "function") {
+      showToast("🏡", "RESPAWN NA FAZENDA", "Você morreu na Arena PvP e voltou para o seu Sítio com vida cheia!");
+    }
   }
 }
 
@@ -387,7 +857,8 @@ function handlePvpKillEvent(payload) {
     state.money = Math.round((state.money + prize) * 100) / 100;
     if (typeof saveGame === "function") saveGame();
     if (typeof updateHUD === "function") updateHUD();
-    persistPvpStats();
+    persistOnlineRankingRow();
+    syncOwnPresenceMetadata();
 
     if (typeof sfx !== "undefined" && sfx.play) {
       sfx.play("upgrade");
@@ -407,7 +878,7 @@ function handlePvpKillEvent(payload) {
 }
 
 // ============================================================================
-// AVATARES REMOTOS (CLONE DO MACHO + PLAQUINHA + BARRA HP PVP + INTERPOLAÇÃO)
+// AVATARES REMOTOS (CLONE DO MACHO + VISIBILIDADE PRIVADA vs COMPARTILHADA)
 // ============================================================================
 function drawRemoteNameCanvas(c, username, title, isHost, inPvp, hp, maxHp) {
   const ctx = c.getContext("2d");
@@ -567,6 +1038,10 @@ function buildRemoteAvatar(userId, username) {
     chatSprite: null,
     chatTimer: 0,
     loc: "yard",
+    farmOwnerId: userId, // Em qual fazenda ele está (dele mesmo ou visitando outro)
+    rawX: 0,
+    rawY: 0,
+    rawZ: -11.5,
     targetPos: new THREE.Vector3(0, 0, -11.5),
     targetYaw: 0,
     heldId: null,
@@ -688,6 +1163,33 @@ function applyRemoteVisuals(remote) {
   updateRemoteNameSprite(remote);
 }
 
+// Regra de visibilidade: ETEC/Botujuru/Terminal/Arena PvP compartilhados; Casa e Sítio privados (só visíveis c/ permissão!)
+function computeRemoteVisibilityAndOffset(remote) {
+  if (!remote) return { visible: false, xOff: 0 };
+  if (remote.loc !== state.location) return { visible: false, xOff: 0 };
+  if (SHARED_ONLINE_LOCS.has(state.location)) {
+    return { visible: true, xOff: 0 };
+  }
+  // Casa / Porão são 100% privados por jogador
+  if (state.location === "room" || state.location === "basement") {
+    return { visible: false, xOff: 0 };
+  }
+  // Sítio ("yard"): cada fazenda é privada; só vê quem está na MESMA fazenda permitida (minha ou vizinha)
+  const myUid = onlineState.user ? onlineState.user.id : "";
+  const myViewingOwner = onlineState.visitingFarmOwnerId || myUid;
+  const remOwner = remote.farmOwnerId || remote.userId;
+
+  // Se ele está na minha fazenda (com permissão) e eu estou na minha fazenda -> visível em xOff=0
+  if (remOwner === myUid && myViewingOwner === myUid && onlineState.allowedGuests.has(remote.userId)) {
+    return { visible: true, xOff: 0 };
+  }
+  // Se ele está em uma fazenda vizinha que eu tenho carregada ao lado -> visível no lote dela!
+  if (onlineState.neighborFarms[remOwner]) {
+    return { visible: true, xOff: onlineState.neighborFarms[remOwner].xOffset };
+  }
+  return { visible: false, xOff: 0 };
+}
+
 function updateRemotePlayerTarget(payload) {
   if (!payload || !payload.uid || (onlineState.user && payload.uid === onlineState.user.id)) return;
   let remote = onlineState.remotes[payload.uid];
@@ -699,7 +1201,13 @@ function updateRemotePlayerTarget(payload) {
   if (payload.name) remote.username = payload.name;
   const changedLoc = remote.loc !== payload.loc;
   remote.loc = payload.loc || "yard";
-  remote.targetPos.set(Number(payload.x) || 0, Number(payload.y) || 0, Number(payload.z) || 0);
+  remote.farmOwnerId = payload.farmOwnerId || payload.uid;
+  remote.rawX = Number(payload.x) || 0;
+  remote.rawY = Number(payload.y) || 0;
+  remote.rawZ = Number(payload.z) || 0;
+
+  const vis = computeRemoteVisibilityAndOffset(remote);
+  remote.targetPos.set(remote.rawX + vis.xOff, remote.rawY, remote.rawZ);
   remote.targetYaw = Number(payload.yaw) || 0;
   if (changedLoc) {
     remote.root.position.copy(remote.targetPos);
@@ -721,7 +1229,7 @@ function updateRemotePlayerTarget(payload) {
 }
 
 // ============================================================================
-// CHAT & AÇÕES PONTUAIS (TIRO, BOMBA, EXTINTOR, PVP)
+// CHAT & AÇÕES PONTUAIS (TIRO, BOMBA, EXTINTOR, PDF ULTIMATE, VISITA, PVP)
 // ============================================================================
 function appendOnlineChatMessage(sender, text, isSystem = false) {
   const entry = {
@@ -738,7 +1246,7 @@ function appendOnlineChatMessage(sender, text, isSystem = false) {
 function renderOnlineChatFeed() {
   const feed = document.getElementById("onlineChatFeed");
   if (!feed) return;
-  if (!isOnlineMode() || onlineState.chatLog.length === 0) {
+  if (!isOnlineInServer() || onlineState.chatLog.length === 0) {
     feed.classList.add("hidden");
     return;
   }
@@ -751,10 +1259,8 @@ function renderOnlineChatFeed() {
   feed.classList.remove("hidden");
   feed.innerHTML = visibleMsgs
     .map((m) => {
-      const safeSender = m.sender.replace(/[<>&"]/g, "");
-      const safeText = m.text.replace(/[<>&"]/g, "");
-      if (m.isSystem) return `<div class="chat-line sys">⚡ ${safeText}</div>`;
-      return `<div class="chat-line"><strong>${safeSender}:</strong> ${safeText}</div>`;
+      if (m.isSystem) return `<div class="chat-line sys">⚡ ${escHtml(m.text)}</div>`;
+      return `<div class="chat-line"><strong>${escHtml(m.sender)}:</strong> ${escHtml(m.text)}</div>`;
     })
     .join("");
 }
@@ -762,9 +1268,7 @@ function renderOnlineChatFeed() {
 function showRemoteChatBubble(userId, text) {
   const remote = onlineState.remotes[userId];
   if (!remote || !remote.root) return;
-  if (remote.chatSprite && remote.chatSprite.parent) {
-    remote.chatSprite.parent.remove(remote.chatSprite);
-  }
+  if (remote.chatSprite && remote.chatSprite.parent) remote.chatSprite.parent.remove(remote.chatSprite);
   remote.chatSprite = createRemoteChatSprite(text);
   remote.chatTimer = 5.5;
   remote.root.add(remote.chatSprite);
@@ -773,49 +1277,60 @@ function showRemoteChatBubble(userId, text) {
 function sendOnlineChat(text) {
   const clean = String(text || "").trim().slice(0, 160);
   if (!clean) return;
-  if (!isOnlineMode() || !onlineState.channel) {
-    showToast("💬", "CHAT ONLINE", "Entre no Modo Online para conversar com seus amigos na sala!");
+  if (!isOnlineInServer()) {
+    showToast("💬", "CHAT ONLINE", "Entre em um servidor Online para conversar no chat!");
     return;
   }
   appendOnlineChatMessage(onlineState.username || "Você", clean, false);
   onlineState.channel.send({
     type: "broadcast",
     event: "action",
-    payload: {
-      kind: "chat",
-      uid: onlineState.user.id,
-      name: onlineState.username || "Amigo",
-      loc: state.location,
-      text: clean,
-    },
+    payload: { kind: "chat", uid: onlineState.user.id, name: onlineState.username || "Amigo", loc: state.location, text: clean },
   });
 }
 
 function broadcastOnlineAction(kind, data = {}) {
-  if (!isOnlineMode() || !onlineState.channel) return;
+  if (!isOnlineInServer()) return;
   onlineState.channel.send({
     type: "broadcast",
     event: "action",
-    payload: {
-      kind,
-      uid: onlineState.user.id,
-      name: onlineState.username || "Amigo",
-      loc: state.location,
-      ...data,
-    },
+    payload: { kind, uid: onlineState.user.id, name: onlineState.username || "Amigo", loc: state.location, ...data },
   });
 }
 
 function handleRemoteAction(payload) {
   if (!payload || (onlineState.user && payload.uid === onlineState.user.id)) return;
+  const myUid = onlineState.user ? onlineState.user.id : "";
+
   if (payload.kind === "chat") {
     appendOnlineChatMessage(payload.name || "Amigo", payload.text || "", false);
     showRemoteChatBubble(payload.uid, payload.text || "");
     if (typeof sfx !== "undefined" && sfx.play) sfx.play("phone_tap");
     return;
   }
+  if (payload.kind === "farm_visit_req") {
+    if (payload.toUid === myUid) showFarmVisitPopup(payload.fromUid, payload.fromName || "Amigo");
+    return;
+  }
+  if (payload.kind === "farm_visit_ok") {
+    if (payload.guestUid === myUid && payload.ownerUid && payload.snapshot) {
+      const existing = onlineState.neighborFarms[payload.ownerUid];
+      const slotIndex = existing ? existing.slotIndex : Object.keys(onlineState.neighborFarms).length + 1;
+      if (slotIndex <= MAX_NEIGHBOR_FARMS) {
+        buildNeighborFarm3D(payload.ownerUid, payload.ownerName || "Amigo", slotIndex, payload.snapshot);
+        enterNeighborFarm(payload.ownerUid);
+      }
+    }
+    return;
+  }
+  if (payload.kind === "farm_visit_deny") {
+    if (payload.guestUid === myUid) {
+      showToast("🚫", "VISITA RECUSADA", `${payload.ownerName || "O jogador"} não liberou a entrada na fazenda agora.`);
+    }
+    return;
+  }
   if (payload.kind === "pvp_join") {
-    appendOnlineChatMessage("Arena PvP", `⚔️ ${payload.name || "Um amigo"} entrou na Arena PvP!`, true);
+    appendOnlineChatMessage("Arena PvP", `⚔️ ${payload.name || "Um amigo"} entrou na Grande Arena PvP!`, true);
     return;
   }
   if (payload.kind === "pvp_hit") {
@@ -829,7 +1344,19 @@ function handleRemoteAction(payload) {
 
   if (payload.loc && payload.loc !== state.location) return;
 
-  if (payload.kind === "shotgun") {
+  if (payload.kind === "pdf_ultimate") {
+    const origin = new THREE.Vector3(Number(payload.x) || 0, Number(payload.y) || 1.0, Number(payload.z) || 0);
+    const rad = Number(payload.r) || 10.0;
+    if (typeof spawnShockwaveRing === "function") {
+      spawnShockwaveRing(origin, 0xef4444, rad, 0.6);
+      spawnShockwaveRing(origin, 0xfacc15, rad * 0.72, 0.48);
+    }
+    if (typeof spawnParticles === "function") {
+      spawnParticles(origin, 0xfacc15, 28);
+      spawnParticles(origin, 0xef4444, 22);
+    }
+    if (typeof sfx !== "undefined" && sfx.play) sfx.play("pdf_ultimate");
+  } else if (payload.kind === "shotgun") {
     const origin = new THREE.Vector3(Number(payload.x) || 0, Number(payload.y) || 1.4, Number(payload.z) || 0);
     if (typeof spawnParticles === "function") spawnParticles(origin, 0xfef08a, 10);
     if (typeof sfx !== "undefined" && sfx.play) sfx.play("shotgun");
@@ -853,16 +1380,6 @@ function handleRemoteAction(payload) {
       state.reputation += 3;
       if (typeof updateHUD === "function") updateHUD();
       if (typeof saveGame === "function") saveGame();
-    } else if (b === "jaguar") {
-      showToast("🐆", "ONÇA DERROTADA EM CO-OP!", `${payload.by || "Um amigo"} ajudou a derrubar a Onça! +R$ 150`);
-      state.money += 150;
-      if (typeof updateHUD === "function") updateHUD();
-      if (typeof saveGame === "function") saveGame();
-    } else if (b === "alligator") {
-      showToast("🐊", "JACARÉ DERROTADO EM CO-OP!", "A turma derrotou o Jacaré! +R$ 180");
-      state.money += 180;
-      if (typeof updateHUD === "function") updateHUD();
-      if (typeof saveGame === "function") saveGame();
     } else if (b === "lab15_fire") {
       if (typeof completeLab15FireEvent === "function" && state.lab15Fire && state.lab15Fire.active) {
         completeLab15FireEvent();
@@ -872,7 +1389,8 @@ function handleRemoteAction(payload) {
 }
 
 // ============================================================================
-// ETAPA B — CO-OP COMPARTILHADO (HOST DA SALA PARA CHEFES & INCÊNDIO LAB 15)
+// HOST DA SALA PARA MAPAS COMPARTILHADOS (ETEC: FILIPE, MARCELO & INCÊNDIO LAB 15)
+// (Onça e Jacaré ficam locais pois o Sítio de cada jogador é privado!)
 // ============================================================================
 function recomputeRoomHost() {
   const entries = Object.entries(onlineState.presenceMap);
@@ -894,17 +1412,13 @@ function recomputeRoomHost() {
 }
 
 function sendOnlineBossHit(boss, dmg, extra = {}) {
+  // Onça e Jacaré pertencem ao sítio privado de cada jogador (sempre locais!)
+  if (boss === "jaguar" || boss === "alligator") return false;
   if (!isOnlineClient() || !onlineState.channel) return false;
   onlineState.channel.send({
     type: "broadcast",
     event: "hit_boss",
-    payload: {
-      uid: onlineState.user.id,
-      name: onlineState.username || "Amigo",
-      boss,
-      dmg: Math.max(1, Number(dmg) || 10),
-      ...extra,
-    },
+    payload: { uid: onlineState.user.id, name: onlineState.username || "Amigo", boss, dmg: Math.max(1, Number(dmg) || 10), ...extra },
   });
   return true;
 }
@@ -912,30 +1426,14 @@ function sendOnlineBossHit(boss, dmg, extra = {}) {
 function handleHostBossHit(payload) {
   if (!isOnlineHost() || !payload) return;
   const dmg = Math.min(350, Math.max(1, Number(payload.dmg) || 10));
-  const srcPos = new THREE.Vector3(Number(payload.sx) || 0, 0, Number(payload.sz) || 0);
 
-  if (payload.boss === "jaguar" && state.jaguar && state.jaguar.active) {
-    if (typeof damageJaguar === "function") damageJaguar(dmg, srcPos, Number(payload.kb) || 2.4, true);
-    if (state.jaguar.hp <= 0 && typeof defeatJaguar === "function") {
-      defeatJaguar("player");
-      broadcastOnlineAction("boss_defeated", { boss: "jaguar", by: payload.name || "Amigo", loc: "yard" });
-    }
-    if (typeof updateHUD === "function") updateHUD();
-  } else if (payload.boss === "alligator" && typeof alligatorEntity !== "undefined" && alligatorEntity && alligatorEntity.alive) {
-    if (typeof damageAlligator === "function") damageAlligator(dmg, srcPos, Number(payload.kb) || 2.2, true);
-    if (!alligatorEntity.alive) {
-      broadcastOnlineAction("boss_defeated", { boss: "alligator", by: payload.name || "Amigo", loc: "yard" });
-    }
-  } else if (payload.boss === "filipe" && typeof filipeEntity !== "undefined" && filipeEntity && filipeEntity.bossMode) {
+  if (payload.boss === "filipe" && typeof filipeEntity !== "undefined" && filipeEntity && filipeEntity.bossMode) {
     if (typeof damageFilipeBoss === "function") damageFilipeBoss(dmg, null, false, true);
-    if (!filipeEntity.bossMode) {
-      broadcastOnlineAction("boss_defeated", { boss: "filipe", by: payload.name || "Amigo", loc: "etec" });
-    }
+    if (!filipeEntity.bossMode) broadcastOnlineAction("boss_defeated", { boss: "filipe", by: payload.name || "Amigo", loc: "etec" });
   } else if (payload.boss === "marcelo" && typeof marceloFightEntity !== "undefined" && marceloFightEntity && marceloFightEntity.active) {
     if (typeof damageMarceloBoss === "function") damageMarceloBoss(dmg, null, true);
   } else if (payload.boss === "lab15_fire" && state.lab15Fire && state.lab15Fire.active && typeof lab15FireSpots !== "undefined") {
-    const idx = Number(payload.spotIdx);
-    const sp = lab15FireSpots[idx];
+    const sp = lab15FireSpots[Number(payload.spotIdx)];
     if (sp && sp.hp > 0) {
       sp.hp = Math.max(0, sp.hp - dmg);
       if (sp.hp <= 0) sp.group.visible = false;
@@ -952,32 +1450,9 @@ function handleHostBossHit(payload) {
 }
 
 function broadcastHostWorldState() {
-  if (!isOnlineMode() || !isOnlineHost() || !onlineState.channel) return;
+  if (!isOnlineInServer() || !isOnlineHost()) return;
   const payload = {
     hostId: onlineState.user.id,
-    jaguar: {
-      active: !!(state.jaguar && state.jaguar.active),
-      defeated: !!state.jaguarDefeated,
-      hp: state.jaguar ? Math.round(state.jaguar.hp) : 0,
-      maxHp: state.jaguar ? state.jaguar.maxHp : 220,
-      x: typeof jaguarEntity !== "undefined" && jaguarEntity ? +jaguarEntity.mesh.position.x.toFixed(2) : 0,
-      y: typeof jaguarEntity !== "undefined" && jaguarEntity ? +jaguarEntity.mesh.position.y.toFixed(2) : 0,
-      z: typeof jaguarEntity !== "undefined" && jaguarEntity ? +jaguarEntity.mesh.position.z.toFixed(2) : 0,
-      yaw: typeof jaguarEntity !== "undefined" && jaguarEntity ? +jaguarEntity.mesh.rotation.y.toFixed(2) : 0,
-    },
-    alligator:
-      typeof alligatorEntity !== "undefined" && alligatorEntity
-        ? {
-            alive: !!alligatorEntity.alive,
-            defeated: !!state.alligatorDefeated,
-            hp: Math.round(alligatorEntity.hp),
-            maxHp: alligatorEntity.maxHp,
-            x: +alligatorEntity.mesh.position.x.toFixed(2),
-            y: +alligatorEntity.mesh.position.y.toFixed(2),
-            z: +alligatorEntity.mesh.position.z.toFixed(2),
-            yaw: +alligatorEntity.mesh.rotation.y.toFixed(2),
-          }
-        : null,
     filipe:
       typeof filipeEntity !== "undefined" && filipeEntity
         ? {
@@ -1017,25 +1492,6 @@ function broadcastHostWorldState() {
 
 function applyHostWorldState(ws) {
   if (!isOnlineClient() || !ws) return;
-
-  if (ws.jaguar && state.jaguar) {
-    state.jaguar.active = !!ws.jaguar.active;
-    state.jaguarDefeated = !!ws.jaguar.defeated;
-    state.jaguar.hp = ws.jaguar.hp;
-    state.jaguar.maxHp = ws.jaguar.maxHp || 220;
-    onlineState.remoteBossTargets.jaguar = ws.jaguar;
-    if (typeof jaguarEntity !== "undefined" && jaguarEntity) {
-      jaguarEntity.mesh.visible = state.location === "yard" && (state.jaguar.active || state.jaguarDefeated);
-    }
-  }
-  if (ws.alligator && typeof alligatorEntity !== "undefined" && alligatorEntity) {
-    alligatorEntity.alive = !!ws.alligator.alive;
-    state.alligatorDefeated = !!ws.alligator.defeated;
-    alligatorEntity.hp = ws.alligator.hp;
-    alligatorEntity.maxHp = ws.alligator.maxHp || alligatorEntity.maxHp;
-    onlineState.remoteBossTargets.alligator = ws.alligator;
-    alligatorEntity.mesh.visible = state.location === "yard" && (alligatorEntity.alive || state.alligatorDefeated);
-  }
   if (ws.filipe && typeof filipeEntity !== "undefined" && filipeEntity) {
     const becameBoss = !filipeEntity.bossMode && !!ws.filipe.bossMode;
     filipeEntity.bossMode = !!ws.filipe.bossMode;
@@ -1077,20 +1533,34 @@ function applyHostWorldState(ws) {
 }
 
 // ============================================================================
-// CONEXÃO REALTIME (PRESENCE + BROADCAST)
+// CONEXÃO REALTIME NO SERVIDOR SELECIONADO (PRESENCE COM DIA & DINHEIRO)
 // ============================================================================
-async function connectOnlineRoom(roomName) {
+async function syncOwnPresenceMetadata() {
+  if (!isOnlineInServer()) return;
+  try {
+    await onlineState.channel.track({
+      username: onlineState.username || "Macho",
+      day: Math.max(1, Math.floor(Number(state.day) || 1)),
+      money: Math.round((Number(state.money) || 0) * 100) / 100,
+      loc: state.location || "yard",
+      joinedAt: onlineState.joinedAt,
+    });
+  } catch (_) {}
+}
+
+async function connectOnlineServer(serverId, serverName, passwordHash) {
   const sb = getSupabaseClient();
   if (!sb || !onlineState.user) return;
-  await disconnectOnlineRoom();
+  await disconnectOnlineServer();
 
-  const cleanRoom = sanitizeRoomName(roomName);
-  onlineState.room = cleanRoom;
+  onlineState.serverId = serverId;
+  onlineState.serverName = serverName || serverId;
+  onlineState.serverPasswordHash = passwordHash || "";
   onlineState.joinedAt = Date.now();
   onlineState.presenceMap = {};
 
   const myUid = onlineState.user.id;
-  const channel = sb.channel(cleanRoom, {
+  const channel = sb.channel("srv_" + serverId, {
     config: { presence: { key: myUid }, broadcast: { self: false } },
   });
 
@@ -1099,20 +1569,27 @@ async function connectOnlineRoom(roomName) {
     const nextMap = {};
     Object.keys(pState).forEach((uid) => {
       const meta = (pState[uid] && pState[uid][0]) || {};
-      nextMap[uid] = { username: meta.username || "Amigo", joinedAt: meta.joinedAt || Date.now() };
+      nextMap[uid] = {
+        username: meta.username || "Amigo",
+        day: Number(meta.day) || 1,
+        money: Number(meta.money) || 40,
+        loc: meta.loc || "yard",
+        joinedAt: meta.joinedAt || Date.now(),
+      };
     });
     onlineState.presenceMap = nextMap;
     Object.keys(onlineState.remotes).forEach((uid) => {
       if (!nextMap[uid]) removeRemoteAvatar(uid);
     });
     recomputeRoomHost();
+    pingCurrentServerHeartbeat();
     renderOnlineModalContent();
   });
 
   channel.on("presence", { event: "join" }, ({ key, newPresences }) => {
     if (key === myUid) return;
     const meta = (newPresences && newPresences[0]) || {};
-    appendOnlineChatMessage("Sistema", `${meta.username || "Um amigo"} entrou na sala ${cleanRoom}.`, true);
+    appendOnlineChatMessage("Sistema", `${meta.username || "Um amigo"} entrou no servidor "${onlineState.serverName}".`, true);
     if (isOnlineHost()) broadcastHostWorldState();
   });
 
@@ -1120,7 +1597,7 @@ async function connectOnlineRoom(roomName) {
     if (key === myUid) return;
     const meta = (leftPresences && leftPresences[0]) || {};
     removeRemoteAvatar(key);
-    appendOnlineChatMessage("Sistema", `${meta.username || "Um amigo"} saiu da sala.`, true);
+    appendOnlineChatMessage("Sistema", `${meta.username || "Um amigo"} saiu do servidor.`, true);
   });
 
   channel.on("broadcast", { event: "move" }, ({ payload }) => updateRemotePlayerTarget(payload));
@@ -1131,14 +1608,19 @@ async function connectOnlineRoom(roomName) {
   onlineState.channel = channel;
   channel.subscribe(async (status) => {
     if (status === "SUBSCRIBED") {
-      await channel.track({ username: onlineState.username || "Macho", joinedAt: onlineState.joinedAt });
-      appendOnlineChatMessage("Sistema", `Conectado na sala "${cleanRoom}"! Use / para chat ou entre na Arena PvP!`, true);
+      await syncOwnPresenceMetadata();
+      await pingCurrentServerHeartbeat();
+      appendOnlineChatMessage("Sistema", `Conectado em "${onlineState.serverName}"! Use / p/ chat ou Menu Online p/ Arena PvP!`, true);
       updateOnlineHudBadge();
+      renderOnlineModalContent();
     }
   });
 }
 
-async function disconnectOnlineRoom() {
+async function disconnectOnlineServer() {
+  if (state.location === "pvp_arena") completeLeavePvpArena(true);
+  if (onlineState.visitingFarmOwnerId) leaveNeighborFarm();
+  clearAllNeighborFarms();
   if (onlineState.channel) {
     try {
       const sb = getSupabaseClient();
@@ -1147,13 +1629,15 @@ async function disconnectOnlineRoom() {
     } catch (_) {}
     onlineState.channel = null;
   }
+  onlineState.serverId = "";
+  onlineState.serverName = "";
   onlineState.presenceMap = {};
   clearAllRemoteAvatars();
   updateOnlineHudBadge();
 }
 
 // ============================================================================
-// LOOP POR FRAME: ENVIO 12.5 Hz (80ms) + LERP + HOST WORLD SYNC (150ms)
+// LOOP POR FRAME: MOVIMENTO 12.5Hz + DELAY 20s ARENA + HEARTBEAT SERVIDOR
 // ============================================================================
 function lerpAngleShortest(current, target, alpha) {
   let diff = target - current;
@@ -1173,9 +1657,52 @@ function updateOnlineMultiplayer(dt) {
   if (onlineState.pvpRespawnInvuln > 0) {
     onlineState.pvpRespawnInvuln = Math.max(0, onlineState.pvpRespawnInvuln - dt);
   }
-  if (!isOnlineMode()) return;
 
-  if (onlineState.channel && state.mode !== "start") {
+  // Contagem regressiva de 20 segundos para sair da Arena PvP
+  if (state.location === "pvp_arena" && onlineState.pvpExitCountdown > 0) {
+    const prevSec = Math.ceil(onlineState.pvpExitCountdown);
+    onlineState.pvpExitCountdown = Math.max(0, onlineState.pvpExitCountdown - dt);
+    const curSec = Math.ceil(onlineState.pvpExitCountdown);
+    if (curSec !== prevSec) updatePvpExitBar();
+    if (onlineState.pvpExitCountdown <= 0) {
+      completeLeavePvpArena(false);
+    }
+  }
+
+  if (!isOnlineInServer()) return;
+
+  // Heartbeat do servidor no banco (a cada 25s) para permanecer na Lista de Servidores Online
+  if (isOnlineHost()) {
+    onlineState.serverHeartbeatAccum += dt;
+    if (onlineState.serverHeartbeatAccum >= 25.0) {
+      onlineState.serverHeartbeatAccum = 0;
+      pingCurrentServerHeartbeat();
+    }
+  }
+
+  // Atualiza Presence (Dia / Dinheiro / Local) na tabela de jogadores online a cada 2s se mudou
+  onlineState.presenceSyncAccum += dt;
+  if (onlineState.presenceSyncAccum >= 2.0) {
+    onlineState.presenceSyncAccum = 0;
+    const pSig = `${state.day}|${Math.round(state.money)}|${state.location}`;
+    if (pSig !== onlineState.lastPresenceSig) {
+      onlineState.lastPresenceSig = pSig;
+      syncOwnPresenceMetadata();
+    }
+  }
+
+  // Atualiza Ranking de Dinheiro no Supabase a cada 15s se mudou
+  onlineState.statsSyncAccum += dt;
+  if (onlineState.statsSyncAccum >= 15.0) {
+    onlineState.statsSyncAccum = 0;
+    const sSig = `${state.day}|${Math.round(state.money)}|${onlineState.pvpKills}`;
+    if (sSig !== onlineState.lastStatsSig) {
+      onlineState.lastStatsSig = sSig;
+      persistOnlineRankingRow();
+    }
+  }
+
+  if (state.mode !== "start") {
     onlineState.moveAccum += dt;
     onlineState.heartbeatAccum += dt;
     if (onlineState.moveAccum >= 0.08) {
@@ -1184,14 +1711,16 @@ function updateOnlineMultiplayer(dt) {
       const heldId = held ? held.id : "";
       const mount = getLocalMountType();
       const spraying = (state.extinguisherSprayTimer || 0) > 0;
-      const px = +player.pos.x.toFixed(2);
+      const myFarmOwnerId = onlineState.visitingFarmOwnerId || onlineState.user.id;
+      const localXOff = state.location === "yard" && onlineState.visitingFarmOwnerId ? getNeighborFarmXOffset(onlineState.visitingFarmOwnerId) : 0;
+      const px = +(player.pos.x - localXOff).toFixed(2);
       const py = +(player.pos.y + (player.jumpOffset || 0)).toFixed(2);
       const pz = +player.pos.z.toFixed(2);
       const yaw = +player.facingYaw.toFixed(2);
       const hp = Math.round(state.playerHp || 100);
       const maxHp = Math.round(state.maxHp || 100);
       const a = state.armor || {};
-      const sig = `${state.location}|${px}|${py}|${pz}|${yaw}|${heldId}|${mount}|${spraying ? 1 : 0}|${state.activeTitle}|${state.machoSkin}|${a.head || ""}|${a.chest || ""}|${a.legs || ""}|${a.boots || ""}|${state.isCrazy ? 1 : 0}|${state.isLambiHomem ? 1 : 0}|${hp}|${maxHp}`;
+      const sig = `${state.location}|${myFarmOwnerId}|${px}|${py}|${pz}|${yaw}|${heldId}|${mount}|${spraying ? 1 : 0}|${state.activeTitle}|${state.machoSkin}|${a.head || ""}|${a.chest || ""}|${a.legs || ""}|${a.boots || ""}|${state.isCrazy ? 1 : 0}|${state.isLambiHomem ? 1 : 0}|${hp}|${maxHp}`;
 
       if (sig !== onlineState.lastSentSig || onlineState.heartbeatAccum >= 2.0) {
         onlineState.lastSentSig = sig;
@@ -1203,6 +1732,7 @@ function updateOnlineMultiplayer(dt) {
             uid: onlineState.user.id,
             name: onlineState.username || "Macho",
             loc: state.location,
+            farmOwnerId: myFarmOwnerId,
             x: px,
             y: py,
             z: pz,
@@ -1233,9 +1763,10 @@ function updateOnlineMultiplayer(dt) {
 
   const lerpAlpha = Math.min(1, 12 * dt);
   Object.values(onlineState.remotes).forEach((remote) => {
-    const sameMap = remote.loc === state.location;
-    remote.root.visible = sameMap;
-    if (!sameMap) return;
+    const vis = computeRemoteVisibilityAndOffset(remote);
+    remote.root.visible = vis.visible;
+    if (!vis.visible) return;
+    remote.targetPos.set(remote.rawX + vis.xOff, remote.rawY, remote.rawZ);
 
     const prevX = remote.root.position.x;
     const prevZ = remote.root.position.z;
@@ -1283,18 +1814,6 @@ function updateOnlineMultiplayer(dt) {
   if (isOnlineClient()) {
     const bt = onlineState.remoteBossTargets;
     const bAlpha = Math.min(1, 10 * dt);
-    if (bt.jaguar && state.location === "yard" && typeof jaguarEntity !== "undefined" && jaguarEntity && state.jaguar.active) {
-      jaguarEntity.mesh.position.x = THREE.MathUtils.lerp(jaguarEntity.mesh.position.x, bt.jaguar.x, bAlpha);
-      jaguarEntity.mesh.position.y = THREE.MathUtils.lerp(jaguarEntity.mesh.position.y, bt.jaguar.y, bAlpha);
-      jaguarEntity.mesh.position.z = THREE.MathUtils.lerp(jaguarEntity.mesh.position.z, bt.jaguar.z, bAlpha);
-      jaguarEntity.mesh.rotation.y = lerpAngleShortest(jaguarEntity.mesh.rotation.y, bt.jaguar.yaw, bAlpha);
-    }
-    if (bt.alligator && state.location === "yard" && typeof alligatorEntity !== "undefined" && alligatorEntity && alligatorEntity.alive) {
-      alligatorEntity.mesh.position.x = THREE.MathUtils.lerp(alligatorEntity.mesh.position.x, bt.alligator.x, bAlpha);
-      alligatorEntity.mesh.position.y = THREE.MathUtils.lerp(alligatorEntity.mesh.position.y, bt.alligator.y, bAlpha);
-      alligatorEntity.mesh.position.z = THREE.MathUtils.lerp(alligatorEntity.mesh.position.z, bt.alligator.z, bAlpha);
-      alligatorEntity.mesh.rotation.y = lerpAngleShortest(alligatorEntity.mesh.rotation.y, bt.alligator.yaw, bAlpha);
-    }
     if (bt.filipe && state.location === "etec" && typeof filipeEntity !== "undefined" && filipeEntity && filipeEntity.bossMode) {
       filipeEntity.mesh.position.x = THREE.MathUtils.lerp(filipeEntity.mesh.position.x, bt.filipe.x, bAlpha);
       filipeEntity.mesh.position.y = THREE.MathUtils.lerp(filipeEntity.mesh.position.y, bt.filipe.y, bAlpha);
@@ -1311,19 +1830,18 @@ function updateOnlineMultiplayer(dt) {
 }
 
 // ============================================================================
-// UI DE LOGIN, MODAL ONLINE, ARENA PVP & RANKING DE KILLS
+// UI: LOGIN, LISTA DE SERVIDORES C/ SENHA, TABELA JOGADORES & RANKINGS SEPARADOS
 // ============================================================================
 function updateOnlineHudBadge() {
   const btn = document.getElementById("onlineHudBtn");
   const lbl = document.getElementById("onlineHudLabel");
   if (!btn || !lbl) return;
-  if (isOnlineMode()) {
+  if (isOnlineInServer()) {
     const count = Math.max(1, Object.keys(onlineState.presenceMap).length);
-    if (state.location === "pvp_arena") {
-      lbl.textContent = `⚔️ PvP (${count})`;
-    } else {
-      lbl.textContent = `${onlineState.isHost ? "👑 " : ""}Online (${count})`;
-    }
+    lbl.textContent = state.location === "pvp_arena" ? `⚔️ PvP (${count})` : `${onlineState.isHost ? "👑 " : ""}Online (${count})`;
+    btn.classList.add("online-active");
+  } else if (isOnlineMode()) {
+    lbl.textContent = "Servidores";
     btn.classList.add("online-active");
   } else {
     lbl.textContent = "Offline";
@@ -1331,76 +1849,173 @@ function updateOnlineHudBadge() {
   }
 }
 
+async function renderServerListUI() {
+  const listEl = document.getElementById("onlineServersList");
+  if (!listEl) return;
+  listEl.innerHTML = `<div class="row-sub">Buscando servidores online...</div>`;
+  const servers = await fetchOnlineServers();
+  if (!servers.length) {
+    listEl.innerHTML = `<div class="row-sub">Nenhum servidor online agora. Crie o primeiro abaixo com sua senha!</div>`;
+    return;
+  }
+  listEl.innerHTML = servers
+    .map((s) => {
+      const isCurrent = isOnlineInServer() && onlineState.serverId === s.id;
+      return `<div class="online-row server-row ${isCurrent ? "top-rank" : ""}">
+        <div>
+          <strong>🟢 ${escHtml(s.name)}</strong> <span class="rank-sub">• Host: ${escHtml(s.host_name)} • 👥 ${s.player_count || 1}/${s.max_players || 20}</span>
+        </div>
+        ${
+          isCurrent
+            ? `<span class="online-loc-pill">Conectado</span>`
+            : `<button class="mini-btn green join-srv-btn" type="button" data-srv-id="${escHtml(s.id)}" data-srv-name="${escHtml(s.name)}">🔒 Entrar</button>`
+        }
+      </div>`;
+    })
+    .join("");
+
+  listEl.querySelectorAll(".join-srv-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const srvId = btn.getAttribute("data-srv-id");
+      const srvName = btn.getAttribute("data-srv-name");
+      const pwdInp = document.getElementById("onlineJoinPassInput");
+      let pwd = pwdInp ? pwdInp.value.trim() : "";
+      if (!pwd) {
+        pwd = window.prompt(`🔒 Digite a senha do servidor "${srvName}":`) || "";
+      }
+      if (!pwd) return;
+      const res = await joinProtectedServer(srvId, pwd);
+      if (!res.ok) {
+        showToast("🔒", "ACESSO NEGADO", res.error);
+      } else {
+        if (pwdInp) pwdInp.value = "";
+        showToast("📡", "CONECTADO!", `Você entrou no servidor "${srvName}"!`);
+        renderOnlineModalContent();
+      }
+    });
+  });
+}
+
 async function renderOnlineModalContent() {
   const statusEl = document.getElementById("onlineModalStatus");
-  const playersEl = document.getElementById("onlinePlayersList");
-  const rankingEl = document.getElementById("onlineRankingList");
-  const roomInput = document.getElementById("onlineRoomSwitchInput");
+  const playersEl = document.getElementById("onlinePlayersTableBody");
+  const killsEl = document.getElementById("onlineKillsRankingList");
+  const moneyEl = document.getElementById("onlineMoneyRankingList");
   const loginSwitchBtn = document.getElementById("onlineOpenAuthBtn");
   const logoutBtn = document.getElementById("onlineLogoutBtn");
   const pvpBtn = document.getElementById("onlinePvpArenaBtn");
   const pvpStatsEl = document.getElementById("onlineMyPvpStats");
   if (!statusEl) return;
 
-  if (roomInput && document.activeElement !== roomInput) {
-    roomInput.value = onlineState.room;
-  }
-
   if (pvpBtn) {
     if (state.location === "pvp_arena") {
-      pvpBtn.textContent = "🏡 Sair da Arena PvP (Voltar p/ Sítio)";
+      pvpBtn.textContent =
+        onlineState.pvpExitCountdown > 0
+          ? `⏳ Saindo da Arena em ${Math.ceil(onlineState.pvpExitCountdown)}s...`
+          : "🏡 Sair da Arena PvP (Delay 20s)";
       pvpBtn.classList.remove("pvp-cta-btn");
     } else {
-      pvpBtn.textContent = "⚔️ Ir para a Arena PvP (+R$ 250 / Kill)";
+      pvpBtn.textContent = "⚔️ Ir para a Grande Arena PvP (+R$ 250 / Kill)";
       pvpBtn.classList.add("pvp-cta-btn");
     }
   }
 
   if (isOnlineMode()) {
-    const count = Math.max(1, Object.keys(onlineState.presenceMap).length);
-    statusEl.innerHTML = `Logado como <strong>${onlineState.username}</strong> • Sala <strong>${onlineState.room}</strong> • ${count} jogador(es) • ${onlineState.isHost ? "<strong>👑 Host da Sala</strong>" : "Conectado ao Host"}`;
+    const count = isOnlineInServer() ? Math.max(1, Object.keys(onlineState.presenceMap).length) : 0;
+    const srvInfo = isOnlineInServer()
+      ? `Servidor: <strong>${escHtml(onlineState.serverName)}</strong> (${count}/20) • ${onlineState.isHost ? "👑 Host" : "Jogador"}`
+      : `<strong>Nenhum servidor selecionado</strong> — escolha ou crie um servidor com senha abaixo!`;
+    statusEl.innerHTML = `Logado como <strong>${escHtml(onlineState.username)}</strong> • ${srvInfo}`;
     if (pvpStatsEl) {
       pvpStatsEl.classList.remove("hidden");
-      pvpStatsEl.innerHTML = `<span>⚔️ Suas Kills: <strong>${onlineState.pvpKills}</strong></span><span>💀 Mortes: <strong>${onlineState.pvpDeaths}</strong></span><span>💰 Prêmios: <strong>${formatBRL(onlineState.pvpPrizeMoney)}</strong></span>`;
+      pvpStatsEl.innerHTML = `<span>⚔️ Suas Kills: <strong>${onlineState.pvpKills}</strong></span><span>💀 Mortes: <strong>${onlineState.pvpDeaths}</strong></span><span>💰 Prêmios PvP: <strong>${formatBRL(onlineState.pvpPrizeMoney)}</strong></span><span>📅 Seu Dia: <strong>${state.day}</strong></span>`;
     }
     if (loginSwitchBtn) loginSwitchBtn.classList.add("hidden");
     if (logoutBtn) logoutBtn.classList.remove("hidden");
-
-    if (playersEl) {
-      const items = Object.entries(onlineState.presenceMap).map(([uid, info]) => {
-        const isMe = uid === onlineState.user.id;
-        const isH = uid === onlineState.hostUserId;
-        const loc = isMe ? state.location : (onlineState.remotes[uid] && onlineState.remotes[uid].loc) || "yard";
-        const locName = (typeof LOCATION_LABELS !== "undefined" && LOCATION_LABELS[loc]) || loc;
-        return `<div class="online-row"><span>${isH ? "👑 " : "👤 "}<strong>${String(info.username).replace(/[<>&"]/g, "")}</strong>${isMe ? " (Você)" : ""}</span><span class="online-loc-pill">${locName}</span></div>`;
-      });
-      playersEl.innerHTML = items.length ? items.join("") : `<div class="row-sub">Só você na sala por enquanto. Passe o código "${onlineState.room}" pros amigos!</div>`;
-    }
   } else {
-    statusEl.innerHTML = `Você está no <strong>Modo Offline</strong>. Faça login para jogar com amigos e lutar na <strong>Arena PvP</strong>!`;
+    statusEl.innerHTML = `Você está no <strong>Modo Offline</strong>. Faça login para entrar em servidores com senha, visitar fazendas e jogar na Arena PvP!`;
     if (pvpStatsEl) pvpStatsEl.classList.add("hidden");
     if (loginSwitchBtn) loginSwitchBtn.classList.remove("hidden");
     if (logoutBtn) logoutBtn.classList.add("hidden");
-    if (playersEl) playersEl.innerHTML = `<div class="row-sub">Entre no Modo Online para ver amigos na sala.</div>`;
   }
 
-  if (rankingEl) {
-    rankingEl.innerHTML = `<div class="row-sub">Carregando ranking de kills...</div>`;
-    const rows = await fetchPvpRanking();
-    if (!rows.length) {
-      rankingEl.innerHTML = `<div class="row-sub">Nenhuma kill registrada ainda. Entre na Arena PvP e inaugure o ranking!</div>`;
+  // Lista de servidores online
+  renderServerListUI();
+
+  // Tabela de Jogadores Online (Nome | Local | Dia | Dinheiro | Ação Pedir Visita)
+  if (playersEl) {
+    if (!isOnlineInServer()) {
+      playersEl.innerHTML = `<tr><td colspan="5" class="online-empty-cell">Entre em um servidor com senha para ver os jogadores online.</td></tr>`;
     } else {
-      rankingEl.innerHTML = rows
-        .map((r, i) => {
-          const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
-          const name = String(r.username || "Macho").replace(/[<>&"]/g, "");
-          const kills = Number(r.kills) || 0;
-          const deaths = Number(r.deaths) || 0;
-          const prize = typeof formatBRL === "function" ? formatBRL(Number(r.prize_money) || 0) : `R$ ${r.prize_money || 0}`;
-          return `<div class="online-row rank-row ${i < 3 ? "top-rank" : ""}"><span><strong class="rank-pos">${medal}</strong> <strong>${name}</strong> <small class="rank-sub">(${deaths} 💀 • ${prize})</small></span><span class="kills-pill">⚔️ ${kills} ${kills === 1 ? "kill" : "kills"}</span></div>`;
-        })
-        .join("");
+      const entries = Object.entries(onlineState.presenceMap);
+      if (!entries.length) {
+        playersEl.innerHTML = `<tr><td colspan="5" class="online-empty-cell">Nenhum jogador listado ainda.</td></tr>`;
+      } else {
+        playersEl.innerHTML = entries
+          .map(([uid, info]) => {
+            const isMe = uid === onlineState.user.id;
+            const isH = uid === onlineState.hostUserId;
+            const loc = isMe ? state.location : (onlineState.remotes[uid] && onlineState.remotes[uid].loc) || info.loc || "yard";
+            const locName = (typeof LOCATION_LABELS !== "undefined" && LOCATION_LABELS[loc]) || loc;
+            const pDay = isMe ? state.day : Number(info.day) || 1;
+            const pMoney = isMe ? state.money : Number(info.money) || 40;
+            const hasPerm = !!onlineState.neighborFarms[uid];
+            const actionHtml = isMe
+              ? onlineState.visitingFarmOwnerId
+                ? `<button class="mini-btn return-home-btn" type="button">🏡 Meu Sítio</button>`
+                : `<span class="rank-sub">Você</span>`
+              : `<button class="mini-btn green visit-farm-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}">${hasPerm ? "🏡 Entrar Sítio" : "🔑 Pedir Sítio"}</button>`;
+            return `<tr>
+              <td><strong>${isH ? "👑 " : ""}${escHtml(info.username)}</strong></td>
+              <td><span class="online-loc-pill">${escHtml(locName)}</span></td>
+              <td><strong>Dia ${pDay}</strong></td>
+              <td><strong>${typeof formatBRL === "function" ? formatBRL(pMoney) : "R$ " + pMoney}</strong></td>
+              <td>${actionHtml}</td>
+            </tr>`;
+          })
+          .join("");
+
+        playersEl.querySelectorAll(".visit-farm-btn").forEach((b) => {
+          b.addEventListener("click", () => requestFarmVisit(b.getAttribute("data-uid"), b.getAttribute("data-name")));
+        });
+        playersEl.querySelectorAll(".return-home-btn").forEach((b) => {
+          b.addEventListener("click", () => {
+            closeOnlineModal();
+            leaveNeighborFarm();
+          });
+        });
+      }
     }
+  }
+
+  // Ranking SEPARADO 1: Kills (PvP)
+  if (killsEl) {
+    killsEl.innerHTML = `<div class="row-sub">Carregando ranking de kills...</div>`;
+    const kRows = await fetchKillsRanking();
+    killsEl.innerHTML = !kRows.length
+      ? `<div class="row-sub">Nenhuma kill registrada ainda.</div>`
+      : kRows
+          .map((r, i) => {
+            const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
+            const prize = typeof formatBRL === "function" ? formatBRL(Number(r.prize_money) || 0) : `R$ ${r.prize_money || 0}`;
+            return `<div class="online-row rank-row ${i < 3 ? "top-rank" : ""}"><span><strong class="rank-pos">${medal}</strong> <strong>${escHtml(r.username)}</strong> <small class="rank-sub">(${r.deaths || 0} 💀 • Prêmio ${prize})</small></span><span class="kills-pill">⚔️ ${r.kills || 0}</span></div>`;
+          })
+          .join("");
+  }
+
+  // Ranking SEPARADO 2: Dinheiro
+  if (moneyEl) {
+    moneyEl.innerHTML = `<div class="row-sub">Carregando ranking de dinheiro...</div>`;
+    const mRows = await fetchMoneyRanking();
+    moneyEl.innerHTML = !mRows.length
+      ? `<div class="row-sub">Nenhum jogador no ranking ainda.</div>`
+      : mRows
+          .map((r, i) => {
+            const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
+            const moneyStr = typeof formatBRL === "function" ? formatBRL(Number(r.money) || 0) : `R$ ${r.money || 0}`;
+            return `<div class="online-row rank-row ${i < 3 ? "top-rank" : ""}"><span><strong class="rank-pos">${medal}</strong> <strong>${escHtml(r.username)}</strong> <small class="rank-sub">(Dia ${r.day || 1})</small></span><span class="money-pill-rank">💰 ${moneyStr}</span></div>`;
+          })
+          .join("");
   }
 }
 
@@ -1444,37 +2059,33 @@ function hideAuthModalAndShowStart() {
   }
 }
 
-async function finishOnlineLogin(user, preferredUsername, roomName) {
+async function finishOnlineLogin(user, preferredUsername) {
   onlineState.user = user;
   onlineState.enabled = true;
-  onlineState.room = sanitizeRoomName(roomName || ONLINE_DEFAULT_ROOM);
-  await loadOrInitPvpStats(user, preferredUsername);
-  await connectOnlineRoom(onlineState.room);
+  await loadOrInitOnlineProfile(user, preferredUsername);
   updateOnlineHudBadge();
   setAuthMessage("");
   if (typeof saveInfoLine !== "undefined" && saveInfoLine) {
-    saveInfoLine.textContent = `🌐 Online como ${onlineState.username} (Sala: ${onlineState.room}) • Progresso salvo localmente no navegador.`;
+    saveInfoLine.textContent = `🌐 Online como ${onlineState.username} • Abra o Menu Online (🌐) no jogo para escolher/criar um servidor com senha!`;
   }
   hideAuthModalAndShowStart();
   if (typeof showToast === "function") {
-    showToast("🌐", `ONLINE COMO ${onlineState.username.toUpperCase()}`, `Sala: ${onlineState.room} • Arena PvP liberada no Menu Online!`);
+    showToast("🌐", `ONLINE COMO ${onlineState.username.toUpperCase()}`, "Clique em 🌐 Online no topo para escolher um servidor com senha ou ir à Arena PvP!");
   }
 }
 
 async function handleAuthSubmit(mode) {
   const sb = getSupabaseClient();
   if (!sb) {
-    setAuthMessage("SDK do Supabase indisponível. Use Jogar Offline.", true);
+    setAuthMessage("SDK do Supabase indisponível. Use Continuar Offline.", true);
     return;
   }
   const userInp = document.getElementById("authUsernameInput");
   const emailInp = document.getElementById("authEmailInput");
   const passInp = document.getElementById("authPasswordInput");
-  const roomInp = document.getElementById("authRoomInput");
 
   const username = String(userInp ? userInp.value : "").trim();
   const password = String(passInp ? passInp.value : "");
-  const room = sanitizeRoomName(roomInp ? roomInp.value : ONLINE_DEFAULT_ROOM);
   const email = resolveAuthEmail(username, emailInp ? emailInp.value : "");
 
   if (!username || username.length < 2) {
@@ -1494,11 +2105,7 @@ async function handleAuthSubmit(mode) {
 
   try {
     if (mode === "signup") {
-      const { data, error } = await sb.auth.signUp({
-        email,
-        password,
-        options: { data: { username } },
-      });
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { username } } });
       if (error) {
         setAuthMessage(`Erro ao cadastrar: ${error.message}`, true);
         return;
@@ -1509,17 +2116,17 @@ async function handleAuthSubmit(mode) {
           setAuthMessage("Conta criada! Clique em Entrar Online.", false);
           return;
         }
-        await finishOnlineLogin(loginRes.data.user, username, room);
+        await finishOnlineLogin(loginRes.data.user, username);
         return;
       }
-      await finishOnlineLogin(data.user, username, room);
+      await finishOnlineLogin(data.user, username);
     } else {
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
       if (error || !data.user) {
         setAuthMessage("Usuário/e-mail ou senha incorretos.", true);
         return;
       }
-      await finishOnlineLogin(data.user, username, room);
+      await finishOnlineLogin(data.user, username);
     }
   } catch (err) {
     setAuthMessage(`Falha de conexão: ${err.message || err}`, true);
@@ -1527,8 +2134,7 @@ async function handleAuthSubmit(mode) {
 }
 
 async function logoutToOffline() {
-  if (state.location === "pvp_arena") leavePvpArena();
-  await disconnectOnlineRoom();
+  await disconnectOnlineServer();
   const sb = getSupabaseClient();
   if (sb) {
     try {
@@ -1548,56 +2154,64 @@ async function logoutToOffline() {
 }
 
 function bindOnlineUI() {
-  const loginBtn = document.getElementById("authLoginBtn");
-  const signupBtn = document.getElementById("authSignupBtn");
-  const offlineBtn = document.getElementById("authOfflineBtn");
-  const onlineHudBtn = document.getElementById("onlineHudBtn");
-  const closeOnlineBtn = document.getElementById("closeOnlineModalBtn");
-  const switchRoomBtn = document.getElementById("onlineSwitchRoomBtn");
-  const openAuthBtn = document.getElementById("onlineOpenAuthBtn");
-  const logoutBtn = document.getElementById("onlineLogoutBtn");
-  const startOnlineSwitchBtn = document.getElementById("startOnlineSwitchBtn");
-  const pvpArenaBtn = document.getElementById("onlinePvpArenaBtn");
-
-  if (loginBtn) loginBtn.addEventListener("click", () => handleAuthSubmit("login"));
-  if (signupBtn) signupBtn.addEventListener("click", () => handleAuthSubmit("signup"));
-  if (offlineBtn) {
-    offlineBtn.addEventListener("click", () => {
+  const byId = (id) => document.getElementById(id);
+  if (byId("authLoginBtn")) byId("authLoginBtn").addEventListener("click", () => handleAuthSubmit("login"));
+  if (byId("authSignupBtn")) byId("authSignupBtn").addEventListener("click", () => handleAuthSubmit("signup"));
+  if (byId("authOfflineBtn")) {
+    byId("authOfflineBtn").addEventListener("click", () => {
       onlineState.enabled = false;
       updateOnlineHudBadge();
       hideAuthModalAndShowStart();
     });
   }
-  if (startOnlineSwitchBtn) startOnlineSwitchBtn.addEventListener("click", showAuthModal);
-  if (onlineHudBtn) onlineHudBtn.addEventListener("click", openOnlineModal);
-  if (closeOnlineBtn) closeOnlineBtn.addEventListener("click", closeOnlineModal);
-  if (pvpArenaBtn) {
-    pvpArenaBtn.addEventListener("click", () => {
-      if (state.location === "pvp_arena") leavePvpArena();
+  if (byId("startOnlineSwitchBtn")) byId("startOnlineSwitchBtn").addEventListener("click", showAuthModal);
+  if (byId("onlineHudBtn")) byId("onlineHudBtn").addEventListener("click", openOnlineModal);
+  if (byId("closeOnlineModalBtn")) byId("closeOnlineModalBtn").addEventListener("click", closeOnlineModal);
+  if (byId("onlineRefreshServersBtn")) byId("onlineRefreshServersBtn").addEventListener("click", renderServerListUI);
+
+  if (byId("onlineCreateServerBtn")) {
+    byId("onlineCreateServerBtn").addEventListener("click", async () => {
+      const nameInp = byId("onlineNewServerName");
+      const passInp = byId("onlineNewServerPass");
+      const res = await createAndJoinServer(nameInp ? nameInp.value : "", passInp ? passInp.value : "");
+      if (!res.ok) {
+        showToast("🔒", "ERRO NO SERVIDOR", res.error);
+      } else {
+        if (nameInp) nameInp.value = "";
+        if (passInp) passInp.value = "";
+        showToast("🟢", "SERVIDOR CRIADO!", `Servidor "${onlineState.serverName}" online com senha!`);
+        renderOnlineModalContent();
+      }
+    });
+  }
+
+  if (byId("onlinePvpArenaBtn")) {
+    byId("onlinePvpArenaBtn").addEventListener("click", () => {
+      if (state.location === "pvp_arena") requestLeavePvpArena();
       else enterPvpArena();
     });
   }
-  if (switchRoomBtn) {
-    switchRoomBtn.addEventListener("click", async () => {
-      const inp = document.getElementById("onlineRoomSwitchInput");
-      if (!isOnlineMode()) {
-        showToast("🌐", "FAÇA LOGIN", "Entre no Modo Online para trocar de sala!");
-        return;
-      }
-      await connectOnlineRoom(inp ? inp.value : ONLINE_DEFAULT_ROOM);
-      renderOnlineModalContent();
-      showToast("📡", "SALA ALTERADA", `Você entrou na sala: ${onlineState.room}`);
-    });
+
+  if (byId("pvpExitCancelBtn")) {
+    byId("pvpExitCancelBtn").addEventListener("click", () => cancelLeavePvpArena("Você decidiu continuar lutando na Arena PvP!"));
   }
-  if (openAuthBtn) {
-    openAuthBtn.addEventListener("click", () => {
+
+  if (byId("visitFarmReturnBtn")) {
+    byId("visitFarmReturnBtn").addEventListener("click", leaveNeighborFarm);
+  }
+
+  if (byId("farmVisitAllowBtn")) byId("farmVisitAllowBtn").addEventListener("click", () => respondFarmVisit(true));
+  if (byId("farmVisitDenyBtn")) byId("farmVisitDenyBtn").addEventListener("click", () => respondFarmVisit(false));
+
+  if (byId("onlineOpenAuthBtn")) {
+    byId("onlineOpenAuthBtn").addEventListener("click", () => {
       closeOnlineModal();
       state.mode = "start";
       if (typeof hud !== "undefined" && hud) hud.classList.add("hidden");
       showAuthModal();
     });
   }
-  if (logoutBtn) logoutBtn.addEventListener("click", logoutToOffline);
+  if (byId("onlineLogoutBtn")) byId("onlineLogoutBtn").addEventListener("click", logoutToOffline);
 }
 
 async function initOnlineSystem() {
@@ -1613,7 +2227,7 @@ async function initOnlineSystem() {
   try {
     const { data } = await sb.auth.getSession();
     if (data && data.session && data.session.user) {
-      await finishOnlineLogin(data.session.user, "", ONLINE_DEFAULT_ROOM);
+      await finishOnlineLogin(data.session.user, "");
       return;
     }
   } catch (err) {

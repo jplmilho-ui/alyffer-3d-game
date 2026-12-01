@@ -119,7 +119,7 @@ function updateMinimap(dt, force = false) {
   } else if (loc === "etec_inside") {
     minX = -21; maxX = 21; minZ = -37; maxZ = 67;
   } else if (loc === "pvp_arena") {
-    minX = -24; maxX = 24; minZ = -24; maxZ = 24;
+    minX = -38; maxX = 38; minZ = -38; maxZ = 38;
   }
 
   const pad = 8;
@@ -262,9 +262,10 @@ function updateMinimap(dt, force = false) {
       drawDot(basementClones[i].pos.x, basementClones[i].pos.z, 2.5, "#facc15");
     }
   } else if (loc === "pvp_arena") {
-    drawRect(0, 0, 44, 44, "#9c7045");
+    drawRect(0, 0, 74, 74, "#9c7045");
+    drawRect(0, 0, 13, 13, "#7b4e29"); // Palco central elevado
     if (typeof pvpArenaObstacles !== "undefined") {
-      pvpArenaObstacles.forEach((o) => drawRect((o.minX + o.maxX) * 0.5, (o.minZ + o.maxZ) * 0.5, o.maxX - o.minX, o.maxZ - o.minZ, "#5c371c"));
+      pvpArenaObstacles.forEach((o) => drawRect((o.minX + o.maxX) * 0.5, (o.minZ + o.maxZ) * 0.5, o.maxX - o.minX, o.maxZ - o.minZ, "#543218"));
     }
     if (typeof PVP_EXIT_POS !== "undefined") drawDot(PVP_EXIT_POS.x, PVP_EXIT_POS.z, 3.8, "#4ade80", "#ffffff");
   }

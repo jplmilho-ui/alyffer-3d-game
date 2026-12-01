@@ -259,6 +259,17 @@ function updateGame(dt) {
     let maxZ = 64.0;
     let activeObstacles = obstacles;
 
+    if (state.location === "yard" && typeof getActiveYardBoundsForPlayer === "function") {
+      const nb = getActiveYardBoundsForPlayer();
+      if (nb) {
+        minX = nb.minX;
+        maxX = nb.maxX;
+        minZ = nb.minZ;
+        maxZ = nb.maxZ;
+        activeObstacles = [];
+      }
+    }
+
     if (state.location === "room") {
       minX = -9.4;
       maxX = 9.4;
@@ -367,10 +378,10 @@ function updateGame(dt) {
   // Empurrão aéreo no jogador ao levar explosão de Bomba Caseira!
   if (player.blastTimer > 0) {
     player.blastTimer = Math.max(0, player.blastTimer - dt);
-    const bMinX = state.location === "room" ? -9.4 : state.location === "basement" ? -10.4 : state.location === "etec_inside" ? -19.4 : state.location === "pvp_arena" ? -21.2 : state.location === "terminal" ? -38.0 : state.location === "etec" ? -46.5 : -66.0;
-    const bMaxX = state.location === "room" ? 9.4 : state.location === "basement" ? 10.4 : state.location === "etec_inside" ? 19.4 : state.location === "pvp_arena" ? 21.2 : state.location === "terminal" ? 21.2 : state.location === "etec" ? 94.2 : 76.0;
-    const bMinZ = state.location === "room" ? -7.4 : state.location === "basement" ? -8.4 : state.location === "etec_inside" ? -35.3 : state.location === "pvp_arena" ? -21.2 : state.location === "terminal" ? -26.6 : state.location === "etec" ? -28.2 : -36.0;
-    const bMaxZ = state.location === "room" ? 7.4 : state.location === "basement" ? 8.4 : state.location === "etec_inside" ? 65.3 : state.location === "pvp_arena" ? 21.2 : state.location === "terminal" ? 24.0 : state.location === "etec" ? 76.6 : 64.0;
+    const bMinX = state.location === "room" ? -9.4 : state.location === "basement" ? -10.4 : state.location === "etec_inside" ? -19.4 : state.location === "pvp_arena" ? -36.2 : state.location === "terminal" ? -38.0 : state.location === "etec" ? -46.5 : -66.0;
+    const bMaxX = state.location === "room" ? 9.4 : state.location === "basement" ? 10.4 : state.location === "etec_inside" ? 19.4 : state.location === "pvp_arena" ? 36.2 : state.location === "terminal" ? 21.2 : state.location === "etec" ? 94.2 : 76.0;
+    const bMinZ = state.location === "room" ? -7.4 : state.location === "basement" ? -8.4 : state.location === "etec_inside" ? -35.3 : state.location === "pvp_arena" ? -36.2 : state.location === "terminal" ? -26.6 : state.location === "etec" ? -28.2 : -36.0;
+    const bMaxZ = state.location === "room" ? 7.4 : state.location === "basement" ? 8.4 : state.location === "etec_inside" ? 65.3 : state.location === "pvp_arena" ? 36.2 : state.location === "terminal" ? 24.0 : state.location === "etec" ? 76.6 : 64.0;
     const bObs = state.location === "room" ? interiorObstacles : state.location === "basement" ? basementObstacles : state.location === "etec_inside" ? etecInsideObstacles : state.location === "pvp_arena" ? (typeof pvpArenaObstacles !== "undefined" ? pvpArenaObstacles : []) : state.location === "terminal" ? terminalObstacles : state.location === "etec" ? etecObstacles : obstacles;
     player.pos.x = THREE.MathUtils.clamp(player.pos.x + player.blastVx * dt, bMinX, bMaxX);
     player.pos.z = THREE.MathUtils.clamp(player.pos.z + player.blastVz * dt, bMinZ, bMaxZ);
@@ -1283,8 +1294,8 @@ function updateGame(dt) {
     }
 
 
-    // Jacaré 3D no Lago de Pau Arcado: patrulha na água e ataca o jogador quando chega perto!
-    if (alligatorEntity && (typeof isOnlineClient !== "function" || !isOnlineClient())) {
+    // Jacaré 3D no Lago de Pau Arcado: patrulha na água e ataca o jogador quando chega perto! (Sítio privado!)
+    if (alligatorEntity) {
       const g = alligatorEntity;
       if (!g.alive) {
         if (state.alligatorDefeated) {
@@ -1496,10 +1507,8 @@ function updateGame(dt) {
       }
     }
 
-    // Evento Aleatório: Onça Pintada no Quintal! (Em salas online, apenas o Host roda a IA/spawn)
-    if (typeof isOnlineClient === "function" && isOnlineClient()) {
-      // Estado e posição da Onça sincronizados pelo Host da sala
-    } else if (state.jaguarDefeated && jaguarEntity) {
+    // Evento Aleatório: Onça Pintada no Quintal! (Sítio privado por jogador!)
+    if (state.jaguarDefeated && jaguarEntity) {
       jaguarEntity.mesh.visible = true;
       state.jaguarDownTimer -= dt;
       if (state.jaguarDownTimer <= 0) {
