@@ -2,9 +2,9 @@
 const scene = new THREE.Scene();
 const skyColor = new THREE.Color(0x87ceeb);
 scene.background = skyColor;
-scene.fog = new THREE.FogExp2(0x9fd8e8, 0.0055);
+scene.fog = new THREE.FogExp2(0x9fd8e8, 0.0022);
 
-const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.28, 360);
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.28, 1200);
 
 function getResponsiveFov(aspect) {
   return aspect < 1 ? THREE.MathUtils.clamp(55 / Math.pow(Math.max(0.45, aspect), 0.42), 55, 76) : 55;

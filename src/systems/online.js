@@ -19,7 +19,8 @@ const PVP_BASE_PRIZE = 250;
 const PVP_STREAK_BONUS = 50;
 const PVP_EXIT_DELAY_SEC = 5;
 const MAX_NEIGHBOR_FARMS = 20;
-const NEIGHBOR_FARM_SPACING = 112;
+const NEIGHBOR_ISLAND_HALF_W = 58;
+const NEIGHBOR_BRIDGE_LEN = 40;
 const SHARED_ONLINE_LOCS = new Set(["etec", "etec_inside", "terminal", "pvp_arena"]);
 
 let sbClient = null;
@@ -355,74 +356,216 @@ function buildFarmVisitSnapshot() {
   };
 }
 
+function getIslandSlotXOffset(slotIndex) {
+  const s = Math.max(1, Math.floor(slotIndex || 1));
+  if (s % 2 === 1) {
+    const k = (s - 1) / 2;
+    return 186 + k * 156; // Direita (+X): +186, +342, +498...
+  }
+  const k = s / 2 - 1;
+  return -178 - k * 156; // Esquerda (-X): -178, -334, -490...
+}
+
 function getNeighborFarmXOffset(ownerUid) {
   if (!ownerUid || (onlineState.user && ownerUid === onlineState.user.id)) return 0;
   const nf = onlineState.neighborFarms[ownerUid];
   return nf ? nf.xOffset : 0;
 }
 
-function getActiveYardBoundsForPlayer() {
-  if (onlineState.visitingFarmOwnerId && onlineState.neighborFarms[onlineState.visitingFarmOwnerId]) {
-    const cx = onlineState.neighborFarms[onlineState.visitingFarmOwnerId].xOffset;
-    return { minX: cx - 44, maxX: cx + 44, minZ: -32, maxZ: 34 };
+function getAllYardIslandBounds() {
+  let minX = -79.0;
+  let maxX = 87.0;
+  Object.values(onlineState.neighborFarms).forEach((nf) => {
+    if (!nf) return;
+    minX = Math.min(minX, nf.xOffset - (NEIGHBOR_ISLAND_HALF_W - 1.5));
+    maxX = Math.max(maxX, nf.xOffset + (NEIGHBOR_ISLAND_HALF_W - 1.5));
+  });
+  return { minX, maxX, minZ: -42.0, maxZ: 64.0 };
+}
+
+function clampPlayerToIslandWalkable(x, z) {
+  // 1) Dentro da ilha principal (seu Sítio: x = -79..+87)
+  if (x >= -79.0 && x <= 87.0) {
+    return { x, z: THREE.MathUtils.clamp(z, -36.0, 64.0), onMain: true, islandOwner: null };
   }
-  return null;
+  // 2) Dentro de alguma ilha vizinha carregada
+  const neighbors = Object.values(onlineState.neighborFarms);
+  for (let i = 0; i < neighbors.length; i++) {
+    const nf = neighbors[i];
+    if (x >= nf.xOffset - 56.5 && x <= nf.xOffset + 56.5) {
+      return { x, z: THREE.MathUtils.clamp(z, -42.0, 55.0), onMain: false, islandOwner: nf.ownerUid };
+    }
+  }
+  // 3) Em cima de uma ponte da Estrada do Garcia (z = 44.3..49.7) entre ilhas!
+  if (z >= 43.2 && z <= 50.8) {
+    return { x, z: THREE.MathUtils.clamp(z, 44.4, 49.6), onMain: false, islandOwner: onlineState.visitingFarmOwnerId };
+  }
+  // 4) Fora de ponte sobre o mar -> segura na borda da ilha mais próxima
+  let bestX = THREE.MathUtils.clamp(x, -79.0, 87.0);
+  let bestDist = Math.abs(x - bestX);
+  for (let i = 0; i < neighbors.length; i++) {
+    const nf = neighbors[i];
+    const cx = THREE.MathUtils.clamp(x, nf.xOffset - 56.5, nf.xOffset + 56.5);
+    const d = Math.abs(x - cx);
+    if (d < bestDist) {
+      bestDist = d;
+      bestX = cx;
+    }
+  }
+  return { x: bestX, z: THREE.MathUtils.clamp(z, -42.0, 55.0), onMain: bestX >= -79 && bestX <= 87, islandOwner: onlineState.visitingFarmOwnerId };
+}
+
+function getActiveYardBoundsForPlayer() {
+  return getAllYardIslandBounds();
+}
+
+function syncVisitingIslandFromPlayerPos() {
+  if (state.location !== "yard" || !isOnlineInServer()) return;
+  const px = player.pos.x;
+  let newOwner = null;
+  if (px < -80 || px > 88) {
+    const found = Object.values(onlineState.neighborFarms).find((nf) => px >= nf.xOffset - 60 && px <= nf.xOffset + 60);
+    if (found) newOwner = found.ownerUid;
+    else newOwner = onlineState.visitingFarmOwnerId; // atravessando ponte
+  }
+  if (newOwner !== onlineState.visitingFarmOwnerId) {
+    onlineState.visitingFarmOwnerId = newOwner;
+    updateVisitFarmBanner();
+  }
+}
+
+function pickUniqueIslandRoofColor(ownerUid) {
+  const palette = [0xb54524, 0x1d4ed8, 0x7c3aed, 0x0f766e, 0xb45309, 0xbe123c, 0x15803d, 0x334155];
+  let hash = 0;
+  const s = String(ownerUid || "a");
+  for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
+  return palette[hash % palette.length];
 }
 
 function buildNeighborFarm3D(ownerUid, ownerName, slotIndex, snapshot) {
-  // Remove versão anterior se o dono atualizou
   if (onlineState.neighborFarms[ownerUid] && onlineState.neighborFarms[ownerUid].group) {
     const oldG = onlineState.neighborFarms[ownerUid].group;
     if (oldG.parent) oldG.parent.remove(oldG);
   }
 
-  // Alterna direita (+1, +2...) e esquerda (-1, -2...) ou fila limpa à direita lado a lado
-  const xOffset = slotIndex * NEIGHBOR_FARM_SPACING;
+  const xOffset = getIslandSlotXOffset(slotIndex);
+  const isRightSide = xOffset > 0;
   const grp = new THREE.Group();
   grp.position.set(xOffset, 0, 0);
 
-  // Chão gramado do sítio vizinho
-  const grass = new THREE.Mesh(
-    new THREE.PlaneGeometry(92, 74),
-    new THREE.MeshStandardMaterial({ color: 0x457c3a, roughness: 0.95 })
+  // 1) Base da Ilha Única (116m x 104m) com gramado vibrante + barranco de terra até a água (y=-1.6)
+  const islandTop = new THREE.Mesh(
+    new THREE.PlaneGeometry(116, 104),
+    new THREE.MeshStandardMaterial({ color: 0x4b8b3b, roughness: 0.94 })
   );
-  grass.rotation.x = -Math.PI / 2;
-  grass.position.set(0, 0.01, 0);
-  grass.receiveShadow = true;
-  grp.add(grass);
+  islandTop.rotation.x = -Math.PI / 2;
+  islandTop.position.set(0, 0.01, 6);
+  islandTop.receiveShadow = true;
+  grp.add(islandTop);
 
+  const cliffMat = new THREE.MeshStandardMaterial({ color: 0x6e4b2a, roughness: 0.94 });
+  const islandBase = new THREE.Mesh(new THREE.BoxGeometry(117, 2.2, 105), cliffMat);
+  islandBase.position.set(0, -1.11, 6);
+  grp.add(islandBase);
+
+  // Borda de areia / cascalho sutil ao redor da ilha
+  const sandRim = new THREE.Mesh(
+    new THREE.BoxGeometry(118.5, 0.45, 106.5),
+    new THREE.MeshStandardMaterial({ color: 0xd9c28e, roughness: 0.96 })
+  );
+  sandRim.position.set(0, -1.42, 6);
+  grp.add(sandRim);
+
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x9c6e44, roughness: 0.92 });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4427, roughness: 0.85 });
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xf2e4c6, roughness: 0.85 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0xa63e22, roughness: 0.78 });
+  const woodLightMat = new THREE.MeshStandardMaterial({ color: 0x9a6a3f, roughness: 0.8 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4e7cc, roughness: 0.85 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: pickUniqueIslandRoofColor(ownerUid), roughness: 0.74 });
   const soilMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.94 });
+  const lanternGlow = new THREE.MeshBasicMaterial({ color: 0xfef08a });
 
-  // Cercado do terreno vizinho
+  // 2) Estrada do Garcia cruzando toda a ilha (z = 44..50) + entrada para o sítio!
+  const islandRoad = new THREE.Mesh(new THREE.PlaneGeometry(116, 6.2), roadMat);
+  islandRoad.rotation.x = -Math.PI / 2;
+  islandRoad.position.set(0, 0.036, 47);
+  grp.add(islandRoad);
+
+  const entryRoad = new THREE.Mesh(new THREE.PlaneGeometry(6.0, 34), roadMat);
+  entryRoad.rotation.x = -Math.PI / 2;
+  entryRoad.position.set(0, 0.036, 28);
+  grp.add(entryRoad);
+
+  // 3) PONTE INTERLIGANDO ESTA ILHA À ILHA ANTERIOR (40m sobre o canal na Estrada do Garcia!)
+  const bridgeCenterLocalX = isRightSide ? -(NEIGHBOR_ISLAND_HALF_W + NEIGHBOR_BRIDGE_LEN / 2) : NEIGHBOR_ISLAND_HALF_W + NEIGHBOR_BRIDGE_LEN / 2;
+  const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(NEIGHBOR_BRIDGE_LEN + 2, 0.36, 6.6), woodLightMat);
+  bridgeDeck.position.set(bridgeCenterLocalX, -0.14, 47);
+  bridgeDeck.receiveShadow = true;
+  grp.add(bridgeDeck);
+
+  // Guarda-corpos e postes iluminados ao longo da ponte (dá p/ avistar de longe!)
+  [43.7, 50.3].forEach((rz) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(NEIGHBOR_BRIDGE_LEN + 1.5, 0.16, 0.2), woodMat);
+    rail.position.set(bridgeCenterLocalX, 0.95, rz);
+    grp.add(rail);
+  });
+  for (let bx = -16; bx <= 16; bx += 8) {
+    [43.7, 50.3].forEach((rz) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.2, 0.26), woodMat);
+      post.position.set(bridgeCenterLocalX + bx, 0.35, rz);
+      grp.add(post);
+      if (bx === -16 || bx === 0 || bx === 16) {
+        const tallPost = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.6, 0.22), woodMat);
+        tallPost.position.set(bridgeCenterLocalX + bx, 1.8, rz);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), lanternGlow);
+        lamp.position.set(bridgeCenterLocalX + bx, 3.7, rz);
+        grp.add(tallPost, lamp);
+      }
+    });
+  }
+
+  // 4) Cercado do sítio com porteira aberta p/ a estrada (z = +26)
   const addFence = (x, z, w, d) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.3, d), woodMat);
-    m.position.set(x, 0.65, z);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.25, d), woodMat);
+    m.position.set(x, 0.62, z);
     grp.add(m);
   };
-  addFence(0, -33, 88, 0.4);
-  addFence(0, 34, 88, 0.4);
-  addFence(-44, 0, 0.4, 67);
-  addFence(44, 0, 0.4, 67);
+  addFence(0, -34, 88, 0.45);
+  addFence(-25, 26, 38, 0.45);
+  addFence(25, 26, 38, 0.45);
+  addFence(-44, -4, 0.45, 60);
+  addFence(44, -4, 0.45, 60);
 
-  // Casa do Amigo no topo norte do sítio
-  const houseBody = new THREE.Mesh(new THREE.BoxGeometry(12, 5.2, 8.5), wallMat);
-  houseBody.position.set(0, 2.6, -21);
+  // 5) Casa estilizada + varanda + janelas + Torre d'Água alta (visível de longe!)
+  const houseBody = new THREE.Mesh(new THREE.BoxGeometry(13, 5.4, 9.0), wallMat);
+  houseBody.position.set(0, 2.7, -21);
   houseBody.castShadow = true;
-  const houseRoof = new THREE.Mesh(new THREE.ConeGeometry(9.2, 3.6, 4), roofMat);
+  const houseRoof = new THREE.Mesh(new THREE.ConeGeometry(10.2, 4.2, 4), roofMat);
   houseRoof.rotation.y = Math.PI / 4;
-  houseRoof.position.set(0, 7.0, -21);
-  const door = new THREE.Mesh(new THREE.BoxGeometry(1.8, 3.0, 0.25), woodMat);
-  door.position.set(0, 1.5, -16.65);
+  houseRoof.position.set(0, 7.4, -21);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.2, 0.25), woodMat);
+  door.position.set(0, 1.6, -16.45);
+  const winMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  [-3.8, 3.8].forEach((wx) => {
+    const w = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 0.2), winMat);
+    w.position.set(wx, 2.8, -16.45);
+    grp.add(w);
+  });
   grp.add(houseBody, houseRoof, door);
 
-  // Placa com Nome + Dia independente da fazenda do amigo!
+  // Torre / Caixa d'água alta na ilha (marco visual de longe!)
+  const towerLegs = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 8.5, 6), woodMat);
+  towerLegs.position.set(-28, 4.25, -22);
+  const waterTank = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 3.4, 12), roofMat);
+  waterTank.position.set(-28, 9.8, -22);
+  const beaconTop = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), lanternGlow);
+  beaconTop.position.set(-28, 12.1, -22);
+  grp.add(towerLegs, waterTank, beaconTop);
+
+  // Placa gigante da Ilha (visível de longe!)
   const signTex =
     typeof createPvpBannerTexture === "function"
       ? createPvpBannerTexture(
-          `🏡 SÍTIO DE ${String(ownerName || "AMIGO").toUpperCase()}`,
+          `🏝️ ILHA DE ${String(ownerName || "AMIGO").toUpperCase()}`,
           `DIA ${snapshot.day || 1} • CAIXA ${typeof formatBRL === "function" ? formatBRL(snapshot.money || 40) : "R$ " + snapshot.money}`,
           "#1d4430",
           "#f0e6cc",
@@ -430,12 +573,12 @@ function buildNeighborFarm3D(ownerUid, ownerName, slotIndex, snapshot) {
         )
       : null;
   if (signTex) {
-    const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 2.8), new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide }));
-    signMesh.position.set(0, 6.2, -16.2);
+    const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(15.5, 3.8), new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide }));
+    signMesh.position.set(0, 11.4, -16.0);
     grp.add(signMesh);
   }
 
-  // Canteiros reais do amigo renderizados conforme o estado dele
+  // 6) Canteiros reais do amigo
   const snapPlots = Array.isArray(snapshot.plots) ? snapshot.plots : [];
   for (let i = 0; i < Math.min(24, snapPlots.length); i++) {
     const sp = snapPlots[i];
@@ -460,26 +603,34 @@ function buildNeighborFarm3D(ownerUid, ownerName, slotIndex, snapshot) {
     }
   }
 
-  // Galinheiro / Curral se o amigo tiver animais
-  const coop = new THREE.Mesh(new THREE.BoxGeometry(4.5, 2.6, 3.6), woodMat);
-  coop.position.set(22, 1.3, -15);
+  // 7) Galinheiro, animais e árvores decorativas da ilha
+  const coop = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.8, 3.8), woodMat);
+  coop.position.set(24, 1.4, -16);
   grp.add(coop);
   const animalsToShow = Math.min(8, (snapshot.animalsCount || 0) + (snapshot.chickenCount || 2));
   const animalMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 });
   for (let a = 0; a < animalsToShow; a++) {
-    const mob = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 1.2), animalMat);
-    mob.position.set(16 + (a % 4) * 3.2, 0.45, -7 + Math.floor(a / 4) * 3.5);
+    const mob = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.82, 1.25), animalMat);
+    mob.position.set(17 + (a % 4) * 3.4, 0.45, -7 + Math.floor(a / 4) * 3.6);
     grp.add(mob);
   }
+  const treeCrownMat = new THREE.MeshStandardMaterial({ color: 0x2e6b27, roughness: 0.88 });
+  [[-36, 12], [-34, -10], [36, 12], [35, -24], [-40, 34], [40, 34]].forEach(([tx, tz]) => {
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 3.6, 7), woodMat);
+    tr.position.set(tx, 1.8, tz);
+    const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(2.5, 1), treeCrownMat);
+    cr.position.set(tx, 4.6, tz);
+    grp.add(tr, cr);
+  });
 
-  // Portão de retorno p/ o seu próprio sítio (em z = +24)
+  // 8) Portão de retorno p/ sua Ilha na entrada da estrada (z = +26)
   const retSignTex =
     typeof createPvpBannerTexture === "function"
-      ? createPvpBannerTexture("🏡 VOLTAR P/ MEU SÍTIO", "Aperte E perto do portão", "#245139", "#f0e6cc", "#86efac")
+      ? createPvpBannerTexture("🏝️ PONTE P/ SUA ILHA", "Ande pela estrada ou aperte E", "#245139", "#f0e6cc", "#86efac")
       : null;
   if (retSignTex) {
-    const retSign = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.8), new THREE.MeshBasicMaterial({ map: retSignTex, side: THREE.DoubleSide }));
-    retSign.position.set(0, 3.2, 24.5);
+    const retSign = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 2.0), new THREE.MeshBasicMaterial({ map: retSignTex, side: THREE.DoubleSide }));
+    retSign.position.set(0, 3.6, 26.2);
     retSign.rotation.y = Math.PI;
     grp.add(retSign);
   }
@@ -2032,6 +2183,7 @@ function getLocalMountType() {
 
 function updateOnlineMultiplayer(dt) {
   updateWorldDrops(dt);
+  syncVisitingIslandFromPlayerPos();
 
   if (onlineState.pvpRespawnInvuln > 0) {
     onlineState.pvpRespawnInvuln = Math.max(0, onlineState.pvpRespawnInvuln - dt);
