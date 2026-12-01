@@ -371,7 +371,7 @@ function createPvpFloorTexture() {
   // Placa Principal da Grande Arena (Norte)
   const mainSign = new THREE.Mesh(
     new THREE.PlaneGeometry(24, 6),
-    new THREE.MeshBasicMaterial({ map: createPvpBannerTexture("⚔️ GRANDE ARENA PVP DO MACHO", "+R$ 250 POR KILL • SAÍDA COM DELAY DE 20s") })
+    new THREE.MeshBasicMaterial({ map: createPvpBannerTexture("⚔️ GRANDE ARENA PVP DO MACHO", "+R$ 250 POR KILL • SAÍDA COM DELAY DE 5s") })
   );
   mainSign.position.set(0, 10.6, -39.5);
   pvpArenaGroup.add(mainSign);
@@ -385,7 +385,7 @@ function createPvpFloorTexture() {
   gateArch.position.set(0, 5.4, 37.2);
   const exitSign = new THREE.Mesh(
     new THREE.PlaneGeometry(8.0, 2.0),
-    new THREE.MeshBasicMaterial({ map: createPvpBannerTexture("🏡 SAÍDA P/ O SÍTIO", "Aperte E (delay de 20 segundos)", "#1d4430", "#f0e6cc", "#86efac"), side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ map: createPvpBannerTexture("🏡 SAÍDA P/ O SÍTIO", "Aperte E (delay de 5 segundos)", "#1d4430", "#f0e6cc", "#86efac"), side: THREE.DoubleSide })
   );
   exitSign.position.set(0, 5.4, 36.5);
   exitSign.rotation.y = Math.PI;

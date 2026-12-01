@@ -166,9 +166,9 @@
       <div id="maluquinhoBubbleText" class="coringa-text">EI MOÇO! TEM JOGUINHO NO SEU CELULAR?!</div>
     </div>
 
-    <!-- Banners Online: Delay de Saída PvP (20s), Visita à Fazenda & Pedido de Permissão -->
+    <!-- Banners Online: Delay de Saída PvP (5s), Visita à Fazenda & Pedido de Permissão -->
     <div id="pvpExitBar" class="online-hud-banner danger hidden" aria-live="assertive">
-      <span id="pvpExitText">⏳ Saindo da Arena PvP em 20s...</span>
+      <span id="pvpExitText">⏳ Saindo da Arena PvP em 5s...</span>
       <button id="pvpExitCancelBtn" class="mini-btn" type="button">Cancelar</button>
     </div>
     <div id="visitFarmBar" class="online-hud-banner hidden" aria-live="polite">
@@ -739,7 +739,7 @@
         <div class="modal-section pvp-card-section">
           <h3>⚔️ Grande Arena PvP do Macho (Prêmio em Dinheiro)</h3>
           <p class="desc compact" style="margin-bottom:8px">
-            Arena 76×76m diversificada! Use <strong>Enxada</strong>, <strong>Escopeta</strong>, <strong>Bomba</strong> ou <strong>PDF Ultimate (U)</strong>. Cada Kill dá <strong>+R$ 250,00</strong> (+bônus streak). Sair exige <strong>delay de 20s</strong>; quem morre respawna na própria Fazenda!
+            Arena 76×76m diversificada! Use <strong>Enxada</strong>, <strong>Escopeta</strong>, <strong>Bomba</strong> ou <strong>PDF Ultimate (U)</strong>. Cada Kill dá <strong>+R$ 250,00</strong> (+bônus streak). Sair exige <strong>delay de 5s</strong>; quem morre respawna na própria Fazenda!
           </p>
           <div id="onlineMyPvpStats" class="pvp-stats-strip hidden"></div>
           <button id="onlinePvpArenaBtn" class="btn-primary pvp-cta-btn" type="button">⚔️ Ir para a Grande Arena PvP (+R$ 250 / Kill)</button>
@@ -747,18 +747,18 @@
 
         <div class="modal-section">
           <div class="section-head-row">
-            <h3>🟢 Servidores Online (Senha Obrigatória)</h3>
+            <h3>🟢 Servidores Online</h3>
             <button id="onlineRefreshServersBtn" class="mini-btn" type="button">🔄 Atualizar</button>
           </div>
           <div class="online-room-bar" style="margin-bottom:8px">
-            <input id="onlineJoinPassInput" class="auth-input" type="password" maxlength="32" placeholder="🔒 Senha para entrar no servidor escolhido..." />
+            <input id="onlineJoinPassInput" class="auth-input" type="password" maxlength="32" placeholder="🔒 Senha (somente p/ servidores com cadeado)..." />
           </div>
           <div id="onlineServersList" class="online-list" style="margin-bottom:10px"></div>
           <div class="server-create-box">
-            <div class="row-sub" style="margin-bottom:6px"><strong>➕ Criar Novo Servidor Privado (com Senha)</strong></div>
+            <div class="row-sub" style="margin-bottom:6px"><strong>➕ Criar Novo Servidor (Público ou com Senha)</strong></div>
             <div class="online-room-bar">
               <input id="onlineNewServerName" class="auth-input" type="text" maxlength="32" placeholder="Nome do servidor (ex: Turma ETEC)" />
-              <input id="onlineNewServerPass" class="auth-input" type="password" maxlength="32" placeholder="🔒 Senha obrigatória" />
+              <input id="onlineNewServerPass" class="auth-input" type="password" maxlength="32" placeholder="Senha (opcional — vazio = público)" />
               <button id="onlineCreateServerBtn" class="mini-btn green" type="button">Criar &amp; Entrar</button>
             </div>
           </div>

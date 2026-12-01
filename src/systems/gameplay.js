@@ -2424,7 +2424,7 @@ function findCurrentContext() {
 
   if (state.location === "pvp_arena") {
     if (typeof PVP_EXIT_POS !== "undefined" && distXZ(player.pos, PVP_EXIT_POS) < 3.4) {
-      return { type: "exit_pvp_arena", key: "E", text: "Sair da Arena PvP (Delay de 20s)" };
+      return { type: "exit_pvp_arena", key: "E", text: "Sair da Arena PvP (Delay de 5s)" };
     }
     const pvpTgt = typeof findNearestPvpTarget === "function" ? findNearestPvpTarget(4.1) : null;
     if (pvpTgt) {

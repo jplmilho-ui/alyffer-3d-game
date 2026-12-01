@@ -14,7 +14,7 @@ const ONLINE_ADMIN_EMAILS = ["jplmilho@gmail.com"];
 const ONLINE_ADMIN_USER_IDS = [];
 const PVP_BASE_PRIZE = 250;
 const PVP_STREAK_BONUS = 50;
-const PVP_EXIT_DELAY_SEC = 20;
+const PVP_EXIT_DELAY_SEC = 5;
 const MAX_NEIGHBOR_FARMS = 20;
 const NEIGHBOR_FARM_SPACING = 112;
 const SHARED_ONLINE_LOCS = new Set(["etec", "etec_inside", "terminal", "pvp_arena"]);
@@ -49,7 +49,8 @@ const onlineState = {
   pvpPrizeMoney: 0,
   pvpStreak: 0,
   pvpRespawnInvuln: 0,
-  pvpExitCountdown: 0, // >0 = contagem regressiva de 20s para sair da arena
+  pvpExitCountdown: 0, // >0 = contagem regressiva de 5s para sair da arena
+  openedFromStart: false,
   // Fazendas vizinhas (lado a lado, máx. 20, só aparecem quando pede e aceita!)
   visitingFarmOwnerId: null, // null = própria fazenda; uid = visitando fazenda do amigo
   allowedGuests: new Set(), // uids que têm permissão na minha fazenda
@@ -225,7 +226,7 @@ async function fetchOnlineServers() {
   const cutoffIso = new Date(Date.now() - 2 * 60 * 1000).toISOString();
   const { data, error } = await sb
     .from("game_servers")
-    .select("id, name, host_name, player_count, max_players, last_heartbeat")
+    .select("id, name, host_name, player_count, max_players, last_heartbeat, password_hash")
     .gte("last_heartbeat", cutoffIso)
     .order("player_count", { ascending: false })
     .limit(20);
@@ -254,15 +255,14 @@ async function createAndJoinServer(rawName, rawPassword) {
   const name = String(rawName || "").trim().slice(0, 32);
   const password = String(rawPassword || "").trim();
   if (name.length < 2) return { ok: false, error: "Digite um nome de servidor (mín. 2 caracteres)." };
-  if (password.length < 3) return { ok: false, error: "Defina uma senha obrigatória (mín. 3 caracteres)." };
 
   const id = normalizeSlug(name, 28) || "srv-" + Math.floor(Math.random() * 9000 + 1000);
-  const password_hash = await hashServerPassword(password);
+  const password_hash = password ? await hashServerPassword(password) : "";
 
   // Verifica se já existe um servidor ativo com mesmo ID
   const { data: existing } = await sb.from("game_servers").select("id, password_hash, last_heartbeat").eq("id", id).maybeSingle();
   const isRecentlyAlive = existing && Date.now() - new Date(existing.last_heartbeat).getTime() < 2 * 60 * 1000;
-  if (isRecentlyAlive && existing.password_hash !== password_hash) {
+  if (isRecentlyAlive && existing.password_hash && existing.password_hash !== password_hash) {
     return { ok: false, error: "Já existe um servidor online com esse nome e outra senha." };
   }
 
@@ -288,8 +288,6 @@ async function createAndJoinServer(rawName, rawPassword) {
 async function joinProtectedServer(serverId, rawPassword) {
   const sb = getSupabaseClient();
   if (!sb || !isOnlineMode()) return { ok: false, error: "Faça login Online primeiro." };
-  const password = String(rawPassword || "").trim();
-  if (!password) return { ok: false, error: "Digite a senha do servidor para entrar." };
 
   const { data: srv, error } = await sb
     .from("game_servers")
@@ -302,12 +300,16 @@ async function joinProtectedServer(serverId, rawPassword) {
     return { ok: false, error: "Servidor lotado (máximo 20 jogadores)." };
   }
 
-  const hash = await hashServerPassword(password);
-  if (hash !== srv.password_hash) {
-    return { ok: false, error: "Senha incorreta para este servidor!" };
+  if (srv.password_hash) {
+    const password = String(rawPassword || "").trim();
+    if (!password) return { ok: false, error: "Digite a senha do servidor para entrar." };
+    const hash = await hashServerPassword(password);
+    if (hash !== srv.password_hash) {
+      return { ok: false, error: "Senha incorreta para este servidor!" };
+    }
   }
 
-  await connectOnlineServer(srv.id, srv.name, srv.password_hash);
+  await connectOnlineServer(srv.id, srv.name, srv.password_hash || "");
   return { ok: true };
 }
 
@@ -551,7 +553,7 @@ function enterNeighborFarm(ownerUid) {
   const nf = onlineState.neighborFarms[ownerUid];
   if (!nf) return;
   if (state.location === "pvp_arena") {
-    showToast("⚔️", "SAIA DA ARENA PRIMEIRO", "Use o delay de 20s para sair da Arena PvP antes de visitar um sítio!");
+    showToast("⚔️", "SAIA DA ARENA PRIMEIRO", "Use o delay de 5s para sair da Arena PvP antes de visitar um sítio!");
     return;
   }
   closeOnlineModal();
@@ -623,7 +625,7 @@ function enterPvpArena() {
     showDayBanner("⚔️ GRANDE ARENA PVP DO MACHO! +R$ 250 POR KILL!");
   }
   if (typeof showToast === "function") {
-    showToast("⚔️", "ARENA PVP ATIVA", "Enxada, Escopeta, Bomba e PDF Ultimate (U) liberados! Saída tem delay de 20s.");
+    showToast("⚔️", "ARENA PVP ATIVA", "Enxada, Escopeta, Bomba e PDF Ultimate (U) liberados! Saída tem delay de 5s.");
   }
   broadcastOnlineAction("pvp_join", { loc: "pvp_arena" });
   updateOnlineHudBadge();
@@ -638,7 +640,7 @@ function requestLeavePvpArena() {
   }
   onlineState.pvpExitCountdown = PVP_EXIT_DELAY_SEC;
   updatePvpExitBar();
-  showToast("⏳", "SAINDO DA ARENA (20s)", "Aguarde 20 segundos sem levar dano para voltar ao Sítio!");
+  showToast("⏳", "SAINDO DA ARENA (5s)", "Aguarde 5 segundos sem levar dano para voltar ao Sítio!");
 }
 
 function cancelLeavePvpArena(reasonMsg = "") {
@@ -789,9 +791,9 @@ function handleIncomingPvpHit(payload) {
   if (!payload || payload.targetUid !== onlineState.user.id) return;
   if (onlineState.pvpRespawnInvuln > 0) return;
 
-  // Levou dano -> cancela contagem de saída de 20s!
+  // Levou dano -> cancela contagem de saída de 5s!
   if (onlineState.pvpExitCountdown > 0) {
-    cancelLeavePvpArena("Você entrou em combate! Contagem de 20s cancelada.");
+    cancelLeavePvpArena("Você entrou em combate! Contagem de 5s cancelada.");
   }
 
   const dmg = Math.min(220, Math.max(1, Number(payload.dmg) || 15));
@@ -1861,14 +1863,15 @@ async function renderServerListUI() {
   listEl.innerHTML = servers
     .map((s) => {
       const isCurrent = isOnlineInServer() && onlineState.serverId === s.id;
+      const hasPwd = !!s.password_hash;
       return `<div class="online-row server-row ${isCurrent ? "top-rank" : ""}">
         <div>
-          <strong>🟢 ${escHtml(s.name)}</strong> <span class="rank-sub">• Host: ${escHtml(s.host_name)} • 👥 ${s.player_count || 1}/${s.max_players || 20}</span>
+          <strong>🟢 ${escHtml(s.name)}</strong> <span class="rank-sub">• Host: ${escHtml(s.host_name)} • 👥 ${s.player_count || 1}/${s.max_players || 20} • ${hasPwd ? "🔒 Com senha" : "🔓 Público"}</span>
         </div>
         ${
           isCurrent
             ? `<span class="online-loc-pill">Conectado</span>`
-            : `<button class="mini-btn green join-srv-btn" type="button" data-srv-id="${escHtml(s.id)}" data-srv-name="${escHtml(s.name)}">🔒 Entrar</button>`
+            : `<button class="mini-btn green join-srv-btn" type="button" data-srv-id="${escHtml(s.id)}" data-srv-name="${escHtml(s.name)}" data-has-pwd="${hasPwd ? "1" : "0"}">${hasPwd ? "🔒 Entrar" : "🔓 Entrar"}</button>`
         }
       </div>`;
     })
@@ -1878,19 +1881,27 @@ async function renderServerListUI() {
     btn.addEventListener("click", async () => {
       const srvId = btn.getAttribute("data-srv-id");
       const srvName = btn.getAttribute("data-srv-name");
+      const hasPwd = btn.getAttribute("data-has-pwd") === "1";
       const pwdInp = document.getElementById("onlineJoinPassInput");
       let pwd = pwdInp ? pwdInp.value.trim() : "";
-      if (!pwd) {
+      if (hasPwd && !pwd) {
         pwd = window.prompt(`🔒 Digite a senha do servidor "${srvName}":`) || "";
+        if (!pwd) return;
       }
-      if (!pwd) return;
       const res = await joinProtectedServer(srvId, pwd);
       if (!res.ok) {
         showToast("🔒", "ACESSO NEGADO", res.error);
       } else {
         if (pwdInp) pwdInp.value = "";
         showToast("📡", "CONECTADO!", `Você entrou no servidor "${srvName}"!`);
-        renderOnlineModalContent();
+        if (onlineState.openedFromStart || state.mode === "start") {
+          onlineState.openedFromStart = false;
+          const modal = document.getElementById("onlineModal");
+          if (modal) modal.classList.add("hidden");
+          if (typeof enterFarm === "function") enterFarm();
+        } else {
+          renderOnlineModalContent();
+        }
       }
     });
   });
@@ -1912,7 +1923,7 @@ async function renderOnlineModalContent() {
       pvpBtn.textContent =
         onlineState.pvpExitCountdown > 0
           ? `⏳ Saindo da Arena em ${Math.ceil(onlineState.pvpExitCountdown)}s...`
-          : "🏡 Sair da Arena PvP (Delay 20s)";
+          : "🏡 Sair da Arena PvP (Delay 5s)";
       pvpBtn.classList.remove("pvp-cta-btn");
     } else {
       pvpBtn.textContent = "⚔️ Ir para a Grande Arena PvP (+R$ 250 / Kill)";
@@ -2019,13 +2030,20 @@ async function renderOnlineModalContent() {
   }
 }
 
-function openOnlineModal() {
+function openOnlineModal(fromStart = false) {
   const modal = document.getElementById("onlineModal");
   if (!modal || state.isSleeping || state.mode === "dead") return;
   if (typeof exitFirstPersonPointerLock === "function") exitFirstPersonPointerLock();
   if (typeof clearActiveInputs === "function") clearActiveInputs();
   if (typeof closeAllModals === "function") closeAllModals();
-  state.mode = "modal";
+  onlineState.openedFromStart = !!(fromStart || state.mode === "start");
+  if (onlineState.openedFromStart) {
+    if (typeof startScreen !== "undefined" && startScreen) startScreen.classList.add("hidden");
+    const authM = document.getElementById("authModal");
+    if (authM) authM.classList.add("hidden");
+  } else {
+    state.mode = "modal";
+  }
   modal.classList.remove("hidden");
   renderOnlineModalContent();
 }
@@ -2033,7 +2051,13 @@ function openOnlineModal() {
 function closeOnlineModal() {
   const modal = document.getElementById("onlineModal");
   if (modal) modal.classList.add("hidden");
-  if (state.mode === "modal") state.mode = "playing";
+  if (onlineState.openedFromStart) {
+    onlineState.openedFromStart = false;
+    state.mode = "start";
+    if (typeof startScreen !== "undefined" && startScreen) startScreen.classList.remove("hidden");
+  } else if (state.mode === "modal") {
+    state.mode = "playing";
+  }
 }
 
 function setAuthMessage(msg, isError = false) {
@@ -2059,18 +2083,22 @@ function hideAuthModalAndShowStart() {
   }
 }
 
-async function finishOnlineLogin(user, preferredUsername) {
+async function finishOnlineLogin(user, preferredUsername, openServerBrowser = true) {
   onlineState.user = user;
   onlineState.enabled = true;
   await loadOrInitOnlineProfile(user, preferredUsername);
   updateOnlineHudBadge();
   setAuthMessage("");
   if (typeof saveInfoLine !== "undefined" && saveInfoLine) {
-    saveInfoLine.textContent = `🌐 Online como ${onlineState.username} • Abra o Menu Online (🌐) no jogo para escolher/criar um servidor com senha!`;
+    saveInfoLine.textContent = `🌐 Online como ${onlineState.username} • Escolha ou crie um servidor na tela de Servidores!`;
   }
-  hideAuthModalAndShowStart();
-  if (typeof showToast === "function") {
-    showToast("🌐", `ONLINE COMO ${onlineState.username.toUpperCase()}`, "Clique em 🌐 Online no topo para escolher um servidor com senha ou ir à Arena PvP!");
+  const authM = document.getElementById("authModal");
+  if (authM) authM.classList.add("hidden");
+  if (openServerBrowser) {
+    // Vai direto para a tela de servidores (sem entrar no mapa antes!)
+    openOnlineModal(true);
+  } else {
+    hideAuthModalAndShowStart();
   }
 }
 
@@ -2164,8 +2192,13 @@ function bindOnlineUI() {
       hideAuthModalAndShowStart();
     });
   }
-  if (byId("startOnlineSwitchBtn")) byId("startOnlineSwitchBtn").addEventListener("click", showAuthModal);
-  if (byId("onlineHudBtn")) byId("onlineHudBtn").addEventListener("click", openOnlineModal);
+  if (byId("startOnlineSwitchBtn")) {
+    byId("startOnlineSwitchBtn").addEventListener("click", () => {
+      if (isOnlineMode()) openOnlineModal(true);
+      else showAuthModal();
+    });
+  }
+  if (byId("onlineHudBtn")) byId("onlineHudBtn").addEventListener("click", () => openOnlineModal(false));
   if (byId("closeOnlineModalBtn")) byId("closeOnlineModalBtn").addEventListener("click", closeOnlineModal);
   if (byId("onlineRefreshServersBtn")) byId("onlineRefreshServersBtn").addEventListener("click", renderServerListUI);
 
@@ -2177,10 +2210,18 @@ function bindOnlineUI() {
       if (!res.ok) {
         showToast("🔒", "ERRO NO SERVIDOR", res.error);
       } else {
+        const hasPwd = Boolean(passInp && passInp.value.trim());
         if (nameInp) nameInp.value = "";
         if (passInp) passInp.value = "";
-        showToast("🟢", "SERVIDOR CRIADO!", `Servidor "${onlineState.serverName}" online com senha!`);
-        renderOnlineModalContent();
+        showToast("🟢", "SERVIDOR CRIADO!", `Servidor "${onlineState.serverName}" online (${hasPwd ? "com senha" : "público"})!`);
+        if (onlineState.openedFromStart || state.mode === "start") {
+          onlineState.openedFromStart = false;
+          const modal = document.getElementById("onlineModal");
+          if (modal) modal.classList.add("hidden");
+          if (typeof enterFarm === "function") enterFarm();
+        } else {
+          renderOnlineModalContent();
+        }
       }
     });
   }
