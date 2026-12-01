@@ -224,6 +224,7 @@
             <button id="touchSpecialFBtn" class="t-btn mini-pill-btn hidden" type="button" aria-label="Ação Especial">⚡ <span id="touchSpecialFLabel" class="t-mini-lbl">Usar</span></button>
             <button id="touchBreedBtn" class="t-btn mini-pill-btn hidden" type="button" aria-label="Reproduzir Animal">💕 <span class="t-mini-lbl">Criar</span></button>
             <button id="touchPhoneBtn" class="t-btn mini-pill-btn hidden" type="button" aria-label="Abrir Celular">📱</button>
+            <button id="touchDropBtn" class="t-btn mini-pill-btn" type="button" aria-label="Dropar Item">⬇️ <span class="t-mini-lbl">Dropar</span></button>
             <button id="touchCmdBtn" class="t-btn mini-pill-btn" type="button" aria-label="Abrir Comandos">⌨️ <span class="t-mini-lbl">/</span></button>
             <button id="touchCamBtn" class="t-btn mini-pill-btn" type="button" aria-label="Mudar Câmera 1ª ou 3ª Pessoa">📷 <span id="touchCamLabel" class="t-mini-lbl">3ª</span></button>
             <button id="touchBagBtn" class="t-btn mini-pill-btn" type="button" aria-label="Abrir Mochila e Inventário">🎒 <span class="t-mini-lbl">Mochila</span></button>
@@ -654,8 +655,9 @@
     </div>
   </div>
 
-  <!-- Barra de Comandos (Tecla "/") — em branco, sem dicas -->
-  <div id="cmdBar" class="cmd-bar hidden" role="dialog" aria-label="Console">
+  <!-- Barra de Comandos / Chat (Tecla "/") + Histórico completo do Chat -->
+  <div id="cmdBar" class="cmd-bar hidden" role="dialog" aria-label="Console e Chat">
+    <div id="onlineChatHistory" class="online-chat-history hidden"></div>
     <div class="cmd-bar-inner">
       <input id="cmdInput" type="text" autocomplete="off" spellcheck="false" placeholder="" />
       <button id="cmdRunBtn" type="button" class="mini-btn green">OK</button>
@@ -778,14 +780,14 @@
               <button id="onlineRefreshServersBtn" class="mini-btn" type="button">🔄 Atualizar</button>
             </div>
             <div class="online-room-bar" style="margin-bottom:8px">
-              <input id="onlineJoinPassInput" class="auth-input" type="password" maxlength="32" placeholder="🔒 Senha (só p/ servidores com cadeado)" />
+              <input id="onlineJoinPassInput" class="auth-input" type="text" autocomplete="off" data-lpignore="true" maxlength="32" placeholder="🔒 Senha (só p/ servidores com cadeado)" />
             </div>
             <div id="onlineServersList" class="online-list" style="margin-bottom:10px"></div>
             <div class="server-create-box">
               <div class="row-sub" style="margin-bottom:6px"><strong>➕ Criar Servidor</strong></div>
               <div class="online-room-bar">
-                <input id="onlineNewServerName" class="auth-input" type="text" maxlength="32" placeholder="Nome do servidor" />
-                <input id="onlineNewServerPass" class="auth-input" type="password" maxlength="32" placeholder="Senha (opcional)" />
+                <input id="onlineNewServerName" class="auth-input" type="text" autocomplete="off" maxlength="32" placeholder="Nome do servidor" />
+                <input id="onlineNewServerPass" class="auth-input" type="text" autocomplete="off" data-lpignore="true" maxlength="32" placeholder="Senha (vazio = sem senha)" />
                 <button id="onlineCreateServerBtn" class="mini-btn green" type="button">Criar &amp; Entrar</button>
               </div>
             </div>

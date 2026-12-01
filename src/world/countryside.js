@@ -2397,22 +2397,22 @@ function buildCountrysideEnvironment() {
     mullV.position.set(wx, 2.34, 3.64);
     const mullH = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.2), trimMat);
     mullH.position.set(wx, 2.34, 3.64);
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.12, 0.34), trimMat);
-    sill.position.set(wx, 1.58, 3.69);
-    // Venezianas verdes abertas nas laterais
-    [-1.12, 1.12].forEach((sx) => {
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.12, 0.28), trimMat);
+    sill.position.set(wx, 1.58, 3.68);
+    // Venezianas verdes abertas nas laterais (afastadas da parede p/ zero flickering!)
+    [-1.14, 1.14].forEach((sx) => {
       const shut = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.44, 0.08), shutterMat);
-      shut.position.set(wx + sx, 2.34, 3.65);
+      shut.position.set(wx + sx, 2.34, 3.67);
       house.add(shut);
     });
-    // Floreira com florzinhas sob a janela
-    const fBox = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.26, 0.34), flowerBoxMat);
-    fBox.position.set(wx, 1.4, 3.74);
-    const fLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.14, 0.24), flowerLeafMat);
-    fLeaf.position.set(wx, 1.56, 3.74);
+    // Floreira com florzinhas montada abaixo do peitoril (sem sobrepor o peitoril — zero z-fighting!)
+    const fBox = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.26, 0.3), flowerBoxMat);
+    fBox.position.set(wx, 1.36, 3.84);
+    const fLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.11, 0.22), flowerLeafMat);
+    fLeaf.position.set(wx, 1.54, 3.86);
     [-0.4, 0, 0.4].forEach((fx) => {
       const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.085, 0), flowerPetMat);
-      fl.position.set(wx + fx, 1.66, 3.74);
+      fl.position.set(wx + fx, 1.65, 3.86);
       house.add(fl);
     });
     house.add(frame, glass, mullV, mullH, sill, fBox, fLeaf);

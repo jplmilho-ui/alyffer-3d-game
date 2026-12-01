@@ -262,14 +262,14 @@ function buildBedroomInterior() {
   interiorGroup.add(nightStand);
   addObstacleBox(-5.45, -6.1, 0.75, 0.68, interiorObstacles);
 
-  // Pôster do PAC do TazerCraft na parede do quarto
+  // Pôster do PAC do TazerCraft na parede do quarto (afastado da parede p/ zero z-fighting!)
   const pacFrame = new THREE.Mesh(new THREE.BoxGeometry(1.74, 2.04, 0.08), darkMetalMat);
-  pacFrame.position.set(-7.0, 2.38, -7.94);
+  pacFrame.position.set(-7.0, 2.38, -7.84);
   const pacPoster = new THREE.Mesh(
     new THREE.PlaneGeometry(1.5, 1.78),
-    new THREE.MeshBasicMaterial({ map: createPacPosterTexture() })
+    new THREE.MeshBasicMaterial({ map: createPacPosterTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   );
-  pacPoster.position.set(-7.0, 2.38, -7.88);
+  pacPoster.position.set(-7.0, 2.38, -7.78);
   interiorGroup.add(pacFrame, pacPoster);
 
   // Estante de Mangás Reformulada em (-3.6, 0, -7.45) — prateleiras reais, volumes variados e miniaturas!

@@ -206,6 +206,10 @@ window.addEventListener("keydown", (e) => {
       if (state.hasPdfUltimate && typeof triggerPdfUltimate === "function") {
         triggerPdfUltimate();
       }
+    } else if (e.code === "KeyQ") {
+      if (typeof dropHeldItem === "function") {
+        dropHeldItem(!!e.shiftKey);
+      }
     } else if (e.code === "KeyM") {
       toggleMute();
     } else if (e.code === "KeyN") {

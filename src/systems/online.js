@@ -10,8 +10,11 @@
 
 const SUPABASE_URL = "https://uffjhezaouqaxkwyvkxt.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_MC9yRewJ6t_28hUVjAq6oQ_0NDeM2Yr";
-const ONLINE_ADMIN_EMAILS = ["jplmilho@gmail.com"];
+const ONLINE_ADMIN_EMAILS = ["jplmilho@gmail.com", "muzzonline@alyffer.game"];
+const ONLINE_ADMIN_USERNAMES = ["muzzonline"];
 const ONLINE_ADMIN_USER_IDS = [];
+const ITEM_DROP_DESPAWN_MS = 60000;
+const CHAT_LIVE_DURATION_MS = 6500;
 const PVP_BASE_PRIZE = 250;
 const PVP_STREAK_BONUS = 50;
 const PVP_EXIT_DELAY_SEC = 5;
@@ -39,6 +42,8 @@ const onlineState = {
   presenceSyncAccum: 0,
   serverHeartbeatAccum: 0,
   statsSyncAccum: 0,
+  chatFadeAccum: 0,
+  worldDrops: [],
   lastSentSig: "",
   lastPresenceSig: "",
   lastStatsSig: "",
@@ -96,7 +101,14 @@ function isOnlineAdmin() {
   if (!isOnlineMode() || !onlineState.user) return true;
   const uid = onlineState.user.id || "";
   const email = String(onlineState.user.email || "").toLowerCase();
-  return ONLINE_ADMIN_USER_IDS.includes(uid) || ONLINE_ADMIN_EMAILS.includes(email);
+  const uname = String(onlineState.username || "").trim().toLowerCase();
+  const emailUser = email.split("@")[0];
+  return (
+    ONLINE_ADMIN_USER_IDS.includes(uid) ||
+    ONLINE_ADMIN_EMAILS.includes(email) ||
+    ONLINE_ADMIN_USERNAMES.includes(uname) ||
+    ONLINE_ADMIN_USERNAMES.includes(emailUser)
+  );
 }
 
 function escHtml(s) {
@@ -224,11 +236,12 @@ async function fetchMoneyRanking() {
 async function fetchOnlineServers() {
   const sb = getSupabaseClient();
   if (!sb) return [];
-  const cutoffIso = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  const cutoffIso = new Date(Date.now() - 45 * 1000).toISOString();
   const { data, error } = await sb
     .from("game_servers")
     .select("id, name, host_name, player_count, max_players, last_heartbeat, password_hash")
     .gte("last_heartbeat", cutoffIso)
+    .gt("player_count", 0)
     .order("player_count", { ascending: false })
     .limit(20);
   return error || !Array.isArray(data) ? [] : data;
@@ -1242,19 +1255,22 @@ function appendOnlineChatMessage(sender, text, isSystem = false) {
     ts: Date.now(),
   };
   onlineState.chatLog.push(entry);
-  if (onlineState.chatLog.length > 18) onlineState.chatLog.shift();
+  if (onlineState.chatLog.length > 120) onlineState.chatLog.shift();
   renderOnlineChatFeed();
+  const hist = document.getElementById("onlineChatHistory");
+  if (hist && !hist.classList.contains("hidden")) renderOnlineChatHistory(true);
 }
 
 function renderOnlineChatFeed() {
   const feed = document.getElementById("onlineChatFeed");
   if (!feed) return;
-  if (!isOnlineInServer() || onlineState.chatLog.length === 0) {
+  const cmdOpen = typeof cmdBar !== "undefined" && cmdBar && !cmdBar.classList.contains("hidden");
+  if (!isOnlineInServer() || cmdOpen || onlineState.chatLog.length === 0) {
     feed.classList.add("hidden");
     return;
   }
   const now = Date.now();
-  const visibleMsgs = onlineState.chatLog.filter((m) => now - m.ts < 28000).slice(-6);
+  const visibleMsgs = onlineState.chatLog.filter((m) => now - m.ts < CHAT_LIVE_DURATION_MS).slice(-5);
   if (visibleMsgs.length === 0) {
     feed.classList.add("hidden");
     return;
@@ -1266,6 +1282,294 @@ function renderOnlineChatFeed() {
       return `<div class="chat-line"><strong>${escHtml(m.sender)}:</strong> ${escHtml(m.text)}</div>`;
     })
     .join("");
+}
+
+function renderOnlineChatHistory(show) {
+  const hist = document.getElementById("onlineChatHistory");
+  if (!hist) return;
+  if (!show || !isOnlineInServer()) {
+    hist.classList.add("hidden");
+    renderOnlineChatFeed();
+    return;
+  }
+  const feed = document.getElementById("onlineChatFeed");
+  if (feed) feed.classList.add("hidden");
+  hist.classList.remove("hidden");
+  if (onlineState.chatLog.length === 0) {
+    hist.innerHTML = `<div class="chat-line sys">💬 Nenhuma mensagem desde que você entrou no servidor.</div>`;
+  } else {
+    hist.innerHTML = onlineState.chatLog
+      .map((m) => {
+        if (m.isSystem) return `<div class="chat-line sys">⚡ ${escHtml(m.text)}</div>`;
+        return `<div class="chat-line"><strong>${escHtml(m.sender)}:</strong> ${escHtml(m.text)}</div>`;
+      })
+      .join("");
+  }
+  hist.scrollTop = hist.scrollHeight;
+}
+
+// ============================================================================
+// SISTEMA DE DROPS NO CHÃO (TECLA Q / BOTÃO DROPAR — SINCRONIZADO E DESAPARECE)
+// ============================================================================
+function createDropLabelSprite(label) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "rgba(47, 32, 20, 0.85)";
+  ctx.strokeStyle = "#facc15";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(6, 6, 244, 52, 12);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#fcf7e8";
+  ctx.font = "bold 20px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.fillText(String(label || "Item").slice(0, 22), 128, 39);
+  const tex = new THREE.CanvasTexture(c);
+  if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sp.scale.set(1.6, 0.4, 1);
+  sp.position.set(0, 1.05, 0);
+  sp.renderOrder = 18;
+  return sp;
+}
+
+function spawnWorldItemDrop(info) {
+  if (!info || !info.dropId || !info.itemId) return null;
+  if (onlineState.worldDrops.some((d) => d.id === info.dropId)) return null;
+  const def = typeof getItemDef === "function" ? getItemDef(info.itemId) : null;
+  if (!def) return null;
+
+  const grp = new THREE.Group();
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.42, 0.42),
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.2 })
+  );
+  box.position.y = 0.36;
+  box.castShadow = true;
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.56, 20),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  const label = createDropLabelSprite(`${def.emoji || "📦"} ${def.name}${info.qty > 1 ? ` x${info.qty}` : ""}`);
+  grp.add(box, ring, label);
+
+  const drop = {
+    id: info.dropId,
+    itemId: info.itemId,
+    qty: Math.max(1, Math.floor(Number(info.qty) || 1)),
+    loc: info.loc || "yard",
+    farmOwnerId: info.farmOwnerId || "",
+    rawX: Number(info.x) || 0,
+    rawY: Number(info.y) || 0,
+    rawZ: Number(info.z) || 0,
+    dropperUid: info.dropperUid || "",
+    createdMs: performance.now(),
+    group: grp,
+    box,
+  };
+  grp.position.set(drop.rawX, drop.rawY, drop.rawZ);
+  scene.add(grp);
+  onlineState.worldDrops.push(drop);
+  return drop;
+}
+
+function removeWorldItemDrop(dropId) {
+  const idx = onlineState.worldDrops.findIndex((d) => d.id === dropId);
+  if (idx === -1) return;
+  const d = onlineState.worldDrops[idx];
+  if (d.group && d.group.parent) d.group.parent.remove(d.group);
+  onlineState.worldDrops.splice(idx, 1);
+}
+
+function clearAllWorldItemDrops() {
+  while (onlineState.worldDrops.length > 0) {
+    removeWorldItemDrop(onlineState.worldDrops[0].id);
+  }
+}
+
+function dropHeldItem(dropWholeStack = false) {
+  if (state.mode !== "playing" || state.isSleeping) return false;
+  const slotIdx = state.activeHotbarSlot || 0;
+  const slotObj = Array.isArray(state.slots) ? state.slots[slotIdx] : null;
+  if (!slotObj || !slotObj.id || slotObj.qty <= 0) {
+    showToast("🎒", "MÃO VAZIA", "Selecione um item na Hotbar (1–9) e aperte Q para dropar!");
+    return false;
+  }
+  const def = typeof getItemDef === "function" ? getItemDef(slotObj.id) : null;
+  if (!def) return false;
+  const qty = dropWholeStack ? slotObj.qty : 1;
+  if (!removeItemFromInventory(slotObj.id, qty, true)) return false;
+
+  const fx = Math.sin(player.facingYaw);
+  const fz = Math.cos(player.facingYaw);
+  const myUid = onlineState.user ? onlineState.user.id : "offline";
+  const myFarmOwner = onlineState.visitingFarmOwnerId || myUid;
+  const xOff = state.location === "yard" && onlineState.visitingFarmOwnerId ? getNeighborFarmXOffset(onlineState.visitingFarmOwnerId) : 0;
+  const dx = player.pos.x + fx * 1.6;
+  const dz = player.pos.z + fz * 1.6;
+  const dy = typeof getFloorYAt === "function" ? getFloorYAt(dx, dz) : 0;
+  const dropId = `${myUid}_${Date.now()}_${Math.floor(Math.random() * 9999)}`;
+
+  const payload = {
+    dropId,
+    itemId: def.id,
+    qty,
+    loc: state.location,
+    farmOwnerId: myFarmOwner,
+    x: +(dx - xOff).toFixed(2),
+    y: +dy.toFixed(2),
+    z: +dz.toFixed(2),
+    dropperUid: myUid,
+  };
+  spawnWorldItemDrop(payload);
+  if (isOnlineInServer()) broadcastOnlineAction("item_drop", payload);
+  if (typeof sfx !== "undefined" && sfx.play) sfx.play("plant");
+  if (typeof updateHUD === "function") updateHUD();
+  if (typeof saveGame === "function") saveGame();
+  showToast("⬇️", "ITEM DROPADO", `${def.emoji || "📦"} ${qty}x ${def.name} jogado no chão (some em 60s ou quando pegarem).`);
+  return true;
+}
+
+function updateWorldDrops(dt) {
+  if (!onlineState.worldDrops.length) return;
+  const now = performance.now();
+  const myUid = onlineState.user ? onlineState.user.id : "offline";
+
+  for (let i = onlineState.worldDrops.length - 1; i >= 0; i--) {
+    const d = onlineState.worldDrops[i];
+    const age = now - d.createdMs;
+    if (age >= ITEM_DROP_DESPAWN_MS) {
+      removeWorldItemDrop(d.id);
+      continue;
+    }
+
+    // Verifica visibilidade no mapa / fazenda atual
+    let visible = d.loc === state.location;
+    let xOff = 0;
+    if (visible && d.loc === "yard" && isOnlineInServer()) {
+      const myView = onlineState.visitingFarmOwnerId || myUid;
+      if (d.farmOwnerId && d.farmOwnerId !== myView) {
+        if (onlineState.neighborFarms[d.farmOwnerId]) {
+          xOff = onlineState.neighborFarms[d.farmOwnerId].xOffset;
+        } else {
+          visible = false;
+        }
+      } else if (onlineState.visitingFarmOwnerId) {
+        xOff = getNeighborFarmXOffset(onlineState.visitingFarmOwnerId);
+      }
+    }
+
+    // Pisca nos últimos 5 segundos antes de sumir
+    const blinkHide = age > ITEM_DROP_DESPAWN_MS - 5000 && Math.floor(age / 180) % 2 === 0;
+    d.group.visible = visible && !blinkHide;
+    if (!visible) continue;
+
+    d.group.position.set(d.rawX + xOff, d.rawY, d.rawZ);
+    d.box.rotation.y += 2.2 * dt;
+    d.box.position.y = 0.36 + Math.sin(now * 0.005 + i) * 0.1;
+
+    // Coleta automática ao encostar (com 1.4s de proteção p/ quem acabou de dropar)
+    if (state.mode === "playing" && !state.isSleeping) {
+      const canGrab = d.dropperUid !== myUid || age >= 1400;
+      if (canGrab && Math.hypot(player.pos.x - d.group.position.x, player.pos.z - d.group.position.z) <= 1.75) {
+        const def = typeof getItemDef === "function" ? getItemDef(d.itemId) : null;
+        if (def && typeof addItemToInventory === "function" && addItemToInventory(d.itemId, d.qty)) {
+          const pickedId = d.id;
+          removeWorldItemDrop(pickedId);
+          if (isOnlineInServer()) broadcastOnlineAction("item_pickup", { dropId: pickedId });
+          if (typeof sfx !== "undefined" && sfx.play) sfx.play("harvest");
+          if (typeof spawnFloatingText === "function") {
+            spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.0, 0)), `+${d.qty}x ${def.emoji || ""} ${def.name}`, "#4ade80");
+          }
+          if (typeof updateHUD === "function") updateHUD();
+          if (typeof saveGame === "function") saveGame();
+        }
+      }
+    }
+  }
+}
+
+// ============================================================================
+// MODO ADMINISTRADOR (`muzzonline`) — TP EM QUALQUER JOGADOR & DAR ITENS/DINHEIRO
+// ============================================================================
+function findOnlinePlayerByName(query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return null;
+  const entries = Object.entries(onlineState.presenceMap);
+  let exact = entries.find(([, info]) => String(info.username || "").toLowerCase() === q);
+  if (!exact) exact = entries.find(([, info]) => String(info.username || "").toLowerCase().includes(q));
+  return exact ? { uid: exact[0], ...exact[1] } : null;
+}
+
+function adminTeleportPlayer(targetUid, targetName, loc, x = 0, z = 0) {
+  if (!isOnlineAdmin() || !isOnlineInServer()) return false;
+  broadcastOnlineAction("admin_tp", {
+    targetUid,
+    targetLoc: loc,
+    tx: Number(x) || 0,
+    tz: Number(z) || 0,
+    by: onlineState.username || "muzzonline",
+    isAdmin: true,
+  });
+  showToast("🛡️", "ADMIN TP", `Teleportou ${targetName} para ${LOCATION_LABELS[loc] || loc}!`);
+  return true;
+}
+
+function adminPullPlayerHere(targetUid, targetName) {
+  return adminTeleportPlayer(targetUid, targetName, state.location, +player.pos.x.toFixed(2), +player.pos.z.toFixed(2));
+}
+
+function adminTeleportToPlayer(targetUid, targetName) {
+  if (!isOnlineAdmin() || !isOnlineInServer()) return false;
+  const rem = onlineState.remotes[targetUid];
+  const info = onlineState.presenceMap[targetUid];
+  const loc = (rem && rem.loc) || (info && info.loc) || "yard";
+  const tx = rem ? rem.rawX : 0;
+  const tz = rem ? rem.rawZ : -10;
+  if (typeof switchLocation === "function") {
+    switchLocation(loc, tx, tz, 0, 0, 0.45, 15.0);
+  }
+  closeOnlineModal();
+  showToast("🛡️", "ADMIN TP", `Você foi até ${targetName} (${LOCATION_LABELS[loc] || loc})!`);
+  return true;
+}
+
+function adminGiveItemToPlayer(targetUid, targetName, itemId, qty = 1) {
+  if (!isOnlineAdmin() || !isOnlineInServer()) return false;
+  const def = typeof getItemDef === "function" ? getItemDef(itemId) : null;
+  if (!def) {
+    showToast("❓", "ITEM INVÁLIDO", `Item "${itemId}" não encontrado.`);
+    return false;
+  }
+  const amount = Math.max(1, Math.floor(Number(qty) || 1));
+  broadcastOnlineAction("admin_give", {
+    targetUid,
+    itemId: def.id,
+    qty: amount,
+    by: onlineState.username || "muzzonline",
+    isAdmin: true,
+  });
+  showToast("🛡️", "ADMIN GIVE", `Enviou ${amount}x ${def.name} para ${targetName}!`);
+  return true;
+}
+
+function adminGiveMoneyToPlayer(targetUid, targetName, amount) {
+  if (!isOnlineAdmin() || !isOnlineInServer()) return false;
+  const val = Math.round(Number(amount) * 100) / 100;
+  if (!Number.isFinite(val)) return false;
+  broadcastOnlineAction("admin_money", {
+    targetUid,
+    amount: val,
+    by: onlineState.username || "muzzonline",
+    isAdmin: true,
+  });
+  showToast("🛡️", "ADMIN DINHEIRO", `Enviou ${formatBRL(val)} para ${targetName}!`);
+  return true;
 }
 
 function showRemoteChatBubble(userId, text) {
@@ -1309,6 +1613,52 @@ function handleRemoteAction(payload) {
     appendOnlineChatMessage(payload.name || "Amigo", payload.text || "", false);
     showRemoteChatBubble(payload.uid, payload.text || "");
     if (typeof sfx !== "undefined" && sfx.play) sfx.play("phone_tap");
+    return;
+  }
+  if (payload.kind === "item_drop") {
+    spawnWorldItemDrop(payload);
+    return;
+  }
+  if (payload.kind === "item_pickup") {
+    removeWorldItemDrop(payload.dropId);
+    return;
+  }
+  if (payload.kind === "admin_tp" && payload.targetUid === myUid) {
+    const senderOk = ONLINE_ADMIN_USERNAMES.includes(String(payload.by || "").toLowerCase()) || payload.isAdmin;
+    if (senderOk && typeof switchLocation === "function") {
+      onlineState.pvpExitCountdown = 0;
+      updatePvpExitBar();
+      const tLoc = payload.targetLoc || "yard";
+      if (tLoc === "pvp_arena") state.playerHp = state.maxHp;
+      switchLocation(tLoc, Number(payload.tx) || 0, Number(payload.tz) || 0, 0, 0, 0.45, 15.0);
+      showToast("🛡️", "TELEPORTADO PELO ADMIN", `${payload.by} moveu você para ${LOCATION_LABELS[tLoc] || tLoc}!`);
+    }
+    return;
+  }
+  if (payload.kind === "admin_give" && payload.targetUid === myUid) {
+    const senderOk = ONLINE_ADMIN_USERNAMES.includes(String(payload.by || "").toLowerCase()) || payload.isAdmin;
+    const def = typeof getItemDef === "function" ? getItemDef(payload.itemId) : null;
+    if (senderOk && def && typeof addItemToInventory === "function") {
+      const q = Math.max(1, Math.floor(Number(payload.qty) || 1));
+      addItemToInventory(def.id, def.stackable ? q : 1);
+      if (def.id === "escopeta") state.shotgunMag = SHOTGUN_MAG_SIZE;
+      if (typeof sfx !== "undefined" && sfx.play) sfx.play("upgrade");
+      if (typeof updateHUD === "function") updateHUD();
+      if (typeof saveGame === "function") saveGame();
+      showToast("🛡️", "PRESENTE DO ADMIN!", `${payload.by} deu ${q}x ${def.name} para você!`);
+    }
+    return;
+  }
+  if (payload.kind === "admin_money" && payload.targetUid === myUid) {
+    const senderOk = ONLINE_ADMIN_USERNAMES.includes(String(payload.by || "").toLowerCase()) || payload.isAdmin;
+    const val = Number(payload.amount);
+    if (senderOk && Number.isFinite(val)) {
+      state.money = Math.max(0, Math.round((state.money + val) * 100) / 100);
+      if (typeof sfx !== "undefined" && sfx.play) sfx.play("sell");
+      if (typeof updateHUD === "function") updateHUD();
+      if (typeof saveGame === "function") saveGame();
+      showToast("🛡️", "DINHEIRO DO ADMIN!", `${payload.by} enviou ${formatBRL(val)}!`);
+    }
     return;
   }
   if (payload.kind === "farm_visit_req") {
@@ -1561,6 +1911,8 @@ async function connectOnlineServer(serverId, serverName, passwordHash) {
   onlineState.serverPasswordHash = passwordHash || "";
   onlineState.joinedAt = Date.now();
   onlineState.presenceMap = {};
+  onlineState.chatLog = []; // Só guarda mensagens a partir do momento que entrou no servidor!
+  renderOnlineChatFeed();
 
   const myUid = onlineState.user.id;
   const channel = sb.channel("srv_" + serverId, {
@@ -1621,9 +1973,29 @@ async function connectOnlineServer(serverId, serverName, passwordHash) {
 }
 
 async function disconnectOnlineServer() {
+  const prevServerId = onlineState.serverId;
+  const myUid = onlineState.user ? onlineState.user.id : "";
+  const remaining = Object.keys(onlineState.presenceMap).filter((id) => id !== myUid).length;
+
   if (state.location === "pvp_arena") completeLeavePvpArena(true);
   if (onlineState.visitingFarmOwnerId) leaveNeighborFarm();
   clearAllNeighborFarms();
+  clearAllWorldItemDrops();
+
+  // Remove ou decrementa imediatamente o servidor no banco para não ficar fantasma com 1 pessoa!
+  if (prevServerId) {
+    const sb = getSupabaseClient();
+    if (sb) {
+      try {
+        if (remaining <= 0) {
+          await sb.from("game_servers").delete().eq("id", prevServerId);
+        } else {
+          await sb.from("game_servers").update({ player_count: remaining, last_heartbeat: new Date().toISOString() }).eq("id", prevServerId);
+        }
+      } catch (_) {}
+    }
+  }
+
   if (onlineState.channel) {
     try {
       const sb = getSupabaseClient();
@@ -1635,6 +2007,8 @@ async function disconnectOnlineServer() {
   onlineState.serverId = "";
   onlineState.serverName = "";
   onlineState.presenceMap = {};
+  onlineState.chatLog = [];
+  renderOnlineChatFeed();
   clearAllRemoteAvatars();
   updateOnlineHudBadge();
 }
@@ -1657,11 +2031,13 @@ function getLocalMountType() {
 }
 
 function updateOnlineMultiplayer(dt) {
+  updateWorldDrops(dt);
+
   if (onlineState.pvpRespawnInvuln > 0) {
     onlineState.pvpRespawnInvuln = Math.max(0, onlineState.pvpRespawnInvuln - dt);
   }
 
-  // Contagem regressiva de 20 segundos para sair da Arena PvP
+  // Contagem regressiva de 5 segundos para sair da Arena PvP
   if (state.location === "pvp_arena" && onlineState.pvpExitCountdown > 0) {
     const prevSec = Math.ceil(onlineState.pvpExitCountdown);
     onlineState.pvpExitCountdown = Math.max(0, onlineState.pvpExitCountdown - dt);
@@ -1674,10 +2050,17 @@ function updateOnlineMultiplayer(dt) {
 
   if (!isOnlineInServer()) return;
 
-  // Heartbeat do servidor no banco (a cada 25s) para permanecer na Lista de Servidores Online
+  // Faz mensagens antigas sumirem automaticamente da tela (ficando visíveis só ao abrir "/")
+  onlineState.chatFadeAccum += dt;
+  if (onlineState.chatFadeAccum >= 0.5) {
+    onlineState.chatFadeAccum = 0;
+    renderOnlineChatFeed();
+  }
+
+  // Heartbeat do servidor no banco (a cada 15s) para permanecer na Lista de Servidores Online
   if (isOnlineHost()) {
     onlineState.serverHeartbeatAccum += dt;
-    if (onlineState.serverHeartbeatAccum >= 25.0) {
+    if (onlineState.serverHeartbeatAccum >= 15.0) {
       onlineState.serverHeartbeatAccum = 0;
       pingCurrentServerHeartbeat();
     }
@@ -1864,10 +2247,10 @@ async function renderServerListUI() {
   listEl.innerHTML = servers
     .map((s) => {
       const isCurrent = isOnlineInServer() && onlineState.serverId === s.id;
-      const hasPwd = !!s.password_hash;
+      const hasPwd = typeof s.password_hash === "string" && s.password_hash.trim().length > 0;
       return `<div class="online-row server-row ${isCurrent ? "top-rank" : ""}">
         <div>
-          <strong>🟢 ${escHtml(s.name)}</strong> <span class="rank-sub">• Host: ${escHtml(s.host_name)} • 👥 ${s.player_count || 1}/${s.max_players || 20} • ${hasPwd ? "🔒 Com senha" : "🔓 Público"}</span>
+          <strong>🟢 ${escHtml(s.name)}</strong> <span class="rank-sub">• Host: ${escHtml(s.host_name)} • 👥 ${s.player_count || 1}/${s.max_players || 20} • ${hasPwd ? "🔒 Com senha" : "🔓 Sem senha"}</span>
         </div>
         ${
           isCurrent
@@ -1967,9 +2350,10 @@ async function renderOnlineModalContent() {
 
   if (isOnlineMode()) {
     const count = inServer ? Math.max(1, Object.keys(onlineState.presenceMap).length) : 0;
+    const admTag = isOnlineAdmin() ? ` <span class="admin-badge-pill">🛡️ ADMIN</span>` : "";
     statusEl.innerHTML = inServer
-      ? `👤 <strong>${escHtml(onlineState.username)}</strong> • 👥 ${count}/20 • ${onlineState.isHost ? "👑 Host" : "Jogador"}`
-      : `👤 <strong>${escHtml(onlineState.username)}</strong> • Entre ou crie um servidor abaixo`;
+      ? `👤 <strong>${escHtml(onlineState.username)}</strong>${admTag} • 👥 ${count}/20 • ${onlineState.isHost ? "👑 Host" : "Jogador"}`
+      : `👤 <strong>${escHtml(onlineState.username)}</strong>${admTag} • Entre ou crie um servidor abaixo`;
     if (pvpStatsEl) {
       pvpStatsEl.innerHTML = `<span>⚔️ Kills: <strong>${onlineState.pvpKills}</strong></span><span>💀 Mortes: <strong>${onlineState.pvpDeaths}</strong></span><span>🏆 Prêmios: <strong>${formatBRL(onlineState.pvpPrizeMoney)}</strong></span><span>💰 Caixa: <strong>${formatBRL(state.money)}</strong></span>`;
     }
@@ -2001,11 +2385,18 @@ async function renderOnlineModalContent() {
           const pDay = isMe ? state.day : Number(info.day) || 1;
           const pMoney = isMe ? state.money : Number(info.money) || 40;
           const hasPerm = !!onlineState.neighborFarms[uid];
+          const isAdm = isOnlineAdmin();
+          const adminBtns =
+            isAdm && !isMe
+              ? `<button class="mini-btn adm-pull-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}" title="Puxar jogador até você">⚡ Puxar</button>
+                 <button class="mini-btn adm-goto-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}" title="Ir até o jogador">🧭 Ir</button>
+                 <button class="mini-btn adm-give-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}" title="Dar item ao jogador">🎁 Item</button>`
+              : "";
           const actionHtml = isMe
             ? onlineState.visitingFarmOwnerId
               ? `<button class="mini-btn return-home-btn" type="button">🏡 Meu Sítio</button>`
               : `<span class="rank-sub">Você</span>`
-            : `<button class="mini-btn green visit-farm-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}">${hasPerm ? "🏡 Entrar Sítio" : "🔑 Pedir Sítio"}</button>`;
+            : `<div class="admin-btn-row"><button class="mini-btn green visit-farm-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}">${hasPerm ? "🏡 Entrar Sítio" : "🔑 Pedir Sítio"}</button>${adminBtns}</div>`;
           return `<tr>
             <td><strong>${isH ? "👑 " : ""}${escHtml(info.username)}</strong></td>
             <td><span class="online-loc-pill">${escHtml(locName)}</span></td>
@@ -2018,6 +2409,21 @@ async function renderOnlineModalContent() {
 
       playersEl.querySelectorAll(".visit-farm-btn").forEach((b) => {
         b.addEventListener("click", () => requestFarmVisit(b.getAttribute("data-uid"), b.getAttribute("data-name")));
+      });
+      playersEl.querySelectorAll(".adm-pull-btn").forEach((b) => {
+        b.addEventListener("click", () => adminPullPlayerHere(b.getAttribute("data-uid"), b.getAttribute("data-name")));
+      });
+      playersEl.querySelectorAll(".adm-goto-btn").forEach((b) => {
+        b.addEventListener("click", () => adminTeleportToPlayer(b.getAttribute("data-uid"), b.getAttribute("data-name")));
+      });
+      playersEl.querySelectorAll(".adm-give-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          const tName = b.getAttribute("data-name");
+          const raw = window.prompt(`🎁 Dar item para ${tName} (ex: escopeta 1, bala_escopeta 20, bomba_caseira 5, pao 10):`);
+          if (!raw) return;
+          const [itemId, qtyStr] = raw.trim().split(/\s+/);
+          adminGiveItemToPlayer(b.getAttribute("data-uid"), tName, itemId, Number(qtyStr) || 1);
+        });
       });
       playersEl.querySelectorAll(".return-home-btn").forEach((b) => {
         b.addEventListener("click", () => {
@@ -2074,6 +2480,11 @@ function openOnlineModal(fromStart = false) {
     state.mode = "modal";
   }
   onlineState.activeModalTab = isOnlineInServer() ? "arena" : "servers";
+  // Limpa inputs de senha ao abrir para evitar autofill do navegador criar cadeado fantasma
+  const jp = document.getElementById("onlineJoinPassInput");
+  const np = document.getElementById("onlineNewServerPass");
+  if (jp) jp.value = "";
+  if (np) np.value = "";
   modal.classList.remove("hidden");
   renderOnlineModalContent();
 }
@@ -2283,8 +2694,58 @@ function bindOnlineUI() {
     byId("visitFarmReturnBtn").addEventListener("click", leaveNeighborFarm);
   }
 
-  if (byId("farmVisitAllowBtn")) byId("farmVisitAllowBtn").addEventListener("click", () => respondFarmVisit(true));
-  if (byId("farmVisitDenyBtn")) byId("farmVisitDenyBtn").addEventListener("click", () => respondFarmVisit(false));
+  if (byId("farmVisitAllowBtn")) {
+    byId("farmVisitAllowBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      respondFarmVisit(true);
+    });
+  }
+  if (byId("farmVisitDenyBtn")) {
+    byId("farmVisitDenyBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      respondFarmVisit(false);
+    });
+  }
+  ["farmVisitPopup", "pvpExitBar", "visitFarmBar"].forEach((id) => {
+    const el = byId(id);
+    if (el) {
+      el.addEventListener("pointerdown", (e) => e.stopPropagation());
+      el.addEventListener("mousedown", (e) => e.stopPropagation());
+      el.addEventListener("touchstart", (e) => e.stopPropagation());
+    }
+  });
+  if (byId("touchDropBtn")) {
+    byId("touchDropBtn").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropHeldItem(false);
+    });
+  }
+
+  // Ao fechar a aba diretamente, remove servidor vazio do banco com keepalive
+  window.addEventListener("beforeunload", () => {
+    if (!isOnlineInServer() || !onlineState.serverId) return;
+    const myUid = onlineState.user ? onlineState.user.id : "";
+    const remaining = Object.keys(onlineState.presenceMap).filter((id) => id !== myUid).length;
+    const url = `${SUPABASE_URL}/rest/v1/game_servers?id=eq.${encodeURIComponent(onlineState.serverId)}`;
+    const sb = getSupabaseClient();
+    const tokenKey = Object.keys(localStorage).find((k) => k.startsWith("sb-") && k.endsWith("-auth-token"));
+    let jwt = SUPABASE_ANON_KEY;
+    try {
+      if (tokenKey) {
+        const parsed = JSON.parse(localStorage.getItem(tokenKey) || "{}");
+        if (parsed && parsed.access_token) jwt = parsed.access_token;
+      }
+    } catch (_) {}
+    const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" };
+    try {
+      if (remaining <= 0) {
+        fetch(url, { method: "DELETE", headers, keepalive: true });
+      } else {
+        fetch(url, { method: "PATCH", headers, body: JSON.stringify({ player_count: remaining }), keepalive: true });
+      }
+    } catch (_) {}
+  });
 
   if (byId("onlineOpenAuthBtn")) {
     byId("onlineOpenAuthBtn").addEventListener("click", () => {

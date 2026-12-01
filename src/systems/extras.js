@@ -465,8 +465,9 @@ function openCommandBar() {
   closeAllModals();
   state.mode = "modal";
   cmdBar.classList.remove("hidden");
-  const onlineNow = typeof isOnlineMode === "function" && isOnlineMode();
-  cmdInput.placeholder = onlineNow ? "Digite mensagem no chat da sala ou /comando..." : "";
+  const onlineNow = typeof isOnlineInServer === "function" && isOnlineInServer();
+  if (typeof renderOnlineChatHistory === "function") renderOnlineChatHistory(onlineNow);
+  cmdInput.placeholder = onlineNow ? "Chat do servidor ou /comando..." : "";
   cmdInput.value = onlineNow ? "" : "/";
   setTimeout(() => {
     cmdInput.focus();
@@ -477,6 +478,7 @@ function openCommandBar() {
 function closeCommandBar() {
   if (!cmdBar) return;
   cmdBar.classList.add("hidden");
+  if (typeof renderOnlineChatHistory === "function") renderOnlineChatHistory(false);
   if (cmdInput) cmdInput.blur();
   if (state.mode === "modal") state.mode = "playing";
 }
@@ -497,18 +499,84 @@ function executeGameCommand(rawStr) {
   const cmd = (parts[0] || "").toLowerCase();
   const arg1 = parts[1];
   const arg2 = parts[2];
+  const arg3 = parts[3];
 
-  // Bloqueio de comandos de cheat no Modo Online (liberado apenas para admin)
+  // Comando livre p/ dropar item da mão (/drop [all])
+  if (cmd === "drop" || cmd === "dropar") {
+    if (typeof dropHeldItem === "function") dropHeldItem(arg1 === "all" || arg1 === "tudo");
+    return;
+  }
+
+  // Bloqueio de comandos de cheat/admin no Modo Online (liberado apenas para Admin: muzzonline!)
   const ONLINE_BLOCKED_CMDS = new Set([
     "money", "dinheiro", "give", "item", "give_food", "comida", "food",
     "give_title", "givetitle", "title", "titulo", "fly", "voar",
-    "day", "dia", "time", "hora", "tp", "give_pdf", "pdf_ultimate", "pdf",
+    "day", "dia", "time", "hora", "tp", "tphere", "puxar", "dar", "giveplayer", "givemoney",
+    "give_pdf", "pdf_ultimate", "pdf",
     "heal", "vida", "rain", "chuva", "onca", "jaguar", "putasso", "filipe_putasso", "boss_filipe", "event", "evento",
   ]);
   if (onlineNow && ONLINE_BLOCKED_CMDS.has(cmd) && (typeof isOnlineAdmin !== "function" || !isOnlineAdmin())) {
     sfx.play("error");
-    showToast("🔒", "CHEAT BLOQUEADO NO ONLINE", `O comando /${cmd} só funciona no Modo Offline (ou para Admin)!`);
+    showToast("🔒", "CHEAT BLOQUEADO NO ONLINE", `O comando /${cmd} só funciona no Modo Offline ou para Admin!`);
     return;
+  }
+
+  // Comandos Exclusivos de ADMIN (muzzonline) sobre outros jogadores no servidor
+  if (onlineNow && typeof isOnlineAdmin === "function" && isOnlineAdmin()) {
+    if (cmd === "tphere" || cmd === "puxar") {
+      const target = typeof findOnlinePlayerByName === "function" ? findOnlinePlayerByName(arg1) : null;
+      if (!target) {
+        sfx.play("error");
+        showToast("🛡️", "JOGADOR NÃO ENCONTRADO", `Use: /puxar <apelido>`);
+        return;
+      }
+      adminPullPlayerHere(target.uid, target.username);
+      return;
+    }
+    if (cmd === "dar" || cmd === "giveplayer") {
+      const target = typeof findOnlinePlayerByName === "function" ? findOnlinePlayerByName(arg1) : null;
+      if (!target || !arg2) {
+        sfx.play("error");
+        showToast("🛡️", "USO ADMIN", `Use: /dar <apelido> <item> [qtd]`);
+        return;
+      }
+      adminGiveItemToPlayer(target.uid, target.username, arg2.toLowerCase(), Number(arg3) || 1);
+      return;
+    }
+    if (cmd === "givemoney") {
+      const target = typeof findOnlinePlayerByName === "function" ? findOnlinePlayerByName(arg1) : null;
+      const val = Number(arg2);
+      if (!target || !Number.isFinite(val)) {
+        sfx.play("error");
+        showToast("🛡️", "USO ADMIN", `Use: /givemoney <apelido> <valor>`);
+        return;
+      }
+      adminGiveMoneyToPlayer(target.uid, target.username, val);
+      return;
+    }
+    if (cmd === "tp" && arg1) {
+      const knownLocs = new Set(["yard", "sitio", "fazenda", "lago", "jessy", "terminal", "etec", "etec_inside", "escola", "room", "casa", "basement", "porao", "pvp", "arena", "pvp_arena"]);
+      const a1Low = arg1.toLowerCase();
+      if (!knownLocs.has(a1Low) && typeof findOnlinePlayerByName === "function") {
+        const target = findOnlinePlayerByName(arg1);
+        if (target) {
+          if (!arg2) {
+            adminTeleportToPlayer(target.uid, target.username);
+          } else {
+            const locMap = {
+              yard: ["yard", 0, -11.5], sitio: ["yard", 0, -11.5], fazenda: ["yard", 0, -11.5],
+              terminal: ["terminal", -1.0, 8.5], etec: ["etec", 0, 15.0],
+              etec_inside: ["etec_inside", 0, 62.2], escola: ["etec_inside", 0, 62.2],
+              pvp: ["pvp_arena", 0, 15], arena: ["pvp_arena", 0, 15], pvp_arena: ["pvp_arena", 0, 15],
+            };
+            const dst = locMap[arg2.toLowerCase()];
+            if (dst) adminTeleportPlayer(target.uid, target.username, dst[0], dst[1], dst[2]);
+            else showToast("🛡️", "LOCAL INVÁLIDO", "Use: yard, terminal, etec, escola ou arena");
+          }
+          return;
+        }
+      }
+    }
   }
 
   if (cmd === "money" || cmd === "dinheiro") {
@@ -708,6 +776,7 @@ function executeGameCommand(rawStr) {
     else if (loc === "etec_inside" || loc === "escola") { syncRefeitorioMenuVisual(); switchLocation("etec_inside", 0, 62.2, Math.PI, 0, 0.46, 15.5); }
     else if (loc === "room" || loc === "casa") switchLocation("room", 0, 5.5, Math.PI, 0, 0.5, 13.5);
     else if (loc === "basement" || loc === "porao") switchLocation("basement", 0, 5.5, Math.PI, 0, 0.45, 14.5);
+    else if (loc === "pvp" || loc === "arena" || loc === "pvp_arena") switchLocation("pvp_arena", 0, 15, Math.PI, 0, 0.45, 15.0);
     else {
       sfx.play("error");
       return;
