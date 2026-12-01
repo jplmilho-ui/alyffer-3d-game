@@ -1,17 +1,17 @@
 // 1. SÍTIO EM PAU ARCADO (Estrada do Garcia / Zona Rural de Campo Limpo Paulista)
 function buildCountrysideEnvironment() {
-  // Ilha principal do Jogador (Sítio em Pau Arcado: x = -80..+88, z = -52..+140) cercada por água azul p/ interligar ilhas vizinhas!
+  // Terreno principal completo de Pau Arcado (x = -140..+140, z = -140..+140) com recorte real do Lago!
   const groundShape = new THREE.Shape();
-  groundShape.moveTo(-80, -140);
-  groundShape.lineTo(88, -140);
-  groundShape.lineTo(88, 52);
-  groundShape.lineTo(-80, 52);
+  groundShape.moveTo(-140, -140);
+  groundShape.lineTo(140, -140);
+  groundShape.lineTo(140, 140);
+  groundShape.lineTo(-140, 140);
   groundShape.closePath();
   const lakeHolePath = new THREE.Path();
   // Após rotation.x = -PI/2, shape(x, y) -> world(x, 0, -y), logo worldZ = -10 => shapeY = +10!
   lakeHolePath.absarc(LAKE_CENTER_X, -LAKE_CENTER_Z, LAKE_WATER_RADIUS - 0.05, 0, Math.PI * 2, true);
   groundShape.holes.push(lakeHolePath);
-  const grassTexWide = createGrassTexture("#4b8b3b", "#3d7a30", 24, 24);
+  const grassTexWide = createGrassTexture("#4b8b3b", "#3d7a30", 34, 34);
   const yardGrassTex = createGrassTexture("#599c46", "#4a8a39", 14, 12);
   // Textura 1:1 uniforme para tiling em coordenadas de mundo (ZERO esticamento em estradas horizontais ou verticais!)
   const dirtRoadTileTex = createDirtRoadTexture(1, 1);
@@ -28,24 +28,32 @@ function buildCountrysideEnvironment() {
   ground.receiveShadow = true;
   exteriorGroup.add(ground);
 
-  // Água azul panorâmica ao redor de todas as ilhas (permite ver ilhas vizinhas de longe pela esquerda e direita!)
-  const islandOcean = new THREE.Mesh(
-    new THREE.PlaneGeometry(3600, 900),
-    new THREE.MeshStandardMaterial({ color: 0x1e88b5, roughness: 0.25, metalness: 0.15 })
-  );
-  islandOcean.rotation.x = -Math.PI / 2;
-  islandOcean.position.set(0, -1.6, 20);
-  exteriorGroup.add(islandOcean);
-
-  // Barrancos/bordas de terra da ilha principal nas laterais (Oeste x=-80, Leste x=+88, Norte z=-52)
-  const cliffMat = new THREE.MeshStandardMaterial({ color: 0x6e4b2a, roughness: 0.94 });
-  const westCliff = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 192), cliffMat);
-  westCliff.position.set(-80.2, -0.95, 44);
-  const eastCliff = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 192), cliffMat);
-  eastCliff.position.set(88.2, -0.95, 44);
-  const northCliff = new THREE.Mesh(new THREE.BoxGeometry(170, 2.2, 1.6), cliffMat);
-  northCliff.position.set(4, -0.95, -52.2);
-  exteriorGroup.add(westCliff, eastCliff, northCliff);
+  // Extensão contínua de gramado rural em 360° (Leste, Oeste, Norte, Sul — encaixe borda-com-borda em x/z = ±140, ZERO buraco ou Z-fighting!)
+  const valleySideMat = new THREE.MeshStandardMaterial({
+    map: createGrassTexture("#4b8b3b", "#3d7a30", 290, 34),
+    roughness: 0.95,
+  });
+  const valleyFarMat = new THREE.MeshStandardMaterial({
+    map: createGrassTexture("#4b8b3b", "#3d7a30", 616, 170),
+    roughness: 0.95,
+  });
+  const eastValleyWing = new THREE.Mesh(new THREE.PlaneGeometry(2400, 280), valleySideMat);
+  eastValleyWing.rotation.x = -Math.PI / 2;
+  eastValleyWing.position.set(1340, 0, 0);
+  eastValleyWing.receiveShadow = true;
+  const westValleyWing = new THREE.Mesh(new THREE.PlaneGeometry(2400, 280), valleySideMat);
+  westValleyWing.rotation.x = -Math.PI / 2;
+  westValleyWing.position.set(-1340, 0, 0);
+  westValleyWing.receiveShadow = true;
+  const northValleyWing = new THREE.Mesh(new THREE.PlaneGeometry(5080, 1400), valleyFarMat);
+  northValleyWing.rotation.x = -Math.PI / 2;
+  northValleyWing.position.set(0, 0, -840);
+  northValleyWing.receiveShadow = true;
+  const southValleyWing = new THREE.Mesh(new THREE.PlaneGeometry(5080, 1400), valleyFarMat);
+  southValleyWing.rotation.x = -Math.PI / 2;
+  southValleyWing.position.set(0, 0, 840);
+  southValleyWing.receiveShadow = true;
+  exteriorGroup.add(eastValleyWing, westValleyWing, northValleyWing, southValleyWing);
 
   // Gramado principal (exatamente x = -34..+34, z = -30..+30, y = 0.014 — ZERO sobreposição com expansões e estradas!)
   const yardLawn = new THREE.Mesh(
@@ -139,8 +147,8 @@ function buildCountrysideEnvironment() {
     return p;
   };
 
-  // === ESTRADAS EXTERNAS (Estrada do Garcia aberta até as duas pontas da ilha — interliga com ilhas vizinhas!) ===
-  addRoadRect(-80.0, 88.0, 44.0, 50.0);    // Estrada do Garcia (Leste–Oeste, sem barreiras!)
+  // === ESTRADAS EXTERNAS (Estrada do Garcia aberta p/ esquerda e direita — sem barreiras!) ===
+  addRoadRect(-105.0, 105.0, 44.0, 50.0);    // Estrada do Garcia (Leste–Oeste, sem barreiras!)
   addRoadRect(9.5, 15.5, 50.0, 143.0);     // Saída Sul (começa exata em z = 50.0!)
 
   // Calçada / Recuo pavimentado do Ponto 402 ENCOSTADO ao norte da Estrada do Garcia (z = 38.6..44.0, y = 0.044)
@@ -330,18 +338,20 @@ function buildCountrysideEnvironment() {
   addOrchardTree(30.0, 24.8, propAppleMat);
   addOrchardTree(19.4, 26.2, propOrangeMat);
 
-  // Morros distantes apenas ao fundo Norte (laterais Leste/Oeste 100% livres p/ as ilhas dos jogadores!)
+  // Serra / Hills de Pau Arcado ao Norte e Sul (firmes no chão, laterais Leste/Oeste abertas p/ os sítios vizinhos!)
   const hillMat = new THREE.MeshStandardMaterial({
     map: createGrassTexture("#4b8b3b", "#3d7a30", 8, 5),
     roughness: 0.96,
   });
   [
-    [-180, -185, 52, 22],
-    [0, -190, 60, 26],
-    [180, -185, 52, 22],
+    [-92, -104, 34, 15],
+    [0, -106, 48, 20],
+    [94, -104, 38, 17],
+    [-82, 108, 34, 13],
+    [84, 108, 34, 14],
   ].forEach(([x, z, r, h]) => {
     const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 14), hillMat);
-    hill.position.set(x, h * 0.35 - 1.6, z);
+    hill.position.set(x, h * 0.35, z);
     hill.scale.set(1.4, 1, 1.1);
     exteriorGroup.add(hill);
   });

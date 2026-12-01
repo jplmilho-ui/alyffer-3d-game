@@ -384,35 +384,8 @@ function getAllYardIslandBounds() {
 }
 
 function clampPlayerToIslandWalkable(x, z) {
-  // 1) Dentro da ilha principal (seu Sítio: x = -79..+87)
-  if (x >= -79.0 && x <= 87.0) {
-    return { x, z: THREE.MathUtils.clamp(z, -36.0, 64.0), onMain: true, islandOwner: null };
-  }
-  // 2) Dentro de alguma ilha vizinha carregada
-  const neighbors = Object.values(onlineState.neighborFarms);
-  for (let i = 0; i < neighbors.length; i++) {
-    const nf = neighbors[i];
-    if (x >= nf.xOffset - 56.5 && x <= nf.xOffset + 56.5) {
-      return { x, z: THREE.MathUtils.clamp(z, -42.0, 55.0), onMain: false, islandOwner: nf.ownerUid };
-    }
-  }
-  // 3) Em cima de uma ponte da Estrada do Garcia (z = 44.3..49.7) entre ilhas!
-  if (z >= 43.2 && z <= 50.8) {
-    return { x, z: THREE.MathUtils.clamp(z, 44.4, 49.6), onMain: false, islandOwner: onlineState.visitingFarmOwnerId };
-  }
-  // 4) Fora de ponte sobre o mar -> segura na borda da ilha mais próxima
-  let bestX = THREE.MathUtils.clamp(x, -79.0, 87.0);
-  let bestDist = Math.abs(x - bestX);
-  for (let i = 0; i < neighbors.length; i++) {
-    const nf = neighbors[i];
-    const cx = THREE.MathUtils.clamp(x, nf.xOffset - 56.5, nf.xOffset + 56.5);
-    const d = Math.abs(x - cx);
-    if (d < bestDist) {
-      bestDist = d;
-      bestX = cx;
-    }
-  }
-  return { x: bestX, z: THREE.MathUtils.clamp(z, -42.0, 55.0), onMain: bestX >= -79 && bestX <= 87, islandOwner: onlineState.visitingFarmOwnerId };
+  // Vale contínuo: caminha livremente no seu sítio, na Estrada do Garcia e nos sítios vizinhos!
+  return { x, z: THREE.MathUtils.clamp(z, -40.0, 64.0) };
 }
 
 function getActiveYardBoundsForPlayer() {
@@ -453,75 +426,63 @@ function buildNeighborFarm3D(ownerUid, ownerName, slotIndex, snapshot) {
   const grp = new THREE.Group();
   grp.position.set(xOffset, 0, 0);
 
-  // 1) Base da Ilha Única (116m x 104m) com gramado vibrante + barranco de terra até a água (y=-1.6)
+  // 1) Gramado rico do Sítio do amigo (mesma textura do sítio principal, nivelado no vale contínuo!)
+  const lawnTex = typeof createGrassTexture === "function" ? createGrassTexture("#599c46", "#4a8a39", 16, 14) : null;
   const islandTop = new THREE.Mesh(
-    new THREE.PlaneGeometry(116, 104),
-    new THREE.MeshStandardMaterial({ color: 0x4b8b3b, roughness: 0.94 })
+    new THREE.PlaneGeometry(116, 98),
+    new THREE.MeshStandardMaterial(lawnTex ? { map: lawnTex, roughness: 0.92 } : { color: 0x559642, roughness: 0.92 })
   );
   islandTop.rotation.x = -Math.PI / 2;
-  islandTop.position.set(0, 0.01, 6);
+  islandTop.position.set(0, 0.015, 6);
   islandTop.receiveShadow = true;
   grp.add(islandTop);
 
-  const cliffMat = new THREE.MeshStandardMaterial({ color: 0x6e4b2a, roughness: 0.94 });
-  const islandBase = new THREE.Mesh(new THREE.BoxGeometry(117, 2.2, 105), cliffMat);
-  islandBase.position.set(0, -1.11, 6);
-  grp.add(islandBase);
-
-  // Borda de areia / cascalho sutil ao redor da ilha
-  const sandRim = new THREE.Mesh(
-    new THREE.BoxGeometry(118.5, 0.45, 106.5),
-    new THREE.MeshStandardMaterial({ color: 0xd9c28e, roughness: 0.96 })
-  );
-  sandRim.position.set(0, -1.42, 6);
-  grp.add(sandRim);
-
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x9c6e44, roughness: 0.92 });
+  const roadTex = typeof createDirtRoadTexture === "function" ? createDirtRoadTexture(12, 1) : null;
+  const roadMat = new THREE.MeshStandardMaterial(roadTex ? { map: roadTex, roughness: 0.92 } : { color: 0x9c6e44, roughness: 0.92 });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4427, roughness: 0.85 });
-  const woodLightMat = new THREE.MeshStandardMaterial({ color: 0x9a6a3f, roughness: 0.8 });
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4e7cc, roughness: 0.85 });
   const roofMat = new THREE.MeshStandardMaterial({ color: pickUniqueIslandRoofColor(ownerUid), roughness: 0.74 });
   const soilMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.94 });
   const lanternGlow = new THREE.MeshBasicMaterial({ color: 0xfef08a });
 
-  // 2) Estrada do Garcia cruzando toda a ilha (z = 44..50) + entrada para o sítio!
-  const islandRoad = new THREE.Mesh(new THREE.PlaneGeometry(116, 6.2), roadMat);
+  // 2) Estrada do Garcia contínua borda-com-borda (z = 44..50, ZERO sobreposição e ZERO Z-fighting!)
+  const prevRoadEdgeWorldX =
+    slotIndex === 1
+      ? 105
+      : slotIndex === 2
+        ? -105
+        : isRightSide
+          ? xOffset - 156 + NEIGHBOR_ISLAND_HALF_W
+          : xOffset + 156 - NEIGHBOR_ISLAND_HALF_W;
+  const thisRoadEdgeWorldX = isRightSide ? xOffset - NEIGHBOR_ISLAND_HALF_W : xOffset + NEIGHBOR_ISLAND_HALF_W;
+  const linkW = Math.max(2, Math.abs(thisRoadEdgeWorldX - prevRoadEdgeWorldX));
+  const linkCenterLocalX = (prevRoadEdgeWorldX + thisRoadEdgeWorldX) * 0.5 - xOffset;
+  const linkRoad = new THREE.Mesh(new THREE.PlaneGeometry(linkW, 6.0), roadMat);
+  linkRoad.rotation.x = -Math.PI / 2;
+  linkRoad.position.set(linkCenterLocalX, 0.036, 47.0);
+  grp.add(linkRoad);
+
+  const islandRoad = new THREE.Mesh(new THREE.PlaneGeometry(116, 6.0), roadMat);
   islandRoad.rotation.x = -Math.PI / 2;
-  islandRoad.position.set(0, 0.036, 47);
+  islandRoad.position.set(0, 0.036, 47.0);
   grp.add(islandRoad);
 
-  const entryRoad = new THREE.Mesh(new THREE.PlaneGeometry(6.0, 34), roadMat);
+  const entryRoad = new THREE.Mesh(new THREE.PlaneGeometry(6.0, 33.0), roadMat);
   entryRoad.rotation.x = -Math.PI / 2;
-  entryRoad.position.set(0, 0.036, 28);
+  entryRoad.position.set(0, 0.036, 27.5);
   grp.add(entryRoad);
 
-  // 3) PONTE INTERLIGANDO ESTA ILHA À ILHA ANTERIOR (40m sobre o canal na Estrada do Garcia!)
-  const bridgeCenterLocalX = isRightSide ? -(NEIGHBOR_ISLAND_HALF_W + NEIGHBOR_BRIDGE_LEN / 2) : NEIGHBOR_ISLAND_HALF_W + NEIGHBOR_BRIDGE_LEN / 2;
-  const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(NEIGHBOR_BRIDGE_LEN + 2, 0.36, 6.6), woodLightMat);
-  bridgeDeck.position.set(bridgeCenterLocalX, -0.14, 47);
-  bridgeDeck.receiveShadow = true;
-  grp.add(bridgeDeck);
-
-  // Guarda-corpos e postes iluminados ao longo da ponte (dá p/ avistar de longe!)
-  [43.7, 50.3].forEach((rz) => {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(NEIGHBOR_BRIDGE_LEN + 1.5, 0.16, 0.2), woodMat);
-    rail.position.set(bridgeCenterLocalX, 0.95, rz);
-    grp.add(rail);
-  });
-  for (let bx = -16; bx <= 16; bx += 8) {
-    [43.7, 50.3].forEach((rz) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.2, 0.26), woodMat);
-      post.position.set(bridgeCenterLocalX + bx, 0.35, rz);
-      grp.add(post);
-      if (bx === -16 || bx === 0 || bx === 16) {
-        const tallPost = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.6, 0.22), woodMat);
-        tallPost.position.set(bridgeCenterLocalX + bx, 1.8, rz);
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), lanternGlow);
-        lamp.position.set(bridgeCenterLocalX + bx, 3.7, rz);
-        grp.add(tallPost, lamp);
-      }
+  // Postes de luz rurais na beira da estrada interligando os sítios (visíveis de longe!)
+  const postOffsets = linkW >= 30 ? [-14, 0, 14] : [-linkW * 0.28, linkW * 0.28];
+  postOffsets.forEach((bx) => {
+    [43.4, 50.6].forEach((rz) => {
+      const tallPost = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.8, 0.24), woodMat);
+      tallPost.position.set(linkCenterLocalX + bx, 1.9, rz);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), lanternGlow);
+      lamp.position.set(linkCenterLocalX + bx, 3.9, rz);
+      grp.add(tallPost, lamp);
     });
-  }
+  });
 
   // 4) Cercado do sítio com porteira aberta p/ a estrada (z = +26)
   const addFence = (x, z, w, d) => {
@@ -623,10 +584,10 @@ function buildNeighborFarm3D(ownerUid, ownerName, slotIndex, snapshot) {
     grp.add(tr, cr);
   });
 
-  // 8) Portão de retorno p/ sua Ilha na entrada da estrada (z = +26)
+  // 8) Portão de retorno p/ seu Sítio na entrada da estrada (z = +26)
   const retSignTex =
     typeof createPvpBannerTexture === "function"
-      ? createPvpBannerTexture("🏝️ PONTE P/ SUA ILHA", "Ande pela estrada ou aperte E", "#245139", "#f0e6cc", "#86efac")
+      ? createPvpBannerTexture("🏡 VOLTAR P/ SEU SÍTIO", "Ande pela estrada ou aperte E", "#245139", "#f0e6cc", "#86efac")
       : null;
   if (retSignTex) {
     const retSign = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 2.0), new THREE.MeshBasicMaterial({ map: retSignTex, side: THREE.DoubleSide }));
