@@ -51,6 +51,7 @@ const onlineState = {
   pvpRespawnInvuln: 0,
   pvpExitCountdown: 0, // >0 = contagem regressiva de 5s para sair da arena
   openedFromStart: false,
+  activeModalTab: "servers", // "arena" | "servers" | "rankings"
   // Fazendas vizinhas (lado a lado, máx. 20, só aparecem quando pede e aceita!)
   visitingFarmOwnerId: null, // null = própria fazenda; uid = visitando fazenda do amigo
   allowedGuests: new Set(), // uids que têm permissão na minha fazenda
@@ -1907,95 +1908,123 @@ async function renderServerListUI() {
   });
 }
 
+function setOnlineModalTab(tab) {
+  const inServer = isOnlineInServer();
+  // Arena PvP e Tabela de Jogadores só existem para quem está em um servidor!
+  const targetTab = tab === "arena" && !inServer ? "servers" : tab;
+  onlineState.activeModalTab = targetTab;
+
+  const map = {
+    arena: { btn: "onlineTabArenaBtn", pane: "onlineTabArena" },
+    servers: { btn: "onlineTabServersBtn", pane: "onlineTabServers" },
+    rankings: { btn: "onlineTabRankingsBtn", pane: "onlineTabRankings" },
+  };
+  Object.entries(map).forEach(([k, ids]) => {
+    const b = document.getElementById(ids.btn);
+    const p = document.getElementById(ids.pane);
+    if (k === "arena") {
+      if (b) b.classList.toggle("hidden", !inServer);
+      if (p) p.classList.toggle("hidden", !inServer || targetTab !== "arena");
+    } else {
+      if (p) p.classList.toggle("hidden", targetTab !== k);
+    }
+    if (b) b.classList.toggle("active", targetTab === k);
+  });
+}
+
 async function renderOnlineModalContent() {
   const statusEl = document.getElementById("onlineModalStatus");
+  const titleEl = document.getElementById("onlineModalTitle");
+  const badgeEl = document.getElementById("onlineModalBadge");
   const playersEl = document.getElementById("onlinePlayersTableBody");
   const killsEl = document.getElementById("onlineKillsRankingList");
   const moneyEl = document.getElementById("onlineMoneyRankingList");
   const loginSwitchBtn = document.getElementById("onlineOpenAuthBtn");
+  const leaveServerBtn = document.getElementById("onlineLeaveServerBtn");
   const logoutBtn = document.getElementById("onlineLogoutBtn");
   const pvpBtn = document.getElementById("onlinePvpArenaBtn");
   const pvpStatsEl = document.getElementById("onlineMyPvpStats");
   if (!statusEl) return;
 
+  const inServer = isOnlineInServer();
+  setOnlineModalTab(onlineState.activeModalTab);
+
+  if (titleEl) titleEl.textContent = inServer ? `🌐 ${onlineState.serverName}` : "🌐 Servidores Online";
+  if (badgeEl) badgeEl.textContent = inServer ? "SERVIDOR CONECTADO • ARENA PVP" : "ESCOLHA OU CRIE UM SERVIDOR";
+
   if (pvpBtn) {
     if (state.location === "pvp_arena") {
       pvpBtn.textContent =
         onlineState.pvpExitCountdown > 0
-          ? `⏳ Saindo da Arena em ${Math.ceil(onlineState.pvpExitCountdown)}s...`
-          : "🏡 Sair da Arena PvP (Delay 5s)";
+          ? `⏳ Saindo da Arena (${Math.ceil(onlineState.pvpExitCountdown)}s)`
+          : "🏡 Sair da Arena PvP (5s)";
       pvpBtn.classList.remove("pvp-cta-btn");
     } else {
-      pvpBtn.textContent = "⚔️ Ir para a Grande Arena PvP (+R$ 250 / Kill)";
+      pvpBtn.textContent = "⚔️ Entrar na Arena PvP (+R$ 250 / Kill)";
       pvpBtn.classList.add("pvp-cta-btn");
     }
   }
 
   if (isOnlineMode()) {
-    const count = isOnlineInServer() ? Math.max(1, Object.keys(onlineState.presenceMap).length) : 0;
-    const srvInfo = isOnlineInServer()
-      ? `Servidor: <strong>${escHtml(onlineState.serverName)}</strong> (${count}/20) • ${onlineState.isHost ? "👑 Host" : "Jogador"}`
-      : `<strong>Nenhum servidor selecionado</strong> — escolha ou crie um servidor com senha abaixo!`;
-    statusEl.innerHTML = `Logado como <strong>${escHtml(onlineState.username)}</strong> • ${srvInfo}`;
+    const count = inServer ? Math.max(1, Object.keys(onlineState.presenceMap).length) : 0;
+    statusEl.innerHTML = inServer
+      ? `👤 <strong>${escHtml(onlineState.username)}</strong> • 👥 ${count}/20 • ${onlineState.isHost ? "👑 Host" : "Jogador"}`
+      : `👤 <strong>${escHtml(onlineState.username)}</strong> • Entre ou crie um servidor abaixo`;
     if (pvpStatsEl) {
-      pvpStatsEl.classList.remove("hidden");
-      pvpStatsEl.innerHTML = `<span>⚔️ Suas Kills: <strong>${onlineState.pvpKills}</strong></span><span>💀 Mortes: <strong>${onlineState.pvpDeaths}</strong></span><span>💰 Prêmios PvP: <strong>${formatBRL(onlineState.pvpPrizeMoney)}</strong></span><span>📅 Seu Dia: <strong>${state.day}</strong></span>`;
+      pvpStatsEl.innerHTML = `<span>⚔️ Kills: <strong>${onlineState.pvpKills}</strong></span><span>💀 Mortes: <strong>${onlineState.pvpDeaths}</strong></span><span>🏆 Prêmios: <strong>${formatBRL(onlineState.pvpPrizeMoney)}</strong></span><span>💰 Caixa: <strong>${formatBRL(state.money)}</strong></span>`;
     }
     if (loginSwitchBtn) loginSwitchBtn.classList.add("hidden");
+    if (leaveServerBtn) leaveServerBtn.classList.toggle("hidden", !inServer);
     if (logoutBtn) logoutBtn.classList.remove("hidden");
   } else {
-    statusEl.innerHTML = `Você está no <strong>Modo Offline</strong>. Faça login para entrar em servidores com senha, visitar fazendas e jogar na Arena PvP!`;
-    if (pvpStatsEl) pvpStatsEl.classList.add("hidden");
+    statusEl.innerHTML = `Modo Offline • Faça login para entrar em servidores`;
     if (loginSwitchBtn) loginSwitchBtn.classList.remove("hidden");
+    if (leaveServerBtn) leaveServerBtn.classList.add("hidden");
     if (logoutBtn) logoutBtn.classList.add("hidden");
   }
 
   // Lista de servidores online
   renderServerListUI();
 
-  // Tabela de Jogadores Online (Nome | Local | Dia | Dinheiro | Ação Pedir Visita)
-  if (playersEl) {
-    if (!isOnlineInServer()) {
-      playersEl.innerHTML = `<tr><td colspan="5" class="online-empty-cell">Entre em um servidor com senha para ver os jogadores online.</td></tr>`;
+  // Tabela de Jogadores (só renderizada quando está dentro de um servidor)
+  if (playersEl && inServer) {
+    const entries = Object.entries(onlineState.presenceMap);
+    if (!entries.length) {
+      playersEl.innerHTML = `<tr><td colspan="5" class="online-empty-cell">Carregando jogadores...</td></tr>`;
     } else {
-      const entries = Object.entries(onlineState.presenceMap);
-      if (!entries.length) {
-        playersEl.innerHTML = `<tr><td colspan="5" class="online-empty-cell">Nenhum jogador listado ainda.</td></tr>`;
-      } else {
-        playersEl.innerHTML = entries
-          .map(([uid, info]) => {
-            const isMe = uid === onlineState.user.id;
-            const isH = uid === onlineState.hostUserId;
-            const loc = isMe ? state.location : (onlineState.remotes[uid] && onlineState.remotes[uid].loc) || info.loc || "yard";
-            const locName = (typeof LOCATION_LABELS !== "undefined" && LOCATION_LABELS[loc]) || loc;
-            const pDay = isMe ? state.day : Number(info.day) || 1;
-            const pMoney = isMe ? state.money : Number(info.money) || 40;
-            const hasPerm = !!onlineState.neighborFarms[uid];
-            const actionHtml = isMe
-              ? onlineState.visitingFarmOwnerId
-                ? `<button class="mini-btn return-home-btn" type="button">🏡 Meu Sítio</button>`
-                : `<span class="rank-sub">Você</span>`
-              : `<button class="mini-btn green visit-farm-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}">${hasPerm ? "🏡 Entrar Sítio" : "🔑 Pedir Sítio"}</button>`;
-            return `<tr>
-              <td><strong>${isH ? "👑 " : ""}${escHtml(info.username)}</strong></td>
-              <td><span class="online-loc-pill">${escHtml(locName)}</span></td>
-              <td><strong>Dia ${pDay}</strong></td>
-              <td><strong>${typeof formatBRL === "function" ? formatBRL(pMoney) : "R$ " + pMoney}</strong></td>
-              <td>${actionHtml}</td>
-            </tr>`;
-          })
-          .join("");
+      playersEl.innerHTML = entries
+        .map(([uid, info]) => {
+          const isMe = uid === onlineState.user.id;
+          const isH = uid === onlineState.hostUserId;
+          const loc = isMe ? state.location : (onlineState.remotes[uid] && onlineState.remotes[uid].loc) || info.loc || "yard";
+          const locName = (typeof LOCATION_LABELS !== "undefined" && LOCATION_LABELS[loc]) || loc;
+          const pDay = isMe ? state.day : Number(info.day) || 1;
+          const pMoney = isMe ? state.money : Number(info.money) || 40;
+          const hasPerm = !!onlineState.neighborFarms[uid];
+          const actionHtml = isMe
+            ? onlineState.visitingFarmOwnerId
+              ? `<button class="mini-btn return-home-btn" type="button">🏡 Meu Sítio</button>`
+              : `<span class="rank-sub">Você</span>`
+            : `<button class="mini-btn green visit-farm-btn" type="button" data-uid="${escHtml(uid)}" data-name="${escHtml(info.username)}">${hasPerm ? "🏡 Entrar Sítio" : "🔑 Pedir Sítio"}</button>`;
+          return `<tr>
+            <td><strong>${isH ? "👑 " : ""}${escHtml(info.username)}</strong></td>
+            <td><span class="online-loc-pill">${escHtml(locName)}</span></td>
+            <td><strong>Dia ${pDay}</strong></td>
+            <td><strong>${typeof formatBRL === "function" ? formatBRL(pMoney) : "R$ " + pMoney}</strong></td>
+            <td>${actionHtml}</td>
+          </tr>`;
+        })
+        .join("");
 
-        playersEl.querySelectorAll(".visit-farm-btn").forEach((b) => {
-          b.addEventListener("click", () => requestFarmVisit(b.getAttribute("data-uid"), b.getAttribute("data-name")));
+      playersEl.querySelectorAll(".visit-farm-btn").forEach((b) => {
+        b.addEventListener("click", () => requestFarmVisit(b.getAttribute("data-uid"), b.getAttribute("data-name")));
+      });
+      playersEl.querySelectorAll(".return-home-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          closeOnlineModal();
+          leaveNeighborFarm();
         });
-        playersEl.querySelectorAll(".return-home-btn").forEach((b) => {
-          b.addEventListener("click", () => {
-            closeOnlineModal();
-            leaveNeighborFarm();
-          });
-        });
-      }
+      });
     }
   }
 
@@ -2044,6 +2073,7 @@ function openOnlineModal(fromStart = false) {
   } else {
     state.mode = "modal";
   }
+  onlineState.activeModalTab = isOnlineInServer() ? "arena" : "servers";
   modal.classList.remove("hidden");
   renderOnlineModalContent();
 }
@@ -2201,6 +2231,18 @@ function bindOnlineUI() {
   if (byId("onlineHudBtn")) byId("onlineHudBtn").addEventListener("click", () => openOnlineModal(false));
   if (byId("closeOnlineModalBtn")) byId("closeOnlineModalBtn").addEventListener("click", closeOnlineModal);
   if (byId("onlineRefreshServersBtn")) byId("onlineRefreshServersBtn").addEventListener("click", renderServerListUI);
+  ["onlineTabArenaBtn", "onlineTabServersBtn", "onlineTabRankingsBtn"].forEach((id) => {
+    const b = byId(id);
+    if (b) b.addEventListener("click", () => setOnlineModalTab(b.getAttribute("data-tab")));
+  });
+  if (byId("onlineLeaveServerBtn")) {
+    byId("onlineLeaveServerBtn").addEventListener("click", async () => {
+      await disconnectOnlineServer();
+      onlineState.activeModalTab = "servers";
+      renderOnlineModalContent();
+      showToast("🚪", "SAIU DO SERVIDOR", "Escolha outro servidor ou crie um novo!");
+    });
+  }
 
   if (byId("onlineCreateServerBtn")) {
     byId("onlineCreateServerBtn").addEventListener("click", async () => {

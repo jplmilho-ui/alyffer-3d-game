@@ -722,82 +722,94 @@
     </div>
   </div>
 
-  <!-- Modal da Sala Online, Servidores c/ Senha, Arena PvP, Jogadores & Rankings Separados -->
+  <!-- Modal Online: Servidores (fora) | Arena PvP, Jogadores & Rankings (dentro do servidor) -->
   <div id="onlineModal" class="overlay hidden">
     <div class="panel wide online-wide-panel">
       <span class="tabua-nail tl" aria-hidden="true"></span><span class="tabua-nail tr" aria-hidden="true"></span><span class="tabua-nail bl" aria-hidden="true"></span><span class="tabua-nail br" aria-hidden="true"></span>
       <div class="panel-linen">
         <div class="modal-header">
           <div>
-            <div class="badge-mini">SERVIDORES C/ SENHA • ARENA PVP • FAZENDAS VIZINHAS</div>
-            <h2>🌐 Menu Online &amp; Arena PvP</h2>
+            <div id="onlineModalBadge" class="badge-mini">PAU ARCADO ONLINE</div>
+            <h2 id="onlineModalTitle">🌐 Servidores Online</h2>
           </div>
           <button id="closeOnlineModalBtn" class="close-x" type="button" aria-label="Fechar">✕</button>
         </div>
         <p id="onlineModalStatus" class="desc compact"></p>
 
-        <div class="modal-section pvp-card-section">
-          <h3>⚔️ Grande Arena PvP do Macho (Prêmio em Dinheiro)</h3>
-          <p class="desc compact" style="margin-bottom:8px">
-            Arena 76×76m diversificada! Use <strong>Enxada</strong>, <strong>Escopeta</strong>, <strong>Bomba</strong> ou <strong>PDF Ultimate (U)</strong>. Cada Kill dá <strong>+R$ 250,00</strong> (+bônus streak). Sair exige <strong>delay de 5s</strong>; quem morre respawna na própria Fazenda!
-          </p>
-          <div id="onlineMyPvpStats" class="pvp-stats-strip hidden"></div>
-          <button id="onlinePvpArenaBtn" class="btn-primary pvp-cta-btn" type="button">⚔️ Ir para a Grande Arena PvP (+R$ 250 / Kill)</button>
+        <!-- Abas de organização do Menu Online -->
+        <div id="onlineTabsBar" class="online-tabs-bar">
+          <button id="onlineTabArenaBtn" class="online-tab-btn hidden" type="button" data-tab="arena">⚔️ Arena PvP &amp; Jogadores</button>
+          <button id="onlineTabServersBtn" class="online-tab-btn active" type="button" data-tab="servers">🟢 Servidores</button>
+          <button id="onlineTabRankingsBtn" class="online-tab-btn" type="button" data-tab="rankings">🏆 Rankings</button>
         </div>
 
-        <div class="modal-section">
-          <div class="section-head-row">
-            <h3>🟢 Servidores Online</h3>
-            <button id="onlineRefreshServersBtn" class="mini-btn" type="button">🔄 Atualizar</button>
+        <!-- ABA 1 (SOMENTE DENTRO DE UM SERVIDOR): Arena PvP + Jogadores Online -->
+        <div id="onlineTabArena" class="online-tab-pane hidden">
+          <div id="onlinePvpSection" class="modal-section pvp-card-section">
+            <h3>⚔️ Arena PvP</h3>
+            <div id="onlineMyPvpStats" class="pvp-stats-strip"></div>
+            <button id="onlinePvpArenaBtn" class="btn-primary pvp-cta-btn" type="button">⚔️ Entrar na Arena PvP (+R$ 250 / Kill)</button>
           </div>
-          <div class="online-room-bar" style="margin-bottom:8px">
-            <input id="onlineJoinPassInput" class="auth-input" type="password" maxlength="32" placeholder="🔒 Senha (somente p/ servidores com cadeado)..." />
-          </div>
-          <div id="onlineServersList" class="online-list" style="margin-bottom:10px"></div>
-          <div class="server-create-box">
-            <div class="row-sub" style="margin-bottom:6px"><strong>➕ Criar Novo Servidor (Público ou com Senha)</strong></div>
-            <div class="online-room-bar">
-              <input id="onlineNewServerName" class="auth-input" type="text" maxlength="32" placeholder="Nome do servidor (ex: Turma ETEC)" />
-              <input id="onlineNewServerPass" class="auth-input" type="password" maxlength="32" placeholder="Senha (opcional — vazio = público)" />
-              <button id="onlineCreateServerBtn" class="mini-btn green" type="button">Criar &amp; Entrar</button>
+
+          <div id="onlinePlayersSection" class="modal-section">
+            <h3>👥 Jogadores no Servidor</h3>
+            <div class="online-table-wrap">
+              <table class="online-table">
+                <thead>
+                  <tr>
+                    <th>Jogador</th>
+                    <th>Local</th>
+                    <th>Dia</th>
+                    <th>Dinheiro</th>
+                    <th>Fazenda</th>
+                  </tr>
+                </thead>
+                <tbody id="onlinePlayersTableBody"></tbody>
+              </table>
             </div>
           </div>
-          <div class="row-sub" style="margin-top:6px">ETEC, Botujuru e Terminal são compartilhados; Casa e Sítio são privados (cada fazenda tem seu próprio Dia).</div>
         </div>
 
-        <div class="modal-section">
-          <h3>👥 Jogadores Online (Dia, Dinheiro &amp; Visita à Fazenda)</h3>
-          <div class="online-table-wrap">
-            <table class="online-table">
-              <thead>
-                <tr>
-                  <th>Jogador</th>
-                  <th>Local</th>
-                  <th>Dia</th>
-                  <th>Dinheiro</th>
-                  <th>Fazenda</th>
-                </tr>
-              </thead>
-              <tbody id="onlinePlayersTableBody"></tbody>
-            </table>
-          </div>
-          <div class="row-sub" style="margin-top:6px">Peça permissão para visitar o sítio de um amigo — a fazenda dele aparece ao lado da sua (máx. 20 ao mesmo tempo).</div>
-        </div>
-
-        <div class="rankings-split">
+        <!-- ABA 2: Lista de Servidores + Criar Servidor -->
+        <div id="onlineTabServers" class="online-tab-pane">
           <div class="modal-section">
-            <h3>⚔️ Ranking de Kills (PvP)</h3>
-            <div id="onlineKillsRankingList" class="online-list"></div>
-          </div>
-          <div class="modal-section">
-            <h3>💰 Ranking de Dinheiro</h3>
-            <div id="onlineMoneyRankingList" class="online-list"></div>
+            <div class="section-head-row">
+              <h3>🟢 Servidores Online</h3>
+              <button id="onlineRefreshServersBtn" class="mini-btn" type="button">🔄 Atualizar</button>
+            </div>
+            <div class="online-room-bar" style="margin-bottom:8px">
+              <input id="onlineJoinPassInput" class="auth-input" type="password" maxlength="32" placeholder="🔒 Senha (só p/ servidores com cadeado)" />
+            </div>
+            <div id="onlineServersList" class="online-list" style="margin-bottom:10px"></div>
+            <div class="server-create-box">
+              <div class="row-sub" style="margin-bottom:6px"><strong>➕ Criar Servidor</strong></div>
+              <div class="online-room-bar">
+                <input id="onlineNewServerName" class="auth-input" type="text" maxlength="32" placeholder="Nome do servidor" />
+                <input id="onlineNewServerPass" class="auth-input" type="password" maxlength="32" placeholder="Senha (opcional)" />
+                <button id="onlineCreateServerBtn" class="mini-btn green" type="button">Criar &amp; Entrar</button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div class="btn-stack" style="margin-top:12px">
+        <!-- ABA 3: Rankings Separados (Kills vs Dinheiro) -->
+        <div id="onlineTabRankings" class="online-tab-pane hidden">
+          <div class="rankings-split">
+            <div class="modal-section">
+              <h3>⚔️ Ranking de Kills</h3>
+              <div id="onlineKillsRankingList" class="online-list"></div>
+            </div>
+            <div class="modal-section">
+              <h3>💰 Ranking de Dinheiro</h3>
+              <div id="onlineMoneyRankingList" class="online-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="online-footer-actions">
           <button id="onlineOpenAuthBtn" class="btn-primary hidden" type="button">🌐 Fazer Login Online</button>
-          <button id="onlineLogoutBtn" class="btn-secondary danger-outline hidden" type="button">Sair da Conta (Voltar p/ Offline)</button>
+          <button id="onlineLeaveServerBtn" class="btn-secondary hidden" type="button">🚪 Sair do Servidor</button>
+          <button id="onlineLogoutBtn" class="btn-secondary danger-outline hidden" type="button">Sair da Conta</button>
         </div>
       </div>
     </div>

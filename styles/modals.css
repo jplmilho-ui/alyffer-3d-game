@@ -745,4 +745,47 @@ kbd {
   gap: 6px;
 }
 
+.online-tabs-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.online-tab-btn {
+  flex: 1 1 130px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  border: 2px solid #8a6c44;
+  background: #e9dcbf;
+  color: #3d2817;
+  font-family: "Rokkitt", Georgia, serif;
+  font-size: 0.96rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.online-tab-btn:hover {
+  background: #f5ecd8;
+}
+
+.online-tab-btn.active {
+  background: linear-gradient(180deg, #245139 0%, #173826 100%);
+  color: #fcf7e8;
+  border-color: #132c1e;
+  box-shadow: 0 3px 0 #0e2217;
+}
+
+.online-footer-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.online-footer-actions > button {
+  flex: 1 1 160px;
+}
+
 
