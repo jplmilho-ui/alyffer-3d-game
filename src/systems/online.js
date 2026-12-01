@@ -1,24 +1,24 @@
 // ============================================================================
-// MODO ONLINE, SERVIDORES COM SENHA, FAZENDAS VIZINHAS (ATÉ 20), ARENA PVP E RANKINGS
-// - Save 100% local (sem save na nuvem)
-// - Lista de Servidores Online com senha obrigatória (SHA-256 no Supabase `game_servers`)
-// - ETEC / Botujuru / Terminal / Arena PvP compartilhados; Casa e Sítio privados (dias independentes)
-// - Visita à fazenda de amigos mediante permissão -> fazenda vizinha aparece lado a lado (máx. 20)
-// - Arena PvP: delay 20s p/ sair, morte respawna na fazenda, PDF Ultimate 100% funcional, +R$ 250/kill
-// - Tabela de jogadores online (Dia + Dinheiro atual) e Rankings SEPARADOS (Kills vs Dinheiro)
+// MODO ONLINE, SERVIDORES COM SENHA, ARENA PVP, RANKINGS E CLOUD SAVE
+// - Save local (localStorage) + Cloud Save no Supabase (`player_saves`, RLS por dono)
+// - Servidores com senha verificada NO SERVIDOR (RPC + bcrypt); o hash nunca chega ao navegador
+// - Canal Realtime privado `srv:<room_token>` (token só é entregue após validar a senha)
+// - ETEC / Botujuru / Terminal / Arena PvP compartilhados; Casa, Sítio e Porão são privados
+// - Arena PvP: HP, kills, mortes e prêmios calculados no servidor (RPC `pvp_hit`)
+// - Rankings só leitura para o cliente; escrita apenas via RPC com validação
+// - Admin verificado no banco (`admin_users`); comandos entregues via tabela + Realtime
 // ============================================================================
 
 const SUPABASE_URL = "https://uffjhezaouqaxkwyvkxt.supabase.co";
+// Chave publicável (pública por design) — a segurança vem do RLS + RPCs no banco
 const SUPABASE_ANON_KEY = "sb_publishable_MC9yRewJ6t_28hUVjAq6oQ_0NDeM2Yr";
-const ONLINE_ADMIN_EMAILS = ["jplmilho@gmail.com", "muzzonline@alyffer.game"];
-const ONLINE_ADMIN_USERNAMES = ["muzzonline"];
-const ONLINE_ADMIN_USER_IDS = [];
 const ITEM_DROP_DESPAWN_MS = 60000;
 const CHAT_LIVE_DURATION_MS = 6500;
 const PVP_BASE_PRIZE = 250;
 const PVP_STREAK_BONUS = 50;
 const PVP_EXIT_DELAY_SEC = 5;
 const MAX_SERVER_PLAYERS = 20;
+const CLOUD_SAVE_DEBOUNCE_MS = 20000;
 const SHARED_ONLINE_LOCS = new Set(["etec", "etec_inside", "terminal", "pvp_arena"]);
 
 let sbClient = null;
@@ -26,13 +26,15 @@ const onlineState = {
   enabled: false,
   user: null,
   username: "",
+  isAdmin: false, // definido SOMENTE pelo RPC am_i_admin()
   serverId: "",
   serverName: "",
-  serverPasswordHash: "",
+  roomToken: "",
   joinedAt: Date.now(),
   isHost: false,
   hostUserId: null,
   channel: null,
+  personalChannel: null,
   presenceMap: {}, // uid -> { username, day, money, loc, joinedAt }
   remotes: {},
   chatLog: [],
@@ -47,13 +49,19 @@ const onlineState = {
   lastPresenceSig: "",
   lastStatsSig: "",
   worldBroadcastAccum: 0,
-  // PvP state
+  // PvP state (espelho do que o servidor informa)
   pvpKills: 0,
   pvpDeaths: 0,
   pvpPrizeMoney: 0,
   pvpStreak: 0,
   pvpRespawnInvuln: 0,
   pvpExitCountdown: 0, // >0 = contagem regressiva de 5s para sair da arena
+  pvpServerHp: null,
+  pvpLeaving: false,
+  // Cloud save
+  cloudSaveTimer: null,
+  cloudSaveDirty: false,
+  cloudSaveBusy: false,
   openedFromStart: false,
   activeModalTab: "servers", // "arena" | "servers" | "rankings"
   remoteBossTargets: {
@@ -91,18 +99,10 @@ function isOnlineClient() {
   return isOnlineInServer() && !onlineState.isHost;
 }
 
+// Offline = comandos livres (save local). Online = só quem o BANCO diz que é admin.
 function isOnlineAdmin() {
   if (!isOnlineMode() || !onlineState.user) return true;
-  const uid = onlineState.user.id || "";
-  const email = String(onlineState.user.email || "").toLowerCase();
-  const uname = String(onlineState.username || "").trim().toLowerCase();
-  const emailUser = email.split("@")[0];
-  return (
-    ONLINE_ADMIN_USER_IDS.includes(uid) ||
-    ONLINE_ADMIN_EMAILS.includes(email) ||
-    ONLINE_ADMIN_USERNAMES.includes(uname) ||
-    ONLINE_ADMIN_USERNAMES.includes(emailUser)
-  );
+  return onlineState.isAdmin === true;
 }
 
 function escHtml(s) {
@@ -128,25 +128,27 @@ function resolveAuthEmail(usernameInput, emailInput) {
   return slug ? `${slug}@alyffer.game` : "";
 }
 
-async function hashServerPassword(pwd) {
-  const clean = String(pwd || "").trim();
-  if (typeof crypto !== "undefined" && crypto.subtle && typeof TextEncoder !== "undefined") {
-    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("alyffer_srv:" + clean));
-    return Array.from(new Uint8Array(buf))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  }
-  // Fallback determinístico caso rode em contexto sem crypto.subtle
-  let h1 = 0x811c9dc5;
-  for (let i = 0; i < clean.length; i++) {
-    h1 ^= clean.charCodeAt(i);
-    h1 = Math.imul(h1, 0x01000193);
-  }
-  return "fb_" + (h1 >>> 0).toString(16).padStart(8, "0");
+function friendlyRpcError(error, fallback = "Erro no servidor.") {
+  const msg = String((error && (error.message || error.details)) || "");
+  const map = {
+    not_authenticated: "Faça login Online primeiro.",
+    invalid_name: "Digite um nome de servidor (mín. 2 caracteres).",
+    server_exists_other_password: "Já existe um servidor online com esse nome e outra senha.",
+    server_not_found: "Servidor não encontrado ou offline.",
+    password_required: "Digite a senha do servidor para entrar.",
+    wrong_password: "Senha incorreta para este servidor!",
+    server_full: "Servidor lotado (máximo 20 jogadores).",
+    not_in_server: "Você não está conectado a este servidor.",
+    not_admin: "Apenas administradores podem usar este comando.",
+    rate_limited: "Calma! Golpes rápidos demais.",
+    cooldown: "Habilidade em recarga.",
+  };
+  const key = Object.keys(map).find((k) => msg.includes(k));
+  return key ? map[key] : msg || fallback;
 }
 
 // ============================================================================
-// RANKINGS SEPARADOS (KILLS & DINHEIRO) NO SUPABASE
+// PERFIL, ADMIN E RANKINGS (SOMENTE VIA RPC NO SUPABASE)
 // ============================================================================
 async function loadOrInitOnlineProfile(user, preferredUsername = "") {
   const sb = getSupabaseClient();
@@ -156,44 +158,34 @@ async function loadOrInitOnlineProfile(user, preferredUsername = "") {
     (user.user_metadata && user.user_metadata.username) ||
     (user.email ? user.email.split("@")[0] : "Macho");
 
-  const { data, error } = await sb
-    .from("pvp_rankings")
-    .select("username, kills, deaths, prize_money, money, day")
-    .eq("user_id", user.id)
-    .maybeSingle();
+  const { data, error } = await sb.rpc("ensure_ranking_profile", { p_username: fallbackName });
+  if (error) console.warn("[Online] Erro ao carregar perfil:", error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  onlineState.username = (row && row.username) || fallbackName;
+  onlineState.pvpKills = Number(row && row.kills) || 0;
+  onlineState.pvpDeaths = Number(row && row.deaths) || 0;
+  onlineState.pvpPrizeMoney = Number(row && row.prize_money) || 0;
 
-  if (error) console.warn("[Online] Erro ao buscar perfil:", error.message);
-
-  if (data) {
-    onlineState.username = data.username || fallbackName;
-    onlineState.pvpKills = Number(data.kills) || 0;
-    onlineState.pvpDeaths = Number(data.deaths) || 0;
-    onlineState.pvpPrizeMoney = Number(data.prize_money) || 0;
-  } else {
-    onlineState.username = fallbackName;
-    onlineState.pvpKills = 0;
-    onlineState.pvpDeaths = 0;
-    onlineState.pvpPrizeMoney = 0;
+  try {
+    const { data: adm } = await sb.rpc("am_i_admin");
+    onlineState.isAdmin = adm === true;
+  } catch (_) {
+    onlineState.isAdmin = false;
   }
   await persistOnlineRankingRow();
 }
 
+// Envia apenas dinheiro/dia da fazenda; o servidor aplica limites de plausibilidade.
+// Kills, mortes e prêmios NÃO são enviados pelo cliente (são calculados no servidor).
 async function persistOnlineRankingRow() {
   if (!isOnlineMode() || !onlineState.user) return;
   const sb = getSupabaseClient();
   if (!sb) return;
   try {
-    const row = {
-      user_id: onlineState.user.id,
-      username: onlineState.username || "Macho",
-      kills: Math.max(0, Math.floor(onlineState.pvpKills || 0)),
-      deaths: Math.max(0, Math.floor(onlineState.pvpDeaths || 0)),
-      prize_money: Math.max(0, Math.round((onlineState.pvpPrizeMoney || 0) * 100) / 100),
-      money: Math.max(0, Math.round((Number(state.money) || 0) * 100) / 100),
-      day: Math.max(1, Math.floor(Number(state.day) || 1)),
-      updated_at: new Date().toISOString(),
-    };
-    const { error } = await sb.from("pvp_rankings").upsert(row, { onConflict: "user_id" });
+    const { error } = await sb.rpc("report_farm_stats", {
+      p_money: Math.max(0, Math.round((Number(state.money) || 0) * 100) / 100),
+      p_day: Math.max(1, Math.floor(Number(state.day) || 1)),
+    });
     if (error) console.warn("[Ranking] Erro ao atualizar:", error.message);
   } catch (err) {
     console.warn("[Ranking] Exceção:", err);
@@ -225,36 +217,169 @@ async function fetchMoneyRanking() {
 }
 
 // ============================================================================
-// LISTA DE SERVIDORES ONLINE COM SENHA OBRIGATÓRIA (`game_servers`)
+// CLOUD SAVE (`player_saves`) — localStorage continua como cache/offline
+// ============================================================================
+function readLocalSaveObject() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function scheduleCloudSave(immediate = false) {
+  if (!isOnlineMode()) return;
+  onlineState.cloudSaveDirty = true;
+  if (immediate) {
+    if (onlineState.cloudSaveTimer) clearTimeout(onlineState.cloudSaveTimer);
+    onlineState.cloudSaveTimer = null;
+    uploadCloudSave();
+    return;
+  }
+  if (onlineState.cloudSaveTimer) return;
+  onlineState.cloudSaveTimer = setTimeout(() => {
+    onlineState.cloudSaveTimer = null;
+    uploadCloudSave();
+  }, CLOUD_SAVE_DEBOUNCE_MS);
+}
+
+async function uploadCloudSave() {
+  if (!isOnlineMode() || onlineState.cloudSaveBusy || !onlineState.cloudSaveDirty) return;
+  const sb = getSupabaseClient();
+  const data = readLocalSaveObject();
+  if (!sb || !data) return;
+  onlineState.cloudSaveBusy = true;
+  onlineState.cloudSaveDirty = false;
+  try {
+    const { error } = await sb.from("player_saves").upsert(
+      {
+        user_id: onlineState.user.id,
+        data,
+        client_saved_at: new Date(Number(data.savedAt) || Date.now()).toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
+    if (error) {
+      onlineState.cloudSaveDirty = true;
+      console.warn("[CloudSave] Erro ao enviar:", error.message);
+    }
+  } catch (err) {
+    onlineState.cloudSaveDirty = true;
+    console.warn("[CloudSave] Exceção:", err);
+  } finally {
+    onlineState.cloudSaveBusy = false;
+  }
+}
+
+// Ao logar: decide entre o save da nuvem e o save local
+async function syncCloudSaveOnLogin() {
+  const sb = getSupabaseClient();
+  if (!sb || !onlineState.user) return;
+  let cloud = null;
+  try {
+    const { data, error } = await sb
+      .from("player_saves")
+      .select("data, client_saved_at, updated_at")
+      .eq("user_id", onlineState.user.id)
+      .maybeSingle();
+    if (error) {
+      console.warn("[CloudSave] Erro ao baixar:", error.message);
+      return;
+    }
+    cloud = data;
+  } catch (_) {
+    return;
+  }
+
+  const local = readLocalSaveObject();
+  if (!cloud || !cloud.data) {
+    if (local) scheduleCloudSave(true);
+    return;
+  }
+  const cloudAt = Date.parse(cloud.client_saved_at || cloud.updated_at) || 0;
+  const localAt = Number(local && local.savedAt) || 0;
+  const sameSave = local && localAt && Math.abs(cloudAt - localAt) < 1500;
+  if (sameSave) return;
+
+  let useCloud = false;
+  if (!local) {
+    useCloud = true;
+  } else if (cloudAt > localAt) {
+    useCloud = true;
+  } else {
+    // Local mais recente: confirma se o local parece "menor" que a nuvem (ex.: sítio novo em outro aparelho)
+    const cDay = Number(cloud.data.day) || 1;
+    const lDay = Number(local.day) || 1;
+    if (lDay < cDay) {
+      useCloud = window.confirm(
+        `☁️ Encontramos um save na nuvem (Dia ${cDay}, ${formatBRL(Number(cloud.data.money) || 0)}) mais avançado que o deste aparelho (Dia ${lDay}).\n\nOK = usar o save da NUVEM\nCancelar = manter o save LOCAL e enviar para a nuvem`
+      );
+    }
+  }
+
+  if (useCloud) {
+    if (state.mode !== "start") {
+      const ok = window.confirm(`☁️ Carregar o save da nuvem (Dia ${Number(cloud.data.day) || 1})? O jogo será recarregado.`);
+      if (!ok) {
+        scheduleCloudSave(true);
+        return;
+      }
+    }
+    try {
+      const guardKey = "macho_cloud_reload_at";
+      const last = Number(sessionStorage.getItem(guardKey)) || 0;
+      if (Date.now() - last < 15000) return; // evita loop de recarga
+      sessionStorage.setItem(guardKey, String(Date.now()));
+      const payload = { ...cloud.data, savedAt: cloudAt || Date.now() };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      if (typeof showToast === "function") showToast("☁️", "SAVE DA NUVEM", "Carregando seu sítio salvo na conta...");
+      setTimeout(() => window.location.reload(), 400);
+    } catch (err) {
+      console.warn("[CloudSave] Falha ao aplicar save:", err);
+    }
+  } else {
+    scheduleCloudSave(true);
+  }
+}
+
+async function deleteCloudSave() {
+  if (!isOnlineMode() || !onlineState.user) return;
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  onlineState.cloudSaveDirty = false;
+  if (onlineState.cloudSaveTimer) {
+    clearTimeout(onlineState.cloudSaveTimer);
+    onlineState.cloudSaveTimer = null;
+  }
+  try {
+    await sb.from("player_saves").delete().eq("user_id", onlineState.user.id);
+  } catch (_) {}
+}
+
+// ============================================================================
+// LISTA DE SERVIDORES ONLINE (RPCs — hash de senha nunca sai do banco)
 // ============================================================================
 async function fetchOnlineServers() {
   const sb = getSupabaseClient();
   if (!sb) return [];
-  const cutoffIso = new Date(Date.now() - 45 * 1000).toISOString();
-  const { data, error } = await sb
-    .from("game_servers")
-    .select("id, name, host_name, player_count, max_players, last_heartbeat, password_hash")
-    .gte("last_heartbeat", cutoffIso)
-    .gt("player_count", 0)
-    .order("player_count", { ascending: false })
-    .limit(20);
+  const { data, error } = await sb.rpc("list_game_servers");
   return error || !Array.isArray(data) ? [] : data;
 }
 
+// Todos os membros (não só o host) mantêm a sala viva a cada 15s
 async function pingCurrentServerHeartbeat() {
-  if (!isOnlineInServer() || !isOnlineHost()) return;
+  if (!isOnlineInServer()) return;
   const sb = getSupabaseClient();
   if (!sb) return;
-  const count = Math.max(1, Object.keys(onlineState.presenceMap).length);
-  await sb
-    .from("game_servers")
-    .update({
-      host_user_id: onlineState.user.id,
-      host_name: onlineState.username || "Host",
-      player_count: count,
-      last_heartbeat: new Date().toISOString(),
-    })
-    .eq("id", onlineState.serverId);
+  try {
+    const { data } = await sb.rpc("heartbeat_game_server", { p_server: onlineState.serverId });
+    if (data === -1 && onlineState.serverId) {
+      // Fomos removidos (timeout): tenta reentrar sem senha não é possível; avisa o jogador
+      appendOnlineChatMessage("Sistema", "Conexão com a sala expirou. Entre novamente pelo Menu Online.", true);
+    }
+  } catch (_) {}
 }
 
 async function createAndJoinServer(rawName, rawPassword) {
@@ -264,65 +389,30 @@ async function createAndJoinServer(rawName, rawPassword) {
   const password = String(rawPassword || "").trim();
   if (name.length < 2) return { ok: false, error: "Digite um nome de servidor (mín. 2 caracteres)." };
 
-  const id = normalizeSlug(name, 28) || "srv-" + Math.floor(Math.random() * 9000 + 1000);
-  const password_hash = password ? await hashServerPassword(password) : "";
-
-  // Verifica se já existe um servidor ativo com mesmo ID
-  const { data: existing } = await sb.from("game_servers").select("id, password_hash, last_heartbeat").eq("id", id).maybeSingle();
-  const isRecentlyAlive = existing && Date.now() - new Date(existing.last_heartbeat).getTime() < 2 * 60 * 1000;
-  if (isRecentlyAlive && existing.password_hash && existing.password_hash !== password_hash) {
-    return { ok: false, error: "Já existe um servidor online com esse nome e outra senha." };
-  }
-
-  const { error } = await sb.from("game_servers").upsert(
-    {
-      id,
-      name,
-      password_hash,
-      host_user_id: onlineState.user.id,
-      host_name: onlineState.username || "Macho",
-      player_count: 1,
-      max_players: MAX_SERVER_PLAYERS,
-      last_heartbeat: new Date().toISOString(),
-    },
-    { onConflict: "id" }
-  );
-  if (error) return { ok: false, error: `Erro ao criar servidor: ${error.message}` };
-
-  await connectOnlineServer(id, name, password_hash);
+  const { data, error } = await sb.rpc("create_game_server", { p_name: name, p_password: password });
+  if (error) return { ok: false, error: friendlyRpcError(error, "Erro ao criar servidor.") };
+  const srv = Array.isArray(data) ? data[0] : data;
+  if (!srv || !srv.room_token) return { ok: false, error: "Erro ao criar servidor." };
+  await connectOnlineServer(srv.id, srv.name, srv.room_token);
   return { ok: true };
 }
 
 async function joinProtectedServer(serverId, rawPassword) {
   const sb = getSupabaseClient();
   if (!sb || !isOnlineMode()) return { ok: false, error: "Faça login Online primeiro." };
-
-  const { data: srv, error } = await sb
-    .from("game_servers")
-    .select("id, name, password_hash, player_count, max_players")
-    .eq("id", serverId)
-    .maybeSingle();
-
-  if (error || !srv) return { ok: false, error: "Servidor não encontrado ou offline." };
-  if ((srv.player_count || 0) >= (srv.max_players || MAX_SERVER_PLAYERS)) {
-    return { ok: false, error: "Servidor lotado (máximo 20 jogadores)." };
-  }
-
-  if (srv.password_hash) {
-    const password = String(rawPassword || "").trim();
-    if (!password) return { ok: false, error: "Digite a senha do servidor para entrar." };
-    const hash = await hashServerPassword(password);
-    if (hash !== srv.password_hash) {
-      return { ok: false, error: "Senha incorreta para este servidor!" };
-    }
-  }
-
-  await connectOnlineServer(srv.id, srv.name, srv.password_hash || "");
+  const { data, error } = await sb.rpc("join_game_server", {
+    p_server: serverId,
+    p_password: String(rawPassword || "").trim(),
+  });
+  if (error) return { ok: false, error: friendlyRpcError(error, "Não foi possível entrar.") };
+  const srv = Array.isArray(data) ? data[0] : data;
+  if (!srv || !srv.room_token) return { ok: false, error: "Servidor não encontrado ou offline." };
+  await connectOnlineServer(srv.id, srv.name, srv.room_token);
   return { ok: true };
 }
 
 // ============================================================================
-// ARENA PVP — ENTRAR, DELAY DE 20s PARA SAIR, MORTE -> FAZENDA, PDF ULTIMATE
+// ARENA PVP — ESTADO AUTORITATIVO NO SERVIDOR (`pvp_players` + RPC `pvp_hit`)
 // ============================================================================
 function pickPvpSpawnPoint() {
   if (typeof PVP_SPAWN_POINTS !== "undefined" && PVP_SPAWN_POINTS.length > 0) {
@@ -331,21 +421,35 @@ function pickPvpSpawnPoint() {
   return { x: 0, z: 22, yaw: Math.PI };
 }
 
-function enterPvpArena() {
+async function enterPvpArena() {
   if (!isOnlineInServer()) {
     closeOnlineModal();
     showToast("🌐", "ENTRE EM UM SERVIDOR", "Entre em um servidor Online no Menu Online para acessar a Arena PvP!");
     openOnlineModal();
     return;
   }
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  const { data: srvMaxHp, error } = await sb.rpc("pvp_enter", {
+    p_server: onlineState.serverId,
+    p_max_hp: Math.round(state.maxHp || 100),
+  });
+  if (error) {
+    showToast("⚠️", "ARENA INDISPONÍVEL", friendlyRpcError(error, "Não foi possível entrar na Arena PvP."));
+    return;
+  }
+
   closeOnlineModal();
   if (typeof closeAllModals === "function") closeAllModals();
   onlineState.pvpExitCountdown = 0;
+  onlineState.pvpLeaving = false;
   updatePvpExitBar();
 
   state.mode = "playing";
   state.flyMode = false;
-  state.playerHp = state.maxHp;
+  const capHp = Math.min(state.maxHp || 100, Number(srvMaxHp) || 100);
+  state.playerHp = capHp;
+  onlineState.pvpServerHp = capHp;
   onlineState.pvpRespawnInvuln = 2.0;
 
   const sp = pickPvpSpawnPoint();
@@ -381,11 +485,37 @@ function cancelLeavePvpArena(reasonMsg = "") {
   if (reasonMsg) showToast("⚔️", "SAÍDA CANCELADA", reasonMsg);
 }
 
+async function attemptCompleteLeavePvpArena() {
+  if (onlineState.pvpLeaving) return;
+  onlineState.pvpLeaving = true;
+  try {
+    const sb = getSupabaseClient();
+    if (sb && isOnlineInServer()) {
+      const { data: allowed, error } = await sb.rpc("pvp_leave", {
+        p_server: onlineState.serverId,
+        p_force: false,
+      });
+      if (!error && allowed === false) {
+        cancelLeavePvpArena("Você entrou em combate! Contagem de 5s cancelada.");
+        return;
+      }
+    }
+    completeLeavePvpArena(false);
+  } finally {
+    onlineState.pvpLeaving = false;
+  }
+}
+
 function completeLeavePvpArena(fromDeath = false) {
   onlineState.pvpExitCountdown = 0;
   updatePvpExitBar();
   if (typeof closeOnlineModal === "function") closeOnlineModal();
+  if (fromDeath && isOnlineInServer()) {
+    const sb = getSupabaseClient();
+    if (sb) sb.rpc("pvp_leave", { p_server: onlineState.serverId, p_force: true }).then(() => {}, () => {});
+  }
   state.playerHp = state.maxHp;
+  onlineState.pvpServerHp = null;
   onlineState.pvpStreak = 0;
   onlineState.pvpRespawnInvuln = 0;
   if (typeof switchLocation === "function") {
@@ -426,29 +556,82 @@ function findNearestPvpTarget(maxDist = 4.2) {
 
 function pvpSendHitToRemote(remote, dmg, weapon = "Enxada", knockback = 6.5) {
   if (!remote || !isOnlineInServer() || !onlineState.channel || state.location !== "pvp_arena") return false;
+  const sb = getSupabaseClient();
+  if (!sb) return false;
   const finalDmg = Math.max(1, Math.round(dmg));
-  onlineState.channel.send({
-    type: "broadcast",
-    event: "action",
-    payload: {
-      kind: "pvp_hit",
-      uid: onlineState.user.id,
-      name: onlineState.username || "Macho",
-      targetUid: remote.userId,
-      dmg: finalDmg,
+  const targetUid = remote.userId;
+  const targetName = remote.username || "Rival";
+  const ax = +player.pos.x.toFixed(2);
+  const az = +player.pos.z.toFixed(2);
+
+  sb.rpc("pvp_hit", {
+    p_server: onlineState.serverId,
+    p_target: targetUid,
+    p_weapon: String(weapon || "Enxada").slice(0, 24),
+    p_dmg: finalDmg,
+  }).then(({ data, error }) => {
+    if (error) return;
+    const res = Array.isArray(data) ? data[0] : data;
+    if (!res || !res.applied) return;
+
+    const rNow = onlineState.remotes[targetUid];
+    if (rNow) {
+      rNow.hp = Number(res.target_hp) || 0;
+      rNow.maxHp = Number(res.target_max_hp) || rNow.maxHp;
+      updateRemoteNameSprite(rNow);
+      if (typeof spawnParticles === "function") {
+        spawnParticles(rNow.root.position.clone().add(new THREE.Vector3(0, 1.35, 0)), 0xef4444, 10);
+      }
+      if (typeof spawnFloatingText === "function") {
+        spawnFloatingText(rNow.root.position.clone().add(new THREE.Vector3(0, 2.45, 0)), `⚔️ -${res.applied} HP`, "#facc15");
+      }
+    }
+
+    // Broadcast apenas de knockback/efeito visual (HP e morte vêm do Postgres)
+    broadcastOnlineAction("pvp_fx", {
+      targetUid,
+      dmg: res.applied,
       weapon,
       kb: knockback,
-      ax: +player.pos.x.toFixed(2),
-      az: +player.pos.z.toFixed(2),
+      ax,
+      az,
       loc: "pvp_arena",
-    },
+    });
+
+    if (res.killed) {
+      const prize = Number(res.prize) || PVP_BASE_PRIZE;
+      onlineState.pvpKills = Number(res.kills) || onlineState.pvpKills + 1;
+      onlineState.pvpStreak = Number(res.streak) || onlineState.pvpStreak + 1;
+      onlineState.pvpPrizeMoney = Math.round((onlineState.pvpPrizeMoney + prize) * 100) / 100;
+      state.money = Math.round((state.money + prize) * 100) / 100;
+      if (typeof saveGame === "function") saveGame();
+      if (typeof updateHUD === "function") updateHUD();
+      syncOwnPresenceMetadata();
+
+      broadcastOnlineAction("pvp_kill_msg", {
+        killerName: onlineState.username || "Macho",
+        victimName: targetName,
+        weapon,
+        loc: "pvp_arena",
+      });
+      appendOnlineChatMessage("Arena PvP", `⚔️ ${onlineState.username || "Você"} derrotou ${targetName} (${weapon})!`, true);
+
+      if (typeof sfx !== "undefined" && sfx.play) {
+        sfx.play("upgrade");
+        sfx.play("sell");
+      }
+      if (typeof spawnParticles === "function") {
+        spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xfacc15, 28);
+      }
+      const streakTxt = onlineState.pvpStreak >= 2 ? ` • 🔥 ${onlineState.pvpStreak}x STREAK!` : "";
+      if (typeof showDayBanner === "function") {
+        showDayBanner(`🏆 KILL! ${targetName.toUpperCase()} DERROTADO • +${formatBRL(prize)}${streakTxt}`);
+      }
+      if (typeof showToast === "function") {
+        showToast("💰", `PRÊMIO PVP: +${formatBRL(prize)}`, `Total: ${onlineState.pvpKills} kills no Ranking PvP!`);
+      }
+    }
   });
-  if (typeof spawnParticles === "function") {
-    spawnParticles(remote.root.position.clone().add(new THREE.Vector3(0, 1.35, 0)), 0xef4444, 10);
-  }
-  if (typeof spawnFloatingText === "function") {
-    spawnFloatingText(remote.root.position.clone().add(new THREE.Vector3(0, 2.45, 0)), `⚔️ -${finalDmg} HP`, "#facc15");
-  }
   return true;
 }
 
@@ -515,18 +698,11 @@ function triggerPvpPdfUltimate(origin, radius, dmg) {
   }
 }
 
-function handleIncomingPvpHit(payload) {
+// Aplica apenas o empurrão visual do golpe; HP e morte vêm do banco em handleServerPvpPlayerUpdate
+function handleIncomingPvpFx(payload) {
   if (!isOnlineInServer() || state.location !== "pvp_arena") return;
   if (!payload || payload.targetUid !== onlineState.user.id) return;
   if (onlineState.pvpRespawnInvuln > 0) return;
-
-  // Levou dano -> cancela contagem de saída de 5s!
-  if (onlineState.pvpExitCountdown > 0) {
-    cancelLeavePvpArena("Você entrou em combate! Contagem de 5s cancelada.");
-  }
-
-  const dmg = Math.min(220, Math.max(1, Number(payload.dmg) || 15));
-  state.playerHp = Math.max(0, state.playerHp - dmg);
 
   const dx = player.pos.x - (Number(payload.ax) || 0);
   const dz = player.pos.z - (Number(payload.az) || 0);
@@ -535,35 +711,42 @@ function handleIncomingPvpHit(payload) {
   player.blastVx = (dx / d) * kb;
   player.blastVz = (dz / d) * kb;
   player.blastTimer = 0.28;
+}
 
-  if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(0.45);
-  if (typeof sfx !== "undefined" && sfx.play) sfx.play("hit");
-  if (typeof spawnParticles === "function") {
-    spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xef4444, 14);
-  }
-  if (typeof spawnFloatingText === "function") {
-    spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), `-${dmg} HP (${payload.name || "Rival"})`, "#ef4444");
-  }
-  if (typeof updateHUD === "function") updateHUD();
+function handleServerPvpPlayerUpdate(row) {
+  if (!row || !isOnlineInServer() || !onlineState.user) return;
+  if (row.user_id !== onlineState.user.id || row.server_id !== onlineState.serverId) return;
+  if (state.location !== "pvp_arena") return;
 
-  if (state.playerHp <= 0) {
+  const srvHp = Math.max(0, Number(row.hp) || 0);
+  const prevHp = onlineState.pvpServerHp != null ? onlineState.pvpServerHp : state.playerHp;
+  onlineState.pvpServerHp = srvHp;
+
+  if (srvHp < prevHp) {
+    const dmg = Math.max(1, Math.round(prevHp - srvHp));
+    if (onlineState.pvpExitCountdown > 0) {
+      cancelLeavePvpArena("Você entrou em combate! Contagem de 5s cancelada.");
+    }
+    state.playerHp = srvHp;
+    if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(0.45);
+    if (typeof sfx !== "undefined" && sfx.play) sfx.play("hit");
+    if (typeof spawnParticles === "function") {
+      spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xef4444, 14);
+    }
+    if (typeof spawnFloatingText === "function") {
+      spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), `-${dmg} HP (${row.last_killer_name || "Rival"})`, "#ef4444");
+    }
+    if (typeof updateHUD === "function") updateHUD();
+  } else {
+    state.playerHp = Math.min(state.maxHp || 100, srvHp);
+  }
+
+  if (srvHp <= 0 && !row.in_arena) {
     onlineState.pvpDeaths += 1;
     onlineState.pvpStreak = 0;
-    persistOnlineRankingRow();
-
-    broadcastOnlineAction("pvp_kill", {
-      killerUid: payload.uid,
-      killerName: payload.name || "Macho",
-      victimUid: onlineState.user.id,
-      victimName: onlineState.username || "Macho",
-      weapon: payload.weapon || "Combate",
-      loc: "pvp_arena",
-    });
-
-    // Morreu na Arena PvP -> RESPAWNA NA FAZENDA (não na arena)!
     completeLeavePvpArena(true);
     if (typeof showDayBanner === "function") {
-      showDayBanner(`💀 DERROTADO POR ${(payload.name || "RIVAL").toUpperCase()}! VOCÊ VOLTOU P/ SUA FAZENDA!`);
+      showDayBanner(`💀 DERROTADO POR ${String(row.last_killer_name || "RIVAL").toUpperCase()}! VOCÊ VOLTOU P/ SUA FAZENDA!`);
     }
     if (typeof showToast === "function") {
       showToast("🏡", "RESPAWN NA FAZENDA", "Você morreu na Arena PvP e voltou para o seu Sítio com vida cheia!");
@@ -571,41 +754,12 @@ function handleIncomingPvpHit(payload) {
   }
 }
 
-function handlePvpKillEvent(payload) {
+function handlePvpKillMessage(payload) {
   if (!payload) return;
   const killerName = payload.killerName || "Macho";
   const victimName = payload.victimName || "Rival";
   const weapon = payload.weapon || "Combate";
   appendOnlineChatMessage("Arena PvP", `⚔️ ${killerName} derrotou ${victimName} (${weapon})!`, true);
-
-  if (onlineState.user && payload.killerUid === onlineState.user.id) {
-    onlineState.pvpStreak += 1;
-    const streakBonus = Math.min(250, Math.max(0, (onlineState.pvpStreak - 1) * PVP_STREAK_BONUS));
-    const prize = PVP_BASE_PRIZE + streakBonus;
-
-    onlineState.pvpKills += 1;
-    onlineState.pvpPrizeMoney += prize;
-    state.money = Math.round((state.money + prize) * 100) / 100;
-    if (typeof saveGame === "function") saveGame();
-    if (typeof updateHUD === "function") updateHUD();
-    persistOnlineRankingRow();
-    syncOwnPresenceMetadata();
-
-    if (typeof sfx !== "undefined" && sfx.play) {
-      sfx.play("upgrade");
-      sfx.play("sell");
-    }
-    if (typeof spawnParticles === "function") {
-      spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xfacc15, 28);
-    }
-    const streakTxt = onlineState.pvpStreak >= 2 ? ` • 🔥 ${onlineState.pvpStreak}x STREAK!` : "";
-    if (typeof showDayBanner === "function") {
-      showDayBanner(`🏆 KILL! ${victimName.toUpperCase()} DERROTADO • +${formatBRL(prize)}${streakTxt}`);
-    }
-    if (typeof showToast === "function") {
-      showToast("💰", `PRÊMIO PVP: +${formatBRL(prize)}`, `Total: ${onlineState.pvpKills} kills no Ranking PvP!`);
-    }
-  }
 }
 
 // ============================================================================
@@ -1177,7 +1331,7 @@ function updateWorldDrops(dt) {
 }
 
 // ============================================================================
-// MODO ADMINISTRADOR (`muzzonline`) — TP EM QUALQUER JOGADOR & DAR ITENS/DINHEIRO
+// MODO ADMINISTRADOR (verificado no banco via `admin_users` + `admin_commands`)
 // ============================================================================
 function findOnlinePlayerByName(query) {
   const q = String(query || "").trim().toLowerCase();
@@ -1188,17 +1342,92 @@ function findOnlinePlayerByName(query) {
   return exact ? { uid: exact[0], ...exact[1] } : null;
 }
 
+async function sendVerifiedAdminCommand(targetUid, kind, payload) {
+  if (!isOnlineAdmin() || !isOnlineInServer()) return false;
+  const sb = getSupabaseClient();
+  if (!sb) return false;
+  const { error } = await sb.rpc("admin_send_command", {
+    p_server: onlineState.serverId,
+    p_target: targetUid,
+    p_kind: kind,
+    p_payload: payload,
+  });
+  if (error) {
+    showToast("🔒", "ADMIN NEGADO", friendlyRpcError(error, "Comando não autorizado."));
+    return false;
+  }
+  return true;
+}
+
+async function applyVerifiedAdminCommand(cmd) {
+  if (!cmd || !cmd.id || !onlineState.user || cmd.target_user_id !== onlineState.user.id || cmd.consumed_at) return;
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  const { data: acked, error } = await sb.rpc("ack_admin_command", { p_id: cmd.id });
+  if (error || acked !== true) return;
+
+  const by = cmd.issued_by_name || "Admin";
+  const p = cmd.payload || {};
+  if (cmd.kind === "tp" && typeof switchLocation === "function") {
+    onlineState.pvpExitCountdown = 0;
+    updatePvpExitBar();
+    const tLoc = p.targetLoc || "yard";
+    if (tLoc === "pvp_arena") {
+      await enterPvpArena();
+      return;
+    }
+    switchLocation(tLoc, Number(p.tx) || 0, Number(p.tz) || 0, 0, 0, 0.45, 15.0);
+    showToast("🛡️", "TELEPORTADO PELO ADMIN", `${by} moveu você para ${LOCATION_LABELS[tLoc] || tLoc}!`);
+  } else if (cmd.kind === "give") {
+    const def = typeof getItemDef === "function" ? getItemDef(p.itemId) : null;
+    if (def && typeof addItemToInventory === "function") {
+      const q = Math.max(1, Math.floor(Number(p.qty) || 1));
+      addItemToInventory(def.id, def.stackable ? q : 1);
+      if (def.id === "escopeta") state.shotgunMag = SHOTGUN_MAG_SIZE;
+      if (typeof sfx !== "undefined" && sfx.play) sfx.play("upgrade");
+      if (typeof updateHUD === "function") updateHUD();
+      if (typeof saveGame === "function") saveGame();
+      showToast("🛡️", "PRESENTE DO ADMIN!", `${by} deu ${q}x ${def.name} para você!`);
+    }
+  } else if (cmd.kind === "money") {
+    const val = Number(p.amount);
+    if (Number.isFinite(val)) {
+      state.money = Math.max(0, Math.round((state.money + val) * 100) / 100);
+      if (typeof sfx !== "undefined" && sfx.play) sfx.play("sell");
+      if (typeof updateHUD === "function") updateHUD();
+      if (typeof saveGame === "function") saveGame();
+      showToast("🛡️", "DINHEIRO DO ADMIN!", `${by} enviou ${formatBRL(val)}!`);
+    }
+  }
+}
+
+async function fetchPendingAdminCommands() {
+  if (!isOnlineMode() || !onlineState.user) return;
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  try {
+    const { data } = await sb
+      .from("admin_commands")
+      .select("*")
+      .eq("target_user_id", onlineState.user.id)
+      .is("consumed_at", null)
+      .order("id", { ascending: true })
+      .limit(10);
+    if (Array.isArray(data)) {
+      for (const cmd of data) await applyVerifiedAdminCommand(cmd);
+    }
+  } catch (_) {}
+}
+
 function adminTeleportPlayer(targetUid, targetName, loc, x = 0, z = 0) {
   if (!isOnlineAdmin() || !isOnlineInServer()) return false;
-  broadcastOnlineAction("admin_tp", {
-    targetUid,
+  sendVerifiedAdminCommand(targetUid, "tp", {
     targetLoc: loc,
     tx: Number(x) || 0,
     tz: Number(z) || 0,
-    by: onlineState.username || "muzzonline",
-    isAdmin: true,
+  }).then((ok) => {
+    if (ok) showToast("🛡️", "ADMIN TP", `Teleportou ${targetName} para ${LOCATION_LABELS[loc] || loc}!`);
   });
-  showToast("🛡️", "ADMIN TP", `Teleportou ${targetName} para ${LOCATION_LABELS[loc] || loc}!`);
   return true;
 }
 
@@ -1229,14 +1458,9 @@ function adminGiveItemToPlayer(targetUid, targetName, itemId, qty = 1) {
     return false;
   }
   const amount = Math.max(1, Math.floor(Number(qty) || 1));
-  broadcastOnlineAction("admin_give", {
-    targetUid,
-    itemId: def.id,
-    qty: amount,
-    by: onlineState.username || "muzzonline",
-    isAdmin: true,
+  sendVerifiedAdminCommand(targetUid, "give", { itemId: def.id, qty: amount }).then((ok) => {
+    if (ok) showToast("🛡️", "ADMIN GIVE", `Enviou ${amount}x ${def.name} para ${targetName}!`);
   });
-  showToast("🛡️", "ADMIN GIVE", `Enviou ${amount}x ${def.name} para ${targetName}!`);
   return true;
 }
 
@@ -1244,13 +1468,9 @@ function adminGiveMoneyToPlayer(targetUid, targetName, amount) {
   if (!isOnlineAdmin() || !isOnlineInServer()) return false;
   const val = Math.round(Number(amount) * 100) / 100;
   if (!Number.isFinite(val)) return false;
-  broadcastOnlineAction("admin_money", {
-    targetUid,
-    amount: val,
-    by: onlineState.username || "muzzonline",
-    isAdmin: true,
+  sendVerifiedAdminCommand(targetUid, "money", { amount: val }).then((ok) => {
+    if (ok) showToast("🛡️", "ADMIN DINHEIRO", `Enviou ${formatBRL(val)} para ${targetName}!`);
   });
-  showToast("🛡️", "ADMIN DINHEIRO", `Enviou ${formatBRL(val)} para ${targetName}!`);
   return true;
 }
 
@@ -1305,54 +1525,16 @@ function handleRemoteAction(payload) {
     removeWorldItemDrop(payload.dropId);
     return;
   }
-  if (payload.kind === "admin_tp" && payload.targetUid === myUid) {
-    const senderOk = ONLINE_ADMIN_USERNAMES.includes(String(payload.by || "").toLowerCase()) || payload.isAdmin;
-    if (senderOk && typeof switchLocation === "function") {
-      onlineState.pvpExitCountdown = 0;
-      updatePvpExitBar();
-      const tLoc = payload.targetLoc || "yard";
-      if (tLoc === "pvp_arena") state.playerHp = state.maxHp;
-      switchLocation(tLoc, Number(payload.tx) || 0, Number(payload.tz) || 0, 0, 0, 0.45, 15.0);
-      showToast("🛡️", "TELEPORTADO PELO ADMIN", `${payload.by} moveu você para ${LOCATION_LABELS[tLoc] || tLoc}!`);
-    }
-    return;
-  }
-  if (payload.kind === "admin_give" && payload.targetUid === myUid) {
-    const senderOk = ONLINE_ADMIN_USERNAMES.includes(String(payload.by || "").toLowerCase()) || payload.isAdmin;
-    const def = typeof getItemDef === "function" ? getItemDef(payload.itemId) : null;
-    if (senderOk && def && typeof addItemToInventory === "function") {
-      const q = Math.max(1, Math.floor(Number(payload.qty) || 1));
-      addItemToInventory(def.id, def.stackable ? q : 1);
-      if (def.id === "escopeta") state.shotgunMag = SHOTGUN_MAG_SIZE;
-      if (typeof sfx !== "undefined" && sfx.play) sfx.play("upgrade");
-      if (typeof updateHUD === "function") updateHUD();
-      if (typeof saveGame === "function") saveGame();
-      showToast("🛡️", "PRESENTE DO ADMIN!", `${payload.by} deu ${q}x ${def.name} para você!`);
-    }
-    return;
-  }
-  if (payload.kind === "admin_money" && payload.targetUid === myUid) {
-    const senderOk = ONLINE_ADMIN_USERNAMES.includes(String(payload.by || "").toLowerCase()) || payload.isAdmin;
-    const val = Number(payload.amount);
-    if (senderOk && Number.isFinite(val)) {
-      state.money = Math.max(0, Math.round((state.money + val) * 100) / 100);
-      if (typeof sfx !== "undefined" && sfx.play) sfx.play("sell");
-      if (typeof updateHUD === "function") updateHUD();
-      if (typeof saveGame === "function") saveGame();
-      showToast("🛡️", "DINHEIRO DO ADMIN!", `${payload.by} enviou ${formatBRL(val)}!`);
-    }
-    return;
-  }
   if (payload.kind === "pvp_join") {
     appendOnlineChatMessage("Arena PvP", `⚔️ ${payload.name || "Um amigo"} entrou na Grande Arena PvP!`, true);
     return;
   }
-  if (payload.kind === "pvp_hit") {
-    handleIncomingPvpHit(payload);
+  if (payload.kind === "pvp_fx") {
+    handleIncomingPvpFx(payload);
     return;
   }
-  if (payload.kind === "pvp_kill") {
-    handlePvpKillEvent(payload);
+  if (payload.kind === "pvp_kill_msg") {
+    handlePvpKillMessage(payload);
     return;
   }
 
@@ -1562,22 +1744,45 @@ async function syncOwnPresenceMetadata() {
   } catch (_) {}
 }
 
-async function connectOnlineServer(serverId, serverName, passwordHash) {
+async function connectOnlinePersonalChannel(myUid) {
   const sb = getSupabaseClient();
-  if (!sb || !onlineState.user) return;
+  if (!sb || !myUid) return;
+  if (onlineState.personalChannel) {
+    try { await sb.removeChannel(onlineState.personalChannel); } catch (_) {}
+    onlineState.personalChannel = null;
+  }
+  const ch = sb
+    .channel("usr_" + myUid)
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "admin_commands", filter: "target_user_id=eq." + myUid },
+      (payload) => applyVerifiedAdminCommand(payload.new)
+    )
+    .on(
+      "postgres_changes",
+      { event: "UPDATE", schema: "public", table: "pvp_players", filter: "user_id=eq." + myUid },
+      (payload) => handleServerPvpPlayerUpdate(payload.new)
+    );
+  onlineState.personalChannel = ch;
+  ch.subscribe();
+}
+
+async function connectOnlineServer(serverId, serverName, roomToken) {
+  const sb = getSupabaseClient();
+  if (!sb || !onlineState.user || !roomToken) return;
   await disconnectOnlineServer();
 
   onlineState.serverId = serverId;
   onlineState.serverName = serverName || serverId;
-  onlineState.serverPasswordHash = passwordHash || "";
+  onlineState.roomToken = roomToken;
   onlineState.joinedAt = Date.now();
   onlineState.presenceMap = {};
   onlineState.chatLog = []; // Só guarda mensagens a partir do momento que entrou no servidor!
   renderOnlineChatFeed();
 
   const myUid = onlineState.user.id;
-  const channel = sb.channel("srv_" + serverId, {
-    config: { presence: { key: myUid }, broadcast: { self: false } },
+  const channel = sb.channel("srv:" + roomToken, {
+    config: { private: true, presence: { key: myUid }, broadcast: { self: false } },
   });
 
   channel.on("presence", { event: "sync" }, () => {
@@ -1598,7 +1803,6 @@ async function connectOnlineServer(serverId, serverName, passwordHash) {
       if (!nextMap[uid]) removeRemoteAvatar(uid);
     });
     recomputeRoomHost();
-    pingCurrentServerHeartbeat();
     renderOnlineModalContent();
   });
 
@@ -1609,11 +1813,10 @@ async function connectOnlineServer(serverId, serverName, passwordHash) {
     if (isOnlineHost()) broadcastHostWorldState();
   });
 
-  channel.on("presence", { event: "leave" }, ({ key, leftPresences }) => {
+  channel.on("presence", { event: "leave" }, ({ key }) => {
     if (key === myUid) return;
-    const meta = (leftPresences && leftPresences[0]) || {};
     removeRemoteAvatar(key);
-    appendOnlineChatMessage("Sistema", `${meta.username || "Um amigo"} saiu do servidor.`, true);
+    appendOnlineChatMessage("Sistema", `Um amigo saiu do servidor.`, true);
   });
 
   channel.on("broadcast", { event: "move" }, ({ payload }) => updateRemotePlayerTarget(payload));
@@ -1622,35 +1825,31 @@ async function connectOnlineServer(serverId, serverName, passwordHash) {
   channel.on("broadcast", { event: "hit_boss" }, ({ payload }) => handleHostBossHit(payload));
 
   onlineState.channel = channel;
-  channel.subscribe(async (status) => {
+  channel.subscribe(async (status, err) => {
     if (status === "SUBSCRIBED") {
       await syncOwnPresenceMetadata();
       await pingCurrentServerHeartbeat();
       appendOnlineChatMessage("Sistema", `Conectado em "${onlineState.serverName}"! Use / p/ chat ou Menu Online p/ Arena PvP!`, true);
       updateOnlineHudBadge();
       renderOnlineModalContent();
+    } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+      console.warn("[Online] Erro no canal privado:", status, err);
+      showToast("⚠️", "ERRO NA SALA", "Falha ao conectar no canal da sala. Tente novamente.");
     }
   });
 }
 
 async function disconnectOnlineServer() {
   const prevServerId = onlineState.serverId;
-  const myUid = onlineState.user ? onlineState.user.id : "";
-  const remaining = Object.keys(onlineState.presenceMap).filter((id) => id !== myUid).length;
 
   if (state.location === "pvp_arena") completeLeavePvpArena(true);
   clearAllWorldItemDrops();
 
-  // Remove ou decrementa imediatamente o servidor no banco para não ficar fantasma com 1 pessoa!
   if (prevServerId) {
     const sb = getSupabaseClient();
     if (sb) {
       try {
-        if (remaining <= 0) {
-          await sb.from("game_servers").delete().eq("id", prevServerId);
-        } else {
-          await sb.from("game_servers").update({ player_count: remaining, last_heartbeat: new Date().toISOString() }).eq("id", prevServerId);
-        }
+        await sb.rpc("leave_game_server", { p_server: prevServerId });
       } catch (_) {}
     }
   }
@@ -1665,6 +1864,7 @@ async function disconnectOnlineServer() {
   }
   onlineState.serverId = "";
   onlineState.serverName = "";
+  onlineState.roomToken = "";
   onlineState.presenceMap = {};
   onlineState.chatLog = [];
   renderOnlineChatFeed();
@@ -1703,7 +1903,7 @@ function updateOnlineMultiplayer(dt) {
     const curSec = Math.ceil(onlineState.pvpExitCountdown);
     if (curSec !== prevSec) updatePvpExitBar();
     if (onlineState.pvpExitCountdown <= 0) {
-      completeLeavePvpArena(false);
+      attemptCompleteLeavePvpArena();
     }
   }
 
@@ -1716,13 +1916,11 @@ function updateOnlineMultiplayer(dt) {
     renderOnlineChatFeed();
   }
 
-  // Heartbeat do servidor no banco (a cada 15s) para permanecer na Lista de Servidores Online
-  if (isOnlineHost()) {
-    onlineState.serverHeartbeatAccum += dt;
-    if (onlineState.serverHeartbeatAccum >= 15.0) {
-      onlineState.serverHeartbeatAccum = 0;
-      pingCurrentServerHeartbeat();
-    }
+  // Heartbeat de cada membro no banco (a cada 15s) para manter a sala ativa e a contagem exata
+  onlineState.serverHeartbeatAccum += dt;
+  if (onlineState.serverHeartbeatAccum >= 15.0) {
+    onlineState.serverHeartbeatAccum = 0;
+    pingCurrentServerHeartbeat();
   }
 
   // Atualiza Presence (Dia / Dinheiro / Local) na tabela de jogadores online a cada 2s se mudou
@@ -1903,7 +2101,7 @@ async function renderServerListUI() {
   listEl.innerHTML = servers
     .map((s) => {
       const isCurrent = isOnlineInServer() && onlineState.serverId === s.id;
-      const hasPwd = typeof s.password_hash === "string" && s.password_hash.trim().length > 0;
+      const hasPwd = !!s.has_password;
       return `<div class="online-row server-row ${isCurrent ? "top-rank" : ""}">
         <div>
           <strong>🟢 ${escHtml(s.name)}</strong> <span class="rank-sub">• Host: ${escHtml(s.host_name)} • 👥 ${s.player_count || 1}/${s.max_players || 20} • ${hasPwd ? "🔒 Com senha" : "🔓 Sem senha"}</span>
@@ -2170,10 +2368,13 @@ async function finishOnlineLogin(user, preferredUsername, openServerBrowser = tr
   onlineState.user = user;
   onlineState.enabled = true;
   await loadOrInitOnlineProfile(user, preferredUsername);
+  await connectOnlinePersonalChannel(user.id);
+  fetchPendingAdminCommands();
+  await syncCloudSaveOnLogin();
   updateOnlineHudBadge();
   setAuthMessage("");
   if (typeof saveInfoLine !== "undefined" && saveInfoLine) {
-    saveInfoLine.textContent = `🌐 Online como ${onlineState.username} • Escolha ou crie um servidor na tela de Servidores!`;
+    saveInfoLine.textContent = `🌐 Online como ${onlineState.username} • Cloud Save ativo • Escolha ou crie um servidor!`;
   }
   const authM = document.getElementById("authModal");
   if (authM) authM.classList.add("hidden");
@@ -2245,9 +2446,14 @@ async function handleAuthSubmit(mode) {
 }
 
 async function logoutToOffline() {
+  if (onlineState.cloudSaveDirty) await uploadCloudSave();
   await disconnectOnlineServer();
   const sb = getSupabaseClient();
   if (sb) {
+    if (onlineState.personalChannel) {
+      try { await sb.removeChannel(onlineState.personalChannel); } catch (_) {}
+      onlineState.personalChannel = null;
+    }
     try {
       await sb.auth.signOut();
     } catch (_) {}
@@ -2255,8 +2461,10 @@ async function logoutToOffline() {
   onlineState.enabled = false;
   onlineState.user = null;
   onlineState.username = "";
+  onlineState.isAdmin = false;
   onlineState.isHost = false;
   onlineState.hostUserId = null;
+  onlineState.cloudSaveDirty = false;
   onlineState.chatLog = [];
   renderOnlineChatFeed();
   updateOnlineHudBadge();
@@ -2348,29 +2556,52 @@ function bindOnlineUI() {
     });
   }
 
-  // Ao fechar a aba diretamente, remove servidor vazio do banco com keepalive
+  // Ao fechar a aba, envia Cloud Save pendente e sai da sala via RPC com keepalive
   window.addEventListener("beforeunload", () => {
-    if (!isOnlineInServer() || !onlineState.serverId) return;
-    const myUid = onlineState.user ? onlineState.user.id : "";
-    const remaining = Object.keys(onlineState.presenceMap).filter((id) => id !== myUid).length;
-    const url = `${SUPABASE_URL}/rest/v1/game_servers?id=eq.${encodeURIComponent(onlineState.serverId)}`;
-    const sb = getSupabaseClient();
+    if (!isOnlineMode() || !onlineState.user) return;
     const tokenKey = Object.keys(localStorage).find((k) => k.startsWith("sb-") && k.endsWith("-auth-token"));
-    let jwt = SUPABASE_ANON_KEY;
+    let jwt = "";
     try {
       if (tokenKey) {
         const parsed = JSON.parse(localStorage.getItem(tokenKey) || "{}");
         if (parsed && parsed.access_token) jwt = parsed.access_token;
       }
     } catch (_) {}
+    if (!jwt) return;
     const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" };
-    try {
-      if (remaining <= 0) {
-        fetch(url, { method: "DELETE", headers, keepalive: true });
-      } else {
-        fetch(url, { method: "PATCH", headers, body: JSON.stringify({ player_count: remaining }), keepalive: true });
-      }
-    } catch (_) {}
+
+    if (onlineState.cloudSaveDirty) {
+      try {
+        const data = readLocalSaveObject();
+        if (data) {
+          const body = JSON.stringify({
+            user_id: onlineState.user.id,
+            data,
+            client_saved_at: new Date(Number(data.savedAt) || Date.now()).toISOString(),
+            updated_at: new Date().toISOString(),
+          });
+          if (body.length < 60000) {
+            fetch(`${SUPABASE_URL}/rest/v1/player_saves?on_conflict=user_id`, {
+              method: "POST",
+              headers: { ...headers, Prefer: "resolution=merge-duplicates" },
+              body,
+              keepalive: true,
+            });
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (isOnlineInServer() && onlineState.serverId) {
+      try {
+        fetch(`${SUPABASE_URL}/rest/v1/rpc/leave_game_server`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ p_server: onlineState.serverId }),
+          keepalive: true,
+        });
+      } catch (_) {}
+    }
   });
 
   if (byId("onlineOpenAuthBtn")) {

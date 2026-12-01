@@ -555,6 +555,7 @@ function buildSavePayload() {
     shotgunMag: state.shotgunMag,
     dailyGoals: state.dailyGoals,
     phone: state.phone,
+    savedAt: Date.now(),
     plots: plots.map((p) => ({
       stage: p.stage,
       cropId: p.cropId,
@@ -569,6 +570,7 @@ function saveGame() {
   try {
     const data = buildSavePayload();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    if (typeof scheduleCloudSave === "function") scheduleCloudSave(false);
   } catch (_) {
     // ignore storage errors
   }
@@ -831,6 +833,7 @@ function resetToNewFarm(skipStorageRemove = false) {
   }
   if (!skipStorageRemove) {
     localStorage.removeItem(STORAGE_KEY);
+    if (typeof deleteCloudSave === "function") deleteCloudSave();
   }
   state.location = "yard";
   state.isRainy = false;
