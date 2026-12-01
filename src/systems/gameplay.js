@@ -305,7 +305,6 @@ function switchLocation(loc, x, z, facingYaw, camYaw, camPitch, camDist, keepJag
   updateCamera(0.016, true);
   updateHUD();
   saveGame();
-  if (typeof flushCloudSave === "function") flushCloudSave();
   renderer.render(scene, camera);
 }
 
@@ -1584,7 +1583,6 @@ function startSleepTransition(fromBed = false) {
   state.ridingJaguar = false;
   state.isSleeping = true;
   state.mode = "sleeping";
-  if (typeof flushCloudSave === "function") flushCloudSave();
 
   // Deita o Alyffer na cama se estiver no quarto!
   if (fromBed && state.location === "room") {
@@ -2420,6 +2418,17 @@ function castFishingLineAtLake() {
 
 function findCurrentContext() {
   plots.forEach((p) => (p.ring.visible = false));
+
+  if (state.location === "pvp_arena") {
+    if (typeof PVP_EXIT_POS !== "undefined" && distXZ(player.pos, PVP_EXIT_POS) < 2.8) {
+      return { type: "exit_pvp_arena", key: "E", text: "Sair da Arena PvP (Voltar p/ Sítio)" };
+    }
+    const pvpTgt = typeof findNearestPvpTarget === "function" ? findNearestPvpTarget(3.9) : null;
+    if (pvpTgt) {
+      return { type: "pvp_attack", target: pvpTgt, key: "E", text: `⚔️ Atacar ${pvpTgt.username}` };
+    }
+    return null;
+  }
 
   if (state.location === "room") {
     if (distXZ(player.pos, EXIT_POS) < 1.8) {
@@ -3892,10 +3901,22 @@ function detonateHomemadeBomb(pos, loc) {
       spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.1, 0)), `💣 -${selfDmg} HP!`, "#ef4444");
       if (state.playerHp <= 0) {
         updateHUD();
+        if (state.location === "pvp_arena" && typeof pickPvpSpawnPoint === "function") {
+          const sp = pickPvpSpawnPoint();
+          player.pos.set(sp.x, 0, sp.z);
+          state.playerHp = state.maxHp;
+          showToast("💣", "AUTODANO NA ARENA!", "Você se explodiu e renasceu na Arena PvP!");
+          updateHUD();
+          return;
+        }
         triggerPlayerDeath("bomb");
         return;
       }
     }
+  }
+
+  if (loc === "pvp_arena" && typeof pvpApplyAreaDamage === "function") {
+    pvpApplyAreaDamage(pos, 9.5, 70, "Bomba Caseira");
   }
 
   if (loc === "yard") {
@@ -4216,6 +4237,8 @@ function triggerPdfUltimate() {
     if (state.maluquinho.active && maluquinhoEntity && distXZ(player.pos, maluquinhoEntity.mesh.position) <= ultR) {
       kickMaluquinho();
     }
+  } else if (state.location === "pvp_arena" && typeof pvpApplyAreaDamage === "function") {
+    pvpApplyAreaDamage(player.pos, ultR, 65, "PDF Ultimate");
   }
 
   updateHUD();
@@ -4233,6 +4256,9 @@ function triggerContextAction() {
     }
     if (heldCtx && heldCtx.id === "bomba_caseira") {
       throwHomemadeBomb();
+      return;
+    }
+    if (state.location === "pvp_arena" && typeof attackPvpWithHoe === "function" && attackPvpWithHoe()) {
       return;
     }
     if (state.location === "yard" && state.jaguar.active) {
@@ -4260,6 +4286,17 @@ function triggerContextAction() {
     (heldCtx.id === "escopeta" || heldCtx.id === "bomba_caseira" || heldCtx.id === "celular" || heldCtx.id === "ovo_caipira" || heldCtx.id === "vaselina" || heldCtx.foodEffect)
   ) {
     if (useHeldConsumable()) return;
+  }
+  if (ctx.type === "exit_pvp_arena") {
+    if (typeof leavePvpArena === "function") leavePvpArena();
+    return;
+  }
+  if (ctx.type === "pvp_attack") {
+    const hPvp = typeof getHeldItem === "function" ? getHeldItem() : null;
+    if (hPvp && hPvp.id === "escopeta") fireShotgun();
+    else if (hPvp && hPvp.id === "bomba_caseira") throwHomemadeBomb();
+    else if (typeof attackPvpWithHoe === "function") attackPvpWithHoe();
+    return;
   }
   if (ctx.type === "fight_jaguar") {
     const hJag = typeof getHeldItem === "function" ? getHeldItem() : null;

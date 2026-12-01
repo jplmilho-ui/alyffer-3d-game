@@ -568,9 +568,7 @@ function buildSavePayload() {
 function saveGame() {
   try {
     const data = buildSavePayload();
-    const key = typeof getActiveStorageKey === "function" ? getActiveStorageKey() : STORAGE_KEY;
-    localStorage.setItem(key, JSON.stringify(data));
-    if (typeof scheduleCloudSave === "function") scheduleCloudSave(data);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch (_) {
     // ignore storage errors
   }
@@ -578,8 +576,7 @@ function saveGame() {
 
 function loadSavedGame() {
   try {
-    const key = typeof getActiveStorageKey === "function" ? getActiveStorageKey() : STORAGE_KEY;
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return false;
     const data = JSON.parse(raw);
     return applySaveData(data);
@@ -774,6 +771,9 @@ function setActiveSceneVisibility() {
   terminalGroup.visible = state.location === "terminal";
   etecGroup.visible = state.location === "etec";
   etecInsideGroup.visible = state.location === "etec_inside";
+  if (typeof pvpArenaGroup !== "undefined" && pvpArenaGroup) {
+    pvpArenaGroup.visible = state.location === "pvp_arena";
+  }
   syncHeldToolVisibility();
   if (sprinklerGroup) {
     sprinklerGroup.visible = state.upgrades.autoWaterLevel >= 1;
@@ -830,8 +830,7 @@ function resetToNewFarm(skipStorageRemove = false) {
     sleepOverlay.classList.add("hidden");
   }
   if (!skipStorageRemove) {
-    const key = typeof getActiveStorageKey === "function" ? getActiveStorageKey() : STORAGE_KEY;
-    localStorage.removeItem(key);
+    localStorage.removeItem(STORAGE_KEY);
   }
   state.location = "yard";
   state.isRainy = false;
@@ -991,6 +990,7 @@ const LOCATION_LABELS = {
   terminal: "Terminal CLP",
   etec: "ETEC Botujuru",
   etec_inside: "ETECAMP (Salas)",
+  pvp_arena: "⚔️ Arena PvP",
 };
 
 function updateHUD() {
@@ -1051,7 +1051,7 @@ function updateHUD() {
   const gatorBossActive = state.location === "yard" && typeof alligatorEntity !== "undefined" && alligatorEntity && alligatorEntity.alive && alligatorEntity.aggro;
   if (hpPill && hpBar && hpText) {
     const hasArmorBonus = state.maxHp > 100;
-    const showHp = hasArmorBonus || state.jaguar.active || gatorBossActive || filipeBossActive || pdfBossActive || state.playerHp < state.maxHp;
+    const showHp = state.location === "pvp_arena" || hasArmorBonus || state.jaguar.active || gatorBossActive || filipeBossActive || pdfBossActive || state.playerHp < state.maxHp;
     hpPill.classList.toggle("hidden", !showHp);
     hpText.textContent = hasArmorBonus
       ? `${Math.max(0, Math.round(state.playerHp))}/${state.maxHp}`

@@ -118,6 +118,8 @@ function updateMinimap(dt, force = false) {
     minX = -47; maxX = 95; minZ = -30; maxZ = 79;
   } else if (loc === "etec_inside") {
     minX = -21; maxX = 21; minZ = -37; maxZ = 67;
+  } else if (loc === "pvp_arena") {
+    minX = -24; maxX = 24; minZ = -24; maxZ = 24;
   }
 
   const pad = 8;
@@ -259,6 +261,21 @@ function updateMinimap(dt, force = false) {
     for (let i = 0; i < basementClones.length; i++) {
       drawDot(basementClones[i].pos.x, basementClones[i].pos.z, 2.5, "#facc15");
     }
+  } else if (loc === "pvp_arena") {
+    drawRect(0, 0, 44, 44, "#9c7045");
+    if (typeof pvpArenaObstacles !== "undefined") {
+      pvpArenaObstacles.forEach((o) => drawRect((o.minX + o.maxX) * 0.5, (o.minZ + o.maxZ) * 0.5, o.maxX - o.minX, o.maxZ - o.minZ, "#5c371c"));
+    }
+    if (typeof PVP_EXIT_POS !== "undefined") drawDot(PVP_EXIT_POS.x, PVP_EXIT_POS.z, 3.8, "#4ade80", "#ffffff");
+  }
+
+  // Amigos / Rivais Online no mesmo mapa
+  if (typeof onlineState !== "undefined" && onlineState && onlineState.remotes) {
+    Object.values(onlineState.remotes).forEach((rem) => {
+      if (rem && rem.loc === loc && rem.root && rem.root.visible) {
+        drawDot(rem.root.position.x, rem.root.position.z, 3.2, loc === "pvp_arena" ? "#ef4444" : "#38bdf8", "#ffffff");
+      }
+    });
   }
 
   // Seta do Jogador orientada pela direção atual
@@ -290,8 +307,7 @@ function updateMinimap(dt, force = false) {
 function exportSaveJson() {
   saveGame();
   try {
-    const key = typeof getActiveStorageKey === "function" ? getActiveStorageKey() : STORAGE_KEY;
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       showToast("⚠️", "SEM SAVE", "Ainda não há progresso salvo para exportar.");
       return;
@@ -315,11 +331,6 @@ function exportSaveJson() {
 
 function importSaveJson(file) {
   if (!file) return;
-  if (typeof isOnlineMode === "function" && isOnlineMode() && typeof isOnlineAdmin === "function" && !isOnlineAdmin()) {
-    sfx.play("error");
-    showToast("🔒", "BLOQUEADO NO ONLINE", "Importar JSON só é permitido no Modo Offline para manter o ranking justo!");
-    return;
-  }
   const reader = new FileReader();
   reader.onload = () => {
     try {
@@ -327,8 +338,7 @@ function importSaveJson(file) {
       if (!parsed || typeof parsed !== "object" || typeof parsed.day !== "number" || typeof parsed.money !== "number") {
         throw new Error("Invalid save format");
       }
-      const key = typeof getActiveStorageKey === "function" ? getActiveStorageKey() : STORAGE_KEY;
-      localStorage.setItem(key, JSON.stringify(parsed));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
       if (loadSavedGame()) {
         state.location = "yard";
         player.pos.set(0, 0, -11.5);

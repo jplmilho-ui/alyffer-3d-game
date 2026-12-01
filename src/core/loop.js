@@ -289,6 +289,12 @@ function updateGame(dt) {
       minZ = -35.3;
       maxZ = 65.3;
       activeObstacles = etecInsideObstacles;
+    } else if (state.location === "pvp_arena") {
+      minX = typeof PVP_ARENA_BOUNDS !== "undefined" ? PVP_ARENA_BOUNDS.minX : -21.2;
+      maxX = typeof PVP_ARENA_BOUNDS !== "undefined" ? PVP_ARENA_BOUNDS.maxX : 21.2;
+      minZ = typeof PVP_ARENA_BOUNDS !== "undefined" ? PVP_ARENA_BOUNDS.minZ : -21.2;
+      maxZ = typeof PVP_ARENA_BOUNDS !== "undefined" ? PVP_ARENA_BOUNDS.maxZ : 21.2;
+      activeObstacles = typeof pvpArenaObstacles !== "undefined" ? pvpArenaObstacles : [];
     }
 
     const totalMoveX = worldMove.x * walkSpeed * dt;
@@ -361,11 +367,11 @@ function updateGame(dt) {
   // Empurrão aéreo no jogador ao levar explosão de Bomba Caseira!
   if (player.blastTimer > 0) {
     player.blastTimer = Math.max(0, player.blastTimer - dt);
-    const bMinX = state.location === "room" ? -9.4 : state.location === "basement" ? -10.4 : state.location === "etec_inside" ? -19.4 : state.location === "terminal" ? -38.0 : state.location === "etec" ? -46.5 : -66.0;
-    const bMaxX = state.location === "room" ? 9.4 : state.location === "basement" ? 10.4 : state.location === "etec_inside" ? 19.4 : state.location === "terminal" ? 21.2 : state.location === "etec" ? 94.2 : 76.0;
-    const bMinZ = state.location === "room" ? -7.4 : state.location === "basement" ? -8.4 : state.location === "etec_inside" ? -35.3 : state.location === "terminal" ? -26.6 : state.location === "etec" ? -28.2 : -36.0;
-    const bMaxZ = state.location === "room" ? 7.4 : state.location === "basement" ? 8.4 : state.location === "etec_inside" ? 65.3 : state.location === "terminal" ? 24.0 : state.location === "etec" ? 76.6 : 64.0;
-    const bObs = state.location === "room" ? interiorObstacles : state.location === "basement" ? basementObstacles : state.location === "etec_inside" ? etecInsideObstacles : state.location === "terminal" ? terminalObstacles : state.location === "etec" ? etecObstacles : obstacles;
+    const bMinX = state.location === "room" ? -9.4 : state.location === "basement" ? -10.4 : state.location === "etec_inside" ? -19.4 : state.location === "pvp_arena" ? -21.2 : state.location === "terminal" ? -38.0 : state.location === "etec" ? -46.5 : -66.0;
+    const bMaxX = state.location === "room" ? 9.4 : state.location === "basement" ? 10.4 : state.location === "etec_inside" ? 19.4 : state.location === "pvp_arena" ? 21.2 : state.location === "terminal" ? 21.2 : state.location === "etec" ? 94.2 : 76.0;
+    const bMinZ = state.location === "room" ? -7.4 : state.location === "basement" ? -8.4 : state.location === "etec_inside" ? -35.3 : state.location === "pvp_arena" ? -21.2 : state.location === "terminal" ? -26.6 : state.location === "etec" ? -28.2 : -36.0;
+    const bMaxZ = state.location === "room" ? 7.4 : state.location === "basement" ? 8.4 : state.location === "etec_inside" ? 65.3 : state.location === "pvp_arena" ? 21.2 : state.location === "terminal" ? 24.0 : state.location === "etec" ? 76.6 : 64.0;
+    const bObs = state.location === "room" ? interiorObstacles : state.location === "basement" ? basementObstacles : state.location === "etec_inside" ? etecInsideObstacles : state.location === "pvp_arena" ? (typeof pvpArenaObstacles !== "undefined" ? pvpArenaObstacles : []) : state.location === "terminal" ? terminalObstacles : state.location === "etec" ? etecObstacles : obstacles;
     player.pos.x = THREE.MathUtils.clamp(player.pos.x + player.blastVx * dt, bMinX, bMaxX);
     player.pos.z = THREE.MathUtils.clamp(player.pos.z + player.blastVz * dt, bMinZ, bMaxZ);
     resolveEntityObstacles(player.pos, player.radius, bObs, null, player.pos.y);
@@ -3755,7 +3761,9 @@ function updateAmbient(dt) {
               ? etecObstacles
               : state.location === "etec_inside"
                 ? etecInsideObstacles
-                : obstacles;
+                : state.location === "pvp_arena"
+                  ? (typeof pvpArenaObstacles !== "undefined" ? pvpArenaObstacles : [])
+                  : obstacles;
 
     for (let i = shotgunPellets.length - 1; i >= 0; i--) {
       const pel = shotgunPellets[i];
@@ -3774,6 +3782,12 @@ function updateAmbient(dt) {
         pel.mesh.position.addScaledVector(pel.vel, subDt);
         const pp = pel.mesh.position;
         const floorY = getFloorYAt(pp.x, pp.z);
+
+        // 0) Acertou outro jogador na Arena PvP!
+        if (state.location === "pvp_arena" && typeof pvpCheckShotgunPelletHit === "function" && pvpCheckShotgunPelletHit(pp, 14)) {
+          hit = true;
+          break;
+        }
 
         // 1) Acertou a Onça Pintada!
         if (state.location === "yard" && state.jaguar.active && jaguarEntity && distXZ(pp, jaguarEntity.mesh.position) < 1.35 && pp.y < 2.2) {
@@ -4031,7 +4045,9 @@ function updateAmbient(dt) {
               ? etecObstacles
               : state.location === "etec_inside"
                 ? etecInsideObstacles
-                : obstacles;
+                : state.location === "pvp_arena"
+                  ? (typeof pvpArenaObstacles !== "undefined" ? pvpArenaObstacles : [])
+                  : obstacles;
 
     const bombR = 0.28;
     const bBounds =
@@ -4307,7 +4323,9 @@ function updateAmbient(dt) {
               ? etecObstacles
               : state.location === "etec_inside"
                 ? etecInsideObstacles
-                : obstacles;
+                : state.location === "pvp_arena"
+                  ? (typeof pvpArenaObstacles !== "undefined" ? pvpArenaObstacles : [])
+                  : obstacles;
 
     for (let i = thrownEggs.length - 1; i >= 0; i--) {
       const eg = thrownEggs[i];

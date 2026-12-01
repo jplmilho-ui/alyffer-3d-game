@@ -1,7 +1,9 @@
 // ============================================================================
-// MODO ONLINE, LOGIN, SAVE NA NUVEM E MULTIPLAYER REALTIME (SUPABASE)
-// Etapa A: Login, Save na Nuvem c/ debounce, Presença, Movimento 10-15Hz, Visuais e Chat
-// Etapa B: Co-op Compartilhado (Host da Sala p/ Onça, Jacaré, Filipe Boss, Marcelo e Incêndio Lab 15)
+// MODO ONLINE, LOGIN, MULTIPLAYER REALTIME & ARENA PVP (SUPABASE)
+// - Save 100% local (sem save na nuvem)
+// - Login/Cadastro via Supabase Auth (apelido + senha)
+// - Multiplayer Realtime: Presença, Movimento 12.5Hz, Visuais, Chat e Host Co-op
+// - Arena PvP: combate entre jogadores, prêmio em dinheiro por Kill e Ranking de Kills
 // ============================================================================
 
 const SUPABASE_URL = "https://uffjhezaouqaxkwyvkxt.supabase.co";
@@ -9,11 +11,12 @@ const SUPABASE_ANON_KEY = "sb_publishable_MC9yRewJ6t_28hUVjAq6oQ_0NDeM2Yr";
 const ONLINE_DEFAULT_ROOM = "sala-pau-arcado";
 const ONLINE_ADMIN_EMAILS = ["jplmilho@gmail.com"];
 const ONLINE_ADMIN_USER_IDS = [];
+const PVP_BASE_PRIZE = 250;
+const PVP_STREAK_BONUS = 50;
 
 let sbClient = null;
 const onlineState = {
-  enabled: false, // true = logado no Modo Online; false = Modo Offline
-  connecting: false,
+  enabled: false,
   user: null,
   username: "",
   room: ONLINE_DEFAULT_ROOM,
@@ -21,16 +24,18 @@ const onlineState = {
   isHost: false,
   hostUserId: null,
   channel: null,
-  presenceMap: {}, // userId -> { username, joinedAt }
-  remotes: {}, // userId -> remote avatar entity
+  presenceMap: {},
+  remotes: {},
   chatLog: [],
   moveAccum: 0,
   heartbeatAccum: 0,
   lastSentSig: "",
   worldBroadcastAccum: 0,
-  cloudSaveTimer: null,
-  cloudSavePendingData: null,
-  cloudSaveInFlight: false,
+  pvpKills: 0,
+  pvpDeaths: 0,
+  pvpPrizeMoney: 0,
+  pvpStreak: 0,
+  pvpRespawnInvuln: 0,
   remoteBossTargets: {
     jaguar: null,
     alligator: null,
@@ -43,13 +48,8 @@ function getSupabaseClient() {
   if (sbClient) return sbClient;
   if (typeof window !== "undefined" && window.supabase && typeof window.supabase.createClient === "function") {
     sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-      },
-      realtime: {
-        params: { eventsPerSecond: 20 },
-      },
+      auth: { persistSession: true, autoRefreshToken: true },
+      realtime: { params: { eventsPerSecond: 20 } },
     });
   }
   return sbClient;
@@ -68,17 +68,10 @@ function isOnlineClient() {
 }
 
 function isOnlineAdmin() {
-  if (!isOnlineMode() || !onlineState.user) return true; // offline permite comandos livres
+  if (!isOnlineMode() || !onlineState.user) return true;
   const uid = onlineState.user.id || "";
   const email = String(onlineState.user.email || "").toLowerCase();
   return ONLINE_ADMIN_USER_IDS.includes(uid) || ONLINE_ADMIN_EMAILS.includes(email);
-}
-
-function getActiveStorageKey() {
-  if (isOnlineMode() && onlineState.user && onlineState.user.id) {
-    return `${STORAGE_KEY}_online_${onlineState.user.id}`;
-  }
-  return STORAGE_KEY;
 }
 
 function normalizeUsernameToSlug(raw) {
@@ -112,146 +105,355 @@ function resolveAuthEmail(usernameInput, emailInput) {
 }
 
 // ============================================================================
-// SAVE NA NUVEM (SUPABASE POSTGRESQL + DEBOUNCE 6s)
+// RANKING PVP (KILLS / MORTES / PRÊMIOS EM DINHEIRO NO SUPABASE)
 // ============================================================================
-function scheduleCloudSave(data) {
-  if (!isOnlineMode() || !data) return;
-  onlineState.cloudSavePendingData = data;
-  if (onlineState.cloudSaveTimer) return;
-  onlineState.cloudSaveTimer = setTimeout(() => {
-    onlineState.cloudSaveTimer = null;
-    flushCloudSave();
-  }, 6000);
-}
-
-async function flushCloudSave(explicitData = null) {
-  if (!isOnlineMode() || !onlineState.user) return;
+async function loadOrInitPvpStats(user, preferredUsername = "") {
   const sb = getSupabaseClient();
-  if (!sb) return;
-  if (explicitData) onlineState.cloudSavePendingData = explicitData;
-  const payload = onlineState.cloudSavePendingData || (typeof buildSavePayload === "function" ? buildSavePayload() : null);
-  if (!payload || onlineState.cloudSaveInFlight) return;
-
-  if (onlineState.cloudSaveTimer) {
-    clearTimeout(onlineState.cloudSaveTimer);
-    onlineState.cloudSaveTimer = null;
-  }
-  onlineState.cloudSavePendingData = null;
-  onlineState.cloudSaveInFlight = true;
-  try {
-    const row = {
-      user_id: onlineState.user.id,
-      username: onlineState.username || normalizeUsernameToSlug(onlineState.user.email?.split("@")[0]) || "Macho",
-      money: Number(payload.money) || 40,
-      reputation: Math.floor(Number(payload.reputation) || 1),
-      save_data: payload,
-      updated_at: new Date().toISOString(),
-    };
-    const { error } = await sb.from("player_saves").upsert(row, { onConflict: "user_id" });
-    if (error) {
-      console.warn("[Online] Cloud save error:", error.message);
-    }
-  } catch (err) {
-    console.warn("[Online] Cloud save exception:", err);
-  } finally {
-    onlineState.cloudSaveInFlight = false;
-    if (onlineState.cloudSavePendingData) {
-      scheduleCloudSave(onlineState.cloudSavePendingData);
-    }
-  }
-}
-
-async function loadCloudSaveForUser(user, preferredUsername = "") {
-  const sb = getSupabaseClient();
-  if (!sb || !user) return false;
-
+  if (!sb || !user) return;
   const fallbackName =
     String(preferredUsername || "").trim() ||
     (user.user_metadata && user.user_metadata.username) ||
     (user.email ? user.email.split("@")[0] : "Macho");
 
   const { data, error } = await sb
-    .from("player_saves")
-    .select("username, money, reputation, save_data")
+    .from("pvp_rankings")
+    .select("username, kills, deaths, prize_money")
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (error) {
-    console.warn("[Online] Erro ao buscar save na nuvem:", error.message);
+  if (error) console.warn("[PvP] Erro ao carregar ranking:", error.message);
+
+  if (data) {
+    onlineState.username = data.username || fallbackName;
+    onlineState.pvpKills = Number(data.kills) || 0;
+    onlineState.pvpDeaths = Number(data.deaths) || 0;
+    onlineState.pvpPrizeMoney = Number(data.prize_money) || 0;
+  } else {
+    onlineState.username = fallbackName;
+    onlineState.pvpKills = 0;
+    onlineState.pvpDeaths = 0;
+    onlineState.pvpPrizeMoney = 0;
+    await persistPvpStats();
   }
+}
 
-  onlineState.username = (data && data.username) || fallbackName;
-
-  const cloudData = data && data.save_data && typeof data.save_data === "object" && Object.keys(data.save_data).length > 0 ? data.save_data : null;
-
-  if (cloudData && typeof applySaveData === "function") {
-    if (typeof resetToNewFarm === "function") resetToNewFarm(true);
-    applySaveData(cloudData);
-    state.location = "yard";
-    player.pos.set(0, 0, -11.5);
-    player.facingYaw = 0;
-    if (typeof setActiveSceneVisibility === "function") setActiveSceneVisibility();
-    if (typeof syncUnlockedPlots === "function") syncUnlockedPlots();
-    state.water = typeof getMaxWater === "function" ? getMaxWater() : 8;
-    if (typeof rollDailyMarket === "function") rollDailyMarket();
-    if (typeof generateCityOrders === "function") generateCityOrders();
-    if (typeof updateHUD === "function") updateHUD();
-    try {
-      localStorage.setItem(getActiveStorageKey(), JSON.stringify(cloudData));
-    } catch (_) {}
-    if (typeof resetSaveBtn !== "undefined" && resetSaveBtn) resetSaveBtn.classList.remove("hidden");
-    if (typeof saveInfoLine !== "undefined" && saveInfoLine) {
-      saveInfoLine.textContent = `☁️ Online (${onlineState.username}): Dia ${state.day} • Caixa ${formatBRL(state.money)} • Sala: ${onlineState.room}`;
-    }
-    if (typeof startBtn !== "undefined" && startBtn) startBtn.textContent = "Entrar Online no Sítio";
-    return true;
+async function persistPvpStats() {
+  if (!isOnlineMode() || !onlineState.user) return;
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  try {
+    const { error } = await sb.from("pvp_rankings").upsert(
+      {
+        user_id: onlineState.user.id,
+        username: onlineState.username || "Macho",
+        kills: Math.max(0, Math.floor(onlineState.pvpKills || 0)),
+        deaths: Math.max(0, Math.floor(onlineState.pvpDeaths || 0)),
+        prize_money: Math.max(0, Math.round((onlineState.pvpPrizeMoney || 0) * 100) / 100),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
+    if (error) console.warn("[PvP] Erro ao salvar kills:", error.message);
+  } catch (err) {
+    console.warn("[PvP] Exceção ao salvar ranking:", err);
   }
+}
 
-  // Novo save limpo para o Modo Online (economia separada do offline!)
-  if (typeof resetToNewFarm === "function") resetToNewFarm(true);
-  if (typeof saveGame === "function") saveGame();
-  await flushCloudSave(typeof buildSavePayload === "function" ? buildSavePayload() : null);
-  if (typeof saveInfoLine !== "undefined" && saveInfoLine) {
-    saveInfoLine.textContent = `☁️ Nova conta Online (${onlineState.username}) • Sala: ${onlineState.room}`;
-  }
-  if (typeof startBtn !== "undefined" && startBtn) startBtn.textContent = "Ir Online para o Quintal";
-  return false;
+async function fetchPvpRanking() {
+  const sb = getSupabaseClient();
+  if (!sb) return [];
+  const { data, error } = await sb
+    .from("pvp_rankings")
+    .select("username, kills, deaths, prize_money")
+    .order("kills", { ascending: false })
+    .order("prize_money", { ascending: false })
+    .limit(15);
+  if (error || !Array.isArray(data)) return [];
+  return data;
 }
 
 // ============================================================================
-// AVATARES REMOTOS (CLONE DO MACHO + PLAQUINHA + INTERPOLAÇÃO + VISUAIS)
+// ARENA PVP — ENTRAR, SAIR, COMBATE E PRÊMIOS EM DINHEIRO
 // ============================================================================
-function createRemoteNameSprite(username, title, isHost) {
-  const c = document.createElement("canvas");
-  c.width = 320;
-  c.height = 88;
+function pickPvpSpawnPoint() {
+  if (typeof PVP_SPAWN_POINTS !== "undefined" && PVP_SPAWN_POINTS.length > 0) {
+    return PVP_SPAWN_POINTS[Math.floor(Math.random() * PVP_SPAWN_POINTS.length)];
+  }
+  return { x: 0, z: 14, yaw: Math.PI };
+}
+
+function enterPvpArena() {
+  if (!isOnlineMode()) {
+    closeOnlineModal();
+    showToast("🌐", "LOGIN NECESSÁRIO", "Entre na sua conta Online para batalhar na Arena PvP!");
+    state.mode = "start";
+    if (typeof hud !== "undefined" && hud) hud.classList.add("hidden");
+    showAuthModal();
+    return;
+  }
+  closeOnlineModal();
+  if (typeof closeAllModals === "function") closeAllModals();
+  state.mode = "playing";
+  state.flyMode = false;
+  state.playerHp = state.maxHp;
+  onlineState.pvpRespawnInvuln = 2.0;
+
+  const sp = pickPvpSpawnPoint();
+  if (typeof switchLocation === "function") {
+    switchLocation("pvp_arena", sp.x, sp.z, sp.yaw, sp.yaw + Math.PI, 0.45, 14.5);
+  }
+  if (typeof showDayBanner === "function") {
+    showDayBanner("⚔️ ARENA PVP DO MACHO! DERROTE AMIGOS POR +R$ 250,00!");
+  }
+  if (typeof showToast === "function") {
+    showToast("⚔️", "ARENA PVP ATIVA", "Use Enxada (E), Escopeta, Bomba ou PDF Ultimate! Cada kill dá +R$ 250,00!");
+  }
+  broadcastOnlineAction("pvp_join", { loc: "pvp_arena" });
+  updateOnlineHudBadge();
+}
+
+function leavePvpArena() {
+  if (typeof closeOnlineModal === "function") closeOnlineModal();
+  state.playerHp = state.maxHp;
+  onlineState.pvpStreak = 0;
+  onlineState.pvpRespawnInvuln = 0;
+  if (typeof switchLocation === "function") {
+    switchLocation("yard", 0, -11.5, 0, 0.2, 0.48, 16.5);
+  }
+  if (typeof showToast === "function") {
+    showToast("🏡", "DE VOLTA AO SÍTIO", "Você saiu da Arena PvP com vida restaurada!");
+  }
+  updateOnlineHudBadge();
+}
+
+function findNearestPvpTarget(maxDist = 4.0) {
+  if (state.location !== "pvp_arena" || !isOnlineMode()) return null;
+  let best = null;
+  let bestD = maxDist;
+  Object.values(onlineState.remotes).forEach((r) => {
+    if (!r || r.loc !== "pvp_arena" || !r.root || !r.root.visible) return;
+    const d = distXZ(player.pos, r.root.position);
+    if (d <= bestD) {
+      bestD = d;
+      best = r;
+    }
+  });
+  return best;
+}
+
+function pvpSendHitToRemote(remote, dmg, weapon = "Enxada", knockback = 6.5) {
+  if (!remote || !isOnlineMode() || !onlineState.channel || state.location !== "pvp_arena") return false;
+  const finalDmg = Math.max(1, Math.round(dmg));
+  onlineState.channel.send({
+    type: "broadcast",
+    event: "action",
+    payload: {
+      kind: "pvp_hit",
+      uid: onlineState.user.id,
+      name: onlineState.username || "Macho",
+      targetUid: remote.userId,
+      dmg: finalDmg,
+      weapon,
+      kb: knockback,
+      ax: +player.pos.x.toFixed(2),
+      az: +player.pos.z.toFixed(2),
+      loc: "pvp_arena",
+    },
+  });
+  if (typeof spawnParticles === "function") {
+    spawnParticles(remote.root.position.clone().add(new THREE.Vector3(0, 1.35, 0)), 0xef4444, 10);
+  }
+  if (typeof spawnFloatingText === "function") {
+    spawnFloatingText(remote.root.position.clone().add(new THREE.Vector3(0, 2.35, 0)), `⚔️ -${finalDmg} HP`, "#facc15");
+  }
+  return true;
+}
+
+function attackPvpWithHoe() {
+  if (state.location !== "pvp_arena" || !isOnlineMode()) return false;
+  const held = typeof getHeldItem === "function" ? getHeldItem() : null;
+  if (!held || !held.hoeId) return false;
+  if (typeof consumeHoeAttackCooldown === "function" && !consumeHoeAttackCooldown()) return true;
+  const hoe = typeof getActiveHoe === "function" ? getActiveHoe() : { damage: 22, name: "Enxada" };
+  state.swingTimer = 0.28;
+  const target = findNearestPvpTarget(3.9);
+  if (!target) {
+    if (typeof sfx !== "undefined" && sfx.play) sfx.play("dig");
+    return true;
+  }
+  if (typeof sfx !== "undefined" && sfx.play) sfx.play("hit");
+  pvpSendHitToRemote(target, hoe.damage || 22, hoe.name || "Enxada", 7.5);
+  return true;
+}
+
+function pvpCheckShotgunPelletHit(pelletPos, dmg = 14) {
+  if (state.location !== "pvp_arena" || !isOnlineMode()) return false;
+  const remotes = Object.values(onlineState.remotes);
+  for (let i = 0; i < remotes.length; i++) {
+    const r = remotes[i];
+    if (!r || r.loc !== "pvp_arena" || !r.root || !r.root.visible) continue;
+    const rp = r.root.position;
+    if (distXZ(pelletPos, rp) < 0.92 && pelletPos.y >= rp.y - 0.1 && pelletPos.y <= rp.y + 2.55) {
+      pvpSendHitToRemote(r, dmg, "Escopeta", 5.5);
+      return true;
+    }
+  }
+  return false;
+}
+
+function pvpApplyAreaDamage(centerPos, radius, maxDmg, weapon = "Bomba") {
+  if (state.location !== "pvp_arena" || !isOnlineMode()) return;
+  Object.values(onlineState.remotes).forEach((r) => {
+    if (!r || r.loc !== "pvp_arena" || !r.root || !r.root.visible) return;
+    const d = distXZ(centerPos, r.root.position);
+    if (d <= radius) {
+      const falloff = THREE.MathUtils.clamp(1.0 - d / (radius * 1.1), 0.35, 1.0);
+      pvpSendHitToRemote(r, Math.round(maxDmg * falloff), weapon, 14.0 * falloff);
+    }
+  });
+}
+
+function handleIncomingPvpHit(payload) {
+  if (!isOnlineMode() || state.location !== "pvp_arena") return;
+  if (!payload || payload.targetUid !== onlineState.user.id) return;
+  if (onlineState.pvpRespawnInvuln > 0) return;
+
+  const dmg = Math.min(200, Math.max(1, Number(payload.dmg) || 15));
+  state.playerHp = Math.max(0, state.playerHp - dmg);
+
+  // Knockback leve no PvP
+  const dx = player.pos.x - (Number(payload.ax) || 0);
+  const dz = player.pos.z - (Number(payload.az) || 0);
+  const d = Math.hypot(dx, dz) || 1;
+  const kb = Math.min(16, Number(payload.kb) || 6);
+  player.blastVx = (dx / d) * kb;
+  player.blastVz = (dz / d) * kb;
+  player.blastTimer = 0.25;
+
+  if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(0.42);
+  if (typeof sfx !== "undefined" && sfx.play) sfx.play("hit");
+  if (typeof spawnParticles === "function") {
+    spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xef4444, 12);
+  }
+  if (typeof spawnFloatingText === "function") {
+    spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.1, 0)), `-${dmg} HP (${payload.name || "Rival"})`, "#ef4444");
+  }
+  if (typeof updateHUD === "function") updateHUD();
+
+  if (state.playerHp <= 0) {
+    onlineState.pvpDeaths += 1;
+    onlineState.pvpStreak = 0;
+    persistPvpStats();
+
+    // Notifica toda a sala para creditar a Kill + Prêmio em dinheiro ao vencedor!
+    broadcastOnlineAction("pvp_kill", {
+      killerUid: payload.uid,
+      killerName: payload.name || "Macho",
+      victimUid: onlineState.user.id,
+      victimName: onlineState.username || "Macho",
+      weapon: payload.weapon || "Combate",
+      loc: "pvp_arena",
+    });
+
+    // Respawn imediato na Arena PvP (sem perder itens nem dinheiro!)
+    const sp = pickPvpSpawnPoint();
+    player.pos.set(sp.x, 0, sp.z);
+    player.facingYaw = sp.yaw;
+    player.vy = 0;
+    player.jumpOffset = 0;
+    state.playerHp = state.maxHp;
+    onlineState.pvpRespawnInvuln = 2.5;
+    if (typeof showToast === "function") {
+      showToast("💀", `DERROTADO POR ${(payload.name || "RIVAL").toUpperCase()}!`, "Você renasceu na Arena PvP com escudo de 2,5s!");
+    }
+    if (typeof updateHUD === "function") updateHUD();
+  }
+}
+
+function handlePvpKillEvent(payload) {
+  if (!payload) return;
+  const killerName = payload.killerName || "Macho";
+  const victimName = payload.victimName || "Rival";
+  const weapon = payload.weapon || "Combate";
+  appendOnlineChatMessage("Arena PvP", `⚔️ ${killerName} derrotou ${victimName} (${weapon})!`, true);
+
+  if (onlineState.user && payload.killerUid === onlineState.user.id) {
+    onlineState.pvpStreak += 1;
+    const streakBonus = Math.min(250, Math.max(0, (onlineState.pvpStreak - 1) * PVP_STREAK_BONUS));
+    const prize = PVP_BASE_PRIZE + streakBonus;
+
+    onlineState.pvpKills += 1;
+    onlineState.pvpPrizeMoney += prize;
+    state.money = Math.round((state.money + prize) * 100) / 100;
+    if (typeof saveGame === "function") saveGame();
+    if (typeof updateHUD === "function") updateHUD();
+    persistPvpStats();
+
+    if (typeof sfx !== "undefined" && sfx.play) {
+      sfx.play("upgrade");
+      sfx.play("sell");
+    }
+    if (typeof spawnParticles === "function") {
+      spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xfacc15, 28);
+    }
+    const streakTxt = onlineState.pvpStreak >= 2 ? ` • 🔥 ${onlineState.pvpStreak}x STREAK!` : "";
+    if (typeof showDayBanner === "function") {
+      showDayBanner(`🏆 KILL! ${victimName.toUpperCase()} DERROTADO • +${formatBRL(prize)}${streakTxt}`);
+    }
+    if (typeof showToast === "function") {
+      showToast("💰", `PRÊMIO PVP: +${formatBRL(prize)}`, `Total: ${onlineState.pvpKills} kills no Ranking PvP!`);
+    }
+  }
+}
+
+// ============================================================================
+// AVATARES REMOTOS (CLONE DO MACHO + PLAQUINHA + BARRA HP PVP + INTERPOLAÇÃO)
+// ============================================================================
+function drawRemoteNameCanvas(c, username, title, isHost, inPvp, hp, maxHp) {
   const ctx = c.getContext("2d");
   ctx.clearRect(0, 0, c.width, c.height);
 
-  ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
-  ctx.strokeStyle = isHost ? "#facc15" : "#4ade80";
+  ctx.fillStyle = "rgba(47, 32, 20, 0.86)";
+  ctx.strokeStyle = inPvp ? "#ef4444" : isHost ? "#facc15" : "#86efac";
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.roundRect(10, 8, 300, 72, 16);
+  ctx.roundRect(10, 6, 300, inPvp ? 94 : 74, 14);
   ctx.fill();
   ctx.stroke();
 
   ctx.textAlign = "center";
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 26px Inter, sans-serif";
-  const prefix = isHost ? "👑 " : "";
-  ctx.fillText((prefix + username).slice(0, 20), 160, 40);
+  ctx.fillStyle = "#fcf7e8";
+  ctx.font = "bold 25px Georgia, serif";
+  const prefix = inPvp ? "⚔️ " : isHost ? "👑 " : "";
+  ctx.fillText((prefix + username).slice(0, 19), 160, 36);
 
-  ctx.fillStyle = isHost ? "#fde047" : "#86efac";
-  ctx.font = "600 18px Inter, sans-serif";
-  ctx.fillText(String(title || "Estudante ETEC").slice(0, 24), 160, 67);
+  ctx.fillStyle = isHost ? "#fde047" : "#d8c28a";
+  ctx.font = "600 17px Georgia, serif";
+  ctx.fillText(String(title || "Estudante ETEC").slice(0, 24), 160, 62);
 
+  if (inPvp) {
+    const ratio = Math.max(0, Math.min(1, (Number(hp) || 0) / Math.max(1, Number(maxHp) || 100)));
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(36, 74, 248, 16);
+    ctx.fillStyle = ratio > 0.5 ? "#22c55e" : ratio > 0.25 ? "#f59e0b" : "#ef4444";
+    ctx.fillRect(38, 76, Math.round(244 * ratio), 12);
+    ctx.strokeStyle = "#f0e6cc";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(36, 74, 248, 16);
+  }
+}
+
+function createRemoteNameSprite(username, title, isHost) {
+  const c = document.createElement("canvas");
+  c.width = 320;
+  c.height = 108;
+  drawRemoteNameCanvas(c, username, title, isHost, false, 100, 100);
   const tex = new THREE.CanvasTexture(c);
   if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(2.35, 0.65, 1);
-  sprite.position.set(0, 3.35, 0);
+  sprite.scale.set(2.45, 0.82, 1);
+  sprite.position.set(0, 3.4, 0);
   sprite.renderOrder = 20;
   return { sprite, canvas: c, tex };
 }
@@ -259,31 +461,14 @@ function createRemoteNameSprite(username, title, isHost) {
 function updateRemoteNameSprite(remote) {
   if (!remote || !remote.nameTag) return;
   const isHost = remote.userId === onlineState.hostUserId;
-  const sig = `${remote.username}|${remote.activeTitle}|${isHost ? 1 : 0}`;
+  const inPvp = remote.loc === "pvp_arena";
+  const hp = Math.round(remote.hp ?? 100);
+  const maxHp = Math.round(remote.maxHp ?? 100);
+  const sig = `${remote.username}|${remote.activeTitle}|${isHost ? 1 : 0}|${inPvp ? 1 : 0}|${hp}|${maxHp}`;
   if (remote._nameSig === sig) return;
   remote._nameSig = sig;
-  const { canvas: c, tex } = remote.nameTag;
-  const ctx = c.getContext("2d");
-  ctx.clearRect(0, 0, c.width, c.height);
-
-  ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
-  ctx.strokeStyle = isHost ? "#facc15" : "#4ade80";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.roundRect(10, 8, 300, 72, 16);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 26px Inter, sans-serif";
-  const prefix = isHost ? "👑 " : "";
-  ctx.fillText((prefix + remote.username).slice(0, 20), 160, 40);
-
-  ctx.fillStyle = isHost ? "#fde047" : "#86efac";
-  ctx.font = "600 18px Inter, sans-serif";
-  ctx.fillText(String(remote.activeTitle || "Estudante ETEC").slice(0, 24), 160, 67);
-  tex.needsUpdate = true;
+  drawRemoteNameCanvas(remote.nameTag.canvas, remote.username, remote.activeTitle, isHost, inPvp, hp, maxHp);
+  remote.nameTag.tex.needsUpdate = true;
 }
 
 function createRemoteChatSprite(text) {
@@ -291,31 +476,28 @@ function createRemoteChatSprite(text) {
   c.width = 420;
   c.height = 84;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
-  ctx.strokeStyle = "#1e293b";
-  ctx.lineWidth = 4;
+  ctx.fillStyle = "#fcf7eb";
+  ctx.strokeStyle = "#5b381e";
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.roundRect(8, 8, 404, 68, 18);
+  ctx.roundRect(8, 8, 404, 68, 16);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = "#0f172a";
-  ctx.font = "bold 22px Inter, sans-serif";
+  ctx.fillStyle = "#2f2014";
+  ctx.font = "bold 22px Georgia, serif";
   ctx.textAlign = "center";
-  const clean = String(text || "").slice(0, 32);
-  ctx.fillText(clean, 210, 50);
+  ctx.fillText(String(text || "").slice(0, 32), 210, 50);
   const tex = new THREE.CanvasTexture(c);
   if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
   sprite.scale.set(3.2, 0.65, 1);
-  sprite.position.set(0, 4.15, 0);
+  sprite.position.set(0, 4.25, 0);
   sprite.renderOrder = 25;
   return sprite;
 }
 
 function createRemoteMountRig() {
   const mountRoot = new THREE.Group();
-
-  // Mini visual da Onça Domada
   const jag = new THREE.Group();
   const jagMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.72 });
   const jagBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.52, 1.35), jagMat);
@@ -330,7 +512,6 @@ function createRemoteMountRig() {
   });
   jag.visible = false;
 
-  // Mini visual do Cavalo
   const horse = new THREE.Group();
   const horseMat = new THREE.MeshStandardMaterial({ color: 0x7c3f1c, roughness: 0.78 });
   const hBody = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.68, 1.55), horseMat);
@@ -348,7 +529,6 @@ function createRemoteMountRig() {
   });
   horse.visible = false;
 
-  // Mini visual do Jacaré
   const gator = new THREE.Group();
   const gatorMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.82 });
   const gBody = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.34, 1.75), gatorMat);
@@ -398,6 +578,8 @@ function buildRemoteAvatar(userId, username) {
     machoSkin: "clone_classic",
     isCrazy: false,
     isLambiHomem: false,
+    hp: 100,
+    maxHp: 100,
     walkPhase: 0,
     lastSeenMs: performance.now(),
     _armorSig: "",
@@ -424,7 +606,6 @@ function applyRemoteVisuals(remote) {
   if (!remote || !remote.model || !remote.model.userData) return;
   const u = remote.model.userData;
 
-  // 1. Skin do Macho
   if (remote._skinSig !== remote.machoSkin) {
     remote._skinSig = remote.machoSkin;
     const cfg =
@@ -442,7 +623,6 @@ function applyRemoteVisuals(remote) {
     }
   }
 
-  // 2. Armadura 3D (mesmas cores/tiers do jogador local!)
   const armor = remote.armor || {};
   const armorSig = `${armor.head || ""}|${armor.chest || ""}|${armor.legs || ""}|${armor.boots || ""}`;
   if (remote._armorSig !== armorSig && u.armorVisuals && typeof ARMOR_CATALOG !== "undefined" && typeof ARMOR_TIERS !== "undefined") {
@@ -475,7 +655,6 @@ function applyRemoteVisuals(remote) {
     av.bootR.visible = hasBoots;
   }
 
-  // 3. Item segurado na mão (reaproveita updateGenericHeldItemRig / canGroup / hoeGroup!)
   const heldSig = `${remote.heldId || ""}|${remote.isCrazy ? 1 : 0}`;
   if (remote._heldSig !== heldSig) {
     remote._heldSig = heldSig;
@@ -492,22 +671,19 @@ function applyRemoteVisuals(remote) {
     }
   }
 
-  // 4. Coringando / Lambi Homem
   if (u.normalFaceGroup) u.normalFaceGroup.visible = !remote.isCrazy && !remote.isLambiHomem;
   if (u.crazyFaceGroup) u.crazyFaceGroup.visible = !!remote.isCrazy && !remote.isLambiHomem;
   if (u.lambiEyeGroup) u.lambiEyeGroup.visible = !!remote.isLambiHomem;
   if (u.lambiTongueGroup) u.lambiTongueGroup.visible = !!remote.isLambiHomem;
   if (u.bareChestGroup) u.bareChestGroup.visible = !!remote.isLambiHomem;
 
-  // 5. Montarias (Onça / Cavalo / Jacaré)
   const m = remote.mount || "none";
   if (remote.mountRig && remote.mountRig.userData) {
     remote.mountRig.userData.jag.visible = m === "jaguar";
     remote.mountRig.userData.horse.visible = m === "horse";
     remote.mountRig.userData.gator.visible = m === "alligator";
   }
-  const rideY = m === "horse" ? 0.92 : m === "jaguar" ? 0.42 : m === "alligator" ? 0.28 : 0;
-  remote.model.position.y = rideY;
+  remote.model.position.y = m === "horse" ? 0.92 : m === "jaguar" ? 0.42 : m === "alligator" ? 0.28 : 0;
 
   updateRemoteNameSprite(remote);
 }
@@ -537,13 +713,15 @@ function updateRemotePlayerTarget(payload) {
   remote.machoSkin = payload.machoSkin || "clone_classic";
   remote.isCrazy = !!payload.isCrazy;
   remote.isLambiHomem = !!payload.isLambiHomem;
+  if (typeof payload.hp === "number") remote.hp = payload.hp;
+  if (typeof payload.maxHp === "number") remote.maxHp = payload.maxHp;
   remote.lastSeenMs = performance.now();
 
   applyRemoteVisuals(remote);
 }
 
 // ============================================================================
-// CHAT & AÇÕES PONTUAIS (TIRO, BOMBA, EXTINTOR)
+// CHAT & AÇÕES PONTUAIS (TIRO, BOMBA, EXTINTOR, PVP)
 // ============================================================================
 function appendOnlineChatMessage(sender, text, isSystem = false) {
   const entry = {
@@ -636,6 +814,19 @@ function handleRemoteAction(payload) {
     if (typeof sfx !== "undefined" && sfx.play) sfx.play("phone_tap");
     return;
   }
+  if (payload.kind === "pvp_join") {
+    appendOnlineChatMessage("Arena PvP", `⚔️ ${payload.name || "Um amigo"} entrou na Arena PvP!`, true);
+    return;
+  }
+  if (payload.kind === "pvp_hit") {
+    handleIncomingPvpHit(payload);
+    return;
+  }
+  if (payload.kind === "pvp_kill") {
+    handlePvpKillEvent(payload);
+    return;
+  }
+
   if (payload.loc && payload.loc !== state.location) return;
 
   if (payload.kind === "shotgun") {
@@ -747,12 +938,8 @@ function handleHostBossHit(payload) {
     const sp = lab15FireSpots[idx];
     if (sp && sp.hp > 0) {
       sp.hp = Math.max(0, sp.hp - dmg);
-      if (sp.hp <= 0) {
-        sp.group.visible = false;
-      } else {
-        const sc = 0.36 + (sp.hp / sp.maxHp) * 0.64;
-        sp.group.scale.setScalar(sc);
-      }
+      if (sp.hp <= 0) sp.group.visible = false;
+      else sp.group.scale.setScalar(0.36 + (sp.hp / sp.maxHp) * 0.64);
       if (typeof getLab15FirePct === "function") state.lab15Fire.intensity = getLab15FirePct();
       if (state.lab15Fire.intensity <= 0.1 && typeof completeLab15FireEvent === "function") {
         completeLab15FireEvent();
@@ -825,17 +1012,12 @@ function broadcastHostWorldState() {
         }
       : null,
   };
-  onlineState.channel.send({
-    type: "broadcast",
-    event: "world_state",
-    payload,
-  });
+  onlineState.channel.send({ type: "broadcast", event: "world_state", payload });
 }
 
 function applyHostWorldState(ws) {
   if (!isOnlineClient() || !ws) return;
 
-  // Onça
   if (ws.jaguar && state.jaguar) {
     state.jaguar.active = !!ws.jaguar.active;
     state.jaguarDefeated = !!ws.jaguar.defeated;
@@ -846,8 +1028,6 @@ function applyHostWorldState(ws) {
       jaguarEntity.mesh.visible = state.location === "yard" && (state.jaguar.active || state.jaguarDefeated);
     }
   }
-
-  // Jacaré
   if (ws.alligator && typeof alligatorEntity !== "undefined" && alligatorEntity) {
     alligatorEntity.alive = !!ws.alligator.alive;
     state.alligatorDefeated = !!ws.alligator.defeated;
@@ -856,8 +1036,6 @@ function applyHostWorldState(ws) {
     onlineState.remoteBossTargets.alligator = ws.alligator;
     alligatorEntity.mesh.visible = state.location === "yard" && (alligatorEntity.alive || state.alligatorDefeated);
   }
-
-  // Filipe Boss
   if (ws.filipe && typeof filipeEntity !== "undefined" && filipeEntity) {
     const becameBoss = !filipeEntity.bossMode && !!ws.filipe.bossMode;
     filipeEntity.bossMode = !!ws.filipe.bossMode;
@@ -870,8 +1048,6 @@ function applyHostWorldState(ws) {
       if (state.location === "etec") showDayBanner("🔥😡 FILIPE FICOU PUTASSO NA SALA CO-OP!");
     }
   }
-
-  // Marcelo Boss
   if (ws.marcelo && typeof marceloFightEntity !== "undefined" && marceloFightEntity) {
     marceloFightEntity.active = !!ws.marcelo.active;
     marceloFightEntity.hp = ws.marcelo.hp;
@@ -879,32 +1055,24 @@ function applyHostWorldState(ws) {
     marceloFightEntity.mesh.visible = state.location === "etec" && marceloFightEntity.active;
     onlineState.remoteBossTargets.marcelo = ws.marcelo;
   }
-
-  // Incêndio do Lab 15
   if (ws.lab15Fire && state.lab15Fire) {
     const wasActive = state.lab15Fire.active;
     state.lab15Fire.active = !!ws.lab15Fire.active;
     state.lab15Fire.intensity = ws.lab15Fire.intensity || 0;
-    if (typeof lab15FireGroup !== "undefined" && lab15FireGroup) {
-      lab15FireGroup.visible = state.lab15Fire.active;
-    }
+    if (typeof lab15FireGroup !== "undefined" && lab15FireGroup) lab15FireGroup.visible = state.lab15Fire.active;
     if (Array.isArray(ws.lab15Fire.spots) && typeof lab15FireSpots !== "undefined") {
       ws.lab15Fire.spots.forEach((hp, i) => {
         const sp = lab15FireSpots[i];
         if (!sp) return;
         sp.hp = hp;
         sp.group.visible = state.lab15Fire.active && hp > 0;
-        if (hp > 0) {
-          const sc = 0.36 + (hp / sp.maxHp) * 0.64;
-          sp.group.scale.setScalar(sc);
-        }
+        if (hp > 0) sp.group.scale.setScalar(0.36 + (hp / sp.maxHp) * 0.64);
       });
     }
     if (!wasActive && state.lab15Fire.active && state.location === "etec_inside") {
       showToast("🔥", "INCÊNDIO CO-OP NO LAB. 15!", "Pegue um extintor no corredor e ajude a turma!");
     }
   }
-
   if (typeof updateHUD === "function") updateHUD();
 }
 
@@ -914,7 +1082,6 @@ function applyHostWorldState(ws) {
 async function connectOnlineRoom(roomName) {
   const sb = getSupabaseClient();
   if (!sb || !onlineState.user) return;
-
   await disconnectOnlineRoom();
 
   const cleanRoom = sanitizeRoomName(roomName);
@@ -924,10 +1091,7 @@ async function connectOnlineRoom(roomName) {
 
   const myUid = onlineState.user.id;
   const channel = sb.channel(cleanRoom, {
-    config: {
-      presence: { key: myUid },
-      broadcast: { self: false },
-    },
+    config: { presence: { key: myUid }, broadcast: { self: false } },
   });
 
   channel.on("presence", { event: "sync" }, () => {
@@ -935,18 +1099,12 @@ async function connectOnlineRoom(roomName) {
     const nextMap = {};
     Object.keys(pState).forEach((uid) => {
       const meta = (pState[uid] && pState[uid][0]) || {};
-      nextMap[uid] = {
-        username: meta.username || "Amigo",
-        joinedAt: meta.joinedAt || Date.now(),
-      };
+      nextMap[uid] = { username: meta.username || "Amigo", joinedAt: meta.joinedAt || Date.now() };
     });
     onlineState.presenceMap = nextMap;
-
-    // Remove avatares de quem saiu da sala
     Object.keys(onlineState.remotes).forEach((uid) => {
       if (!nextMap[uid]) removeRemoteAvatar(uid);
     });
-
     recomputeRoomHost();
     renderOnlineModalContent();
   });
@@ -965,30 +1123,16 @@ async function connectOnlineRoom(roomName) {
     appendOnlineChatMessage("Sistema", `${meta.username || "Um amigo"} saiu da sala.`, true);
   });
 
-  channel.on("broadcast", { event: "move" }, ({ payload }) => {
-    updateRemotePlayerTarget(payload);
-  });
-
-  channel.on("broadcast", { event: "action" }, ({ payload }) => {
-    handleRemoteAction(payload);
-  });
-
-  channel.on("broadcast", { event: "world_state" }, ({ payload }) => {
-    applyHostWorldState(payload);
-  });
-
-  channel.on("broadcast", { event: "hit_boss" }, ({ payload }) => {
-    handleHostBossHit(payload);
-  });
+  channel.on("broadcast", { event: "move" }, ({ payload }) => updateRemotePlayerTarget(payload));
+  channel.on("broadcast", { event: "action" }, ({ payload }) => handleRemoteAction(payload));
+  channel.on("broadcast", { event: "world_state" }, ({ payload }) => applyHostWorldState(payload));
+  channel.on("broadcast", { event: "hit_boss" }, ({ payload }) => handleHostBossHit(payload));
 
   onlineState.channel = channel;
   channel.subscribe(async (status) => {
     if (status === "SUBSCRIBED") {
-      await channel.track({
-        username: onlineState.username || "Macho",
-        joinedAt: onlineState.joinedAt,
-      });
-      appendOnlineChatMessage("Sistema", `Conectado na sala "${cleanRoom}"! Use / para conversar.`, true);
+      await channel.track({ username: onlineState.username || "Macho", joinedAt: onlineState.joinedAt });
+      appendOnlineChatMessage("Sistema", `Conectado na sala "${cleanRoom}"! Use / para chat ou entre na Arena PvP!`, true);
       updateOnlineHudBadge();
     }
   });
@@ -1009,7 +1153,7 @@ async function disconnectOnlineRoom() {
 }
 
 // ============================================================================
-// LOOP POR FRAME: ENVIO 10-15 Hz (80ms) + LERP SUAVE + HOST WORLD SYNC (150ms)
+// LOOP POR FRAME: ENVIO 12.5 Hz (80ms) + LERP + HOST WORLD SYNC (150ms)
 // ============================================================================
 function lerpAngleShortest(current, target, alpha) {
   let diff = target - current;
@@ -1026,9 +1170,11 @@ function getLocalMountType() {
 }
 
 function updateOnlineMultiplayer(dt) {
+  if (onlineState.pvpRespawnInvuln > 0) {
+    onlineState.pvpRespawnInvuln = Math.max(0, onlineState.pvpRespawnInvuln - dt);
+  }
   if (!isOnlineMode()) return;
 
-  // 1. Envio controlado a 12.5 Hz (a cada 80ms) apenas quando mudou ou heartbeat 2s
   if (onlineState.channel && state.mode !== "start") {
     onlineState.moveAccum += dt;
     onlineState.heartbeatAccum += dt;
@@ -1042,8 +1188,10 @@ function updateOnlineMultiplayer(dt) {
       const py = +(player.pos.y + (player.jumpOffset || 0)).toFixed(2);
       const pz = +player.pos.z.toFixed(2);
       const yaw = +player.facingYaw.toFixed(2);
+      const hp = Math.round(state.playerHp || 100);
+      const maxHp = Math.round(state.maxHp || 100);
       const a = state.armor || {};
-      const sig = `${state.location}|${px}|${py}|${pz}|${yaw}|${heldId}|${mount}|${spraying ? 1 : 0}|${state.activeTitle}|${state.machoSkin}|${a.head || ""}|${a.chest || ""}|${a.legs || ""}|${a.boots || ""}|${state.isCrazy ? 1 : 0}|${state.isLambiHomem ? 1 : 0}`;
+      const sig = `${state.location}|${px}|${py}|${pz}|${yaw}|${heldId}|${mount}|${spraying ? 1 : 0}|${state.activeTitle}|${state.machoSkin}|${a.head || ""}|${a.chest || ""}|${a.legs || ""}|${a.boots || ""}|${state.isCrazy ? 1 : 0}|${state.isLambiHomem ? 1 : 0}|${hp}|${maxHp}`;
 
       if (sig !== onlineState.lastSentSig || onlineState.heartbeatAccum >= 2.0) {
         onlineState.lastSentSig = sig;
@@ -1067,12 +1215,13 @@ function updateOnlineMultiplayer(dt) {
             machoSkin: state.machoSkin,
             isCrazy: !!state.isCrazy,
             isLambiHomem: !!state.isLambiHomem,
+            hp,
+            maxHp,
           },
         });
       }
     }
 
-    // 2. Etapa B: Host retransmite estado dos chefes e Incêndio Lab 15 a cada 150ms
     if (isOnlineHost()) {
       onlineState.worldBroadcastAccum += dt;
       if (onlineState.worldBroadcastAccum >= 0.15) {
@@ -1082,7 +1231,6 @@ function updateOnlineMultiplayer(dt) {
     }
   }
 
-  // 3. Interpolação suave de todos os avatares remotos no mesmo mapa
   const lerpAlpha = Math.min(1, 12 * dt);
   Object.values(onlineState.remotes).forEach((remote) => {
     const sameMap = remote.loc === state.location;
@@ -1112,7 +1260,6 @@ function updateOnlineMultiplayer(dt) {
       }
     }
 
-    // Espuma do extintor remota contínua
     if (remote.spraying && typeof spawnExtinguisherFoamStream === "function") {
       remote.sprayAccum += dt;
       if (remote.sprayAccum >= 0.14) {
@@ -1124,7 +1271,6 @@ function updateOnlineMultiplayer(dt) {
       }
     }
 
-    // Balão de chat temporário acima da cabeça
     if (remote.chatSprite) {
       remote.chatTimer -= dt;
       if (remote.chatTimer <= 0) {
@@ -1134,7 +1280,6 @@ function updateOnlineMultiplayer(dt) {
     }
   });
 
-  // 4. Etapa B: Clientes interpolam posição dos chefes enviados pelo Host
   if (isOnlineClient()) {
     const bt = onlineState.remoteBossTargets;
     const bAlpha = Math.min(1, 10 * dt);
@@ -1166,7 +1311,7 @@ function updateOnlineMultiplayer(dt) {
 }
 
 // ============================================================================
-// UI DE LOGIN, MODAL DA SALA & RANKING GLOBAL
+// UI DE LOGIN, MODAL ONLINE, ARENA PVP & RANKING DE KILLS
 // ============================================================================
 function updateOnlineHudBadge() {
   const btn = document.getElementById("onlineHudBtn");
@@ -1174,29 +1319,16 @@ function updateOnlineHudBadge() {
   if (!btn || !lbl) return;
   if (isOnlineMode()) {
     const count = Math.max(1, Object.keys(onlineState.presenceMap).length);
-    lbl.textContent = `${onlineState.isHost ? "👑 " : ""}Online (${count})`;
+    if (state.location === "pvp_arena") {
+      lbl.textContent = `⚔️ PvP (${count})`;
+    } else {
+      lbl.textContent = `${onlineState.isHost ? "👑 " : ""}Online (${count})`;
+    }
     btn.classList.add("online-active");
   } else {
     lbl.textContent = "Offline";
     btn.classList.remove("online-active");
   }
-  const importBtn = document.getElementById("importSaveBtn");
-  if (importBtn) {
-    importBtn.disabled = isOnlineMode() && !isOnlineAdmin();
-    importBtn.title = isOnlineMode() && !isOnlineAdmin() ? "Importação desativada no Modo Online para proteger a economia" : "";
-  }
-}
-
-async function fetchGlobalRanking() {
-  const sb = getSupabaseClient();
-  if (!sb) return [];
-  const { data, error } = await sb
-    .from("player_saves")
-    .select("username, money, reputation, updated_at")
-    .order("money", { ascending: false })
-    .limit(15);
-  if (error || !Array.isArray(data)) return [];
-  return data;
 }
 
 async function renderOnlineModalContent() {
@@ -1206,15 +1338,31 @@ async function renderOnlineModalContent() {
   const roomInput = document.getElementById("onlineRoomSwitchInput");
   const loginSwitchBtn = document.getElementById("onlineOpenAuthBtn");
   const logoutBtn = document.getElementById("onlineLogoutBtn");
+  const pvpBtn = document.getElementById("onlinePvpArenaBtn");
+  const pvpStatsEl = document.getElementById("onlineMyPvpStats");
   if (!statusEl) return;
 
   if (roomInput && document.activeElement !== roomInput) {
     roomInput.value = onlineState.room;
   }
 
+  if (pvpBtn) {
+    if (state.location === "pvp_arena") {
+      pvpBtn.textContent = "🏡 Sair da Arena PvP (Voltar p/ Sítio)";
+      pvpBtn.classList.remove("pvp-cta-btn");
+    } else {
+      pvpBtn.textContent = "⚔️ Ir para a Arena PvP (+R$ 250 / Kill)";
+      pvpBtn.classList.add("pvp-cta-btn");
+    }
+  }
+
   if (isOnlineMode()) {
     const count = Math.max(1, Object.keys(onlineState.presenceMap).length);
-    statusEl.innerHTML = `Logado como <strong>${onlineState.username}</strong> • Sala <strong>${onlineState.room}</strong> • ${count} jogador(es) • ${onlineState.isHost ? "<strong>👑 Você é o Host da Sala</strong> (controla Chefes e Lab 15)" : "Conectado ao Host da Sala"}`;
+    statusEl.innerHTML = `Logado como <strong>${onlineState.username}</strong> • Sala <strong>${onlineState.room}</strong> • ${count} jogador(es) • ${onlineState.isHost ? "<strong>👑 Host da Sala</strong>" : "Conectado ao Host"}`;
+    if (pvpStatsEl) {
+      pvpStatsEl.classList.remove("hidden");
+      pvpStatsEl.innerHTML = `<span>⚔️ Suas Kills: <strong>${onlineState.pvpKills}</strong></span><span>💀 Mortes: <strong>${onlineState.pvpDeaths}</strong></span><span>💰 Prêmios: <strong>${formatBRL(onlineState.pvpPrizeMoney)}</strong></span>`;
+    }
     if (loginSwitchBtn) loginSwitchBtn.classList.add("hidden");
     if (logoutBtn) logoutBtn.classList.remove("hidden");
 
@@ -1223,28 +1371,34 @@ async function renderOnlineModalContent() {
         const isMe = uid === onlineState.user.id;
         const isH = uid === onlineState.hostUserId;
         const loc = isMe ? state.location : (onlineState.remotes[uid] && onlineState.remotes[uid].loc) || "yard";
-        return `<div class="online-row"><span>${isH ? "👑 " : "👤 "}<strong>${info.username}</strong>${isMe ? " (Você)" : ""}</span><span class="badge-mini">${loc}</span></div>`;
+        const locName = (typeof LOCATION_LABELS !== "undefined" && LOCATION_LABELS[loc]) || loc;
+        return `<div class="online-row"><span>${isH ? "👑 " : "👤 "}<strong>${String(info.username).replace(/[<>&"]/g, "")}</strong>${isMe ? " (Você)" : ""}</span><span class="online-loc-pill">${locName}</span></div>`;
       });
       playersEl.innerHTML = items.length ? items.join("") : `<div class="row-sub">Só você na sala por enquanto. Passe o código "${onlineState.room}" pros amigos!</div>`;
     }
   } else {
-    statusEl.innerHTML = `Você está no <strong>Modo Offline</strong> (save local separado). Faça login para salvar na nuvem e jogar com amigos!`;
+    statusEl.innerHTML = `Você está no <strong>Modo Offline</strong>. Faça login para jogar com amigos e lutar na <strong>Arena PvP</strong>!`;
+    if (pvpStatsEl) pvpStatsEl.classList.add("hidden");
     if (loginSwitchBtn) loginSwitchBtn.classList.remove("hidden");
     if (logoutBtn) logoutBtn.classList.add("hidden");
     if (playersEl) playersEl.innerHTML = `<div class="row-sub">Entre no Modo Online para ver amigos na sala.</div>`;
   }
 
   if (rankingEl) {
-    rankingEl.innerHTML = `<div class="row-sub">Carregando ranking global...</div>`;
-    const rows = await fetchGlobalRanking();
+    rankingEl.innerHTML = `<div class="row-sub">Carregando ranking de kills...</div>`;
+    const rows = await fetchPvpRanking();
     if (!rows.length) {
-      rankingEl.innerHTML = `<div class="row-sub">Nenhum jogador salvo na nuvem ainda. Seja o primeiro!</div>`;
+      rankingEl.innerHTML = `<div class="row-sub">Nenhuma kill registrada ainda. Entre na Arena PvP e inaugure o ranking!</div>`;
     } else {
       rankingEl.innerHTML = rows
-        .map(
-          (r, i) =>
-            `<div class="online-row"><span><strong>#${i + 1}</strong> ${String(r.username || "Macho").replace(/[<>&"]/g, "")} <small>(⭐ ${r.reputation || 1})</small></span><strong>${typeof formatBRL === "function" ? formatBRL(Number(r.money) || 0) : "R$ " + r.money}</strong></div>`
-        )
+        .map((r, i) => {
+          const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
+          const name = String(r.username || "Macho").replace(/[<>&"]/g, "");
+          const kills = Number(r.kills) || 0;
+          const deaths = Number(r.deaths) || 0;
+          const prize = typeof formatBRL === "function" ? formatBRL(Number(r.prize_money) || 0) : `R$ ${r.prize_money || 0}`;
+          return `<div class="online-row rank-row ${i < 3 ? "top-rank" : ""}"><span><strong class="rank-pos">${medal}</strong> <strong>${name}</strong> <small class="rank-sub">(${deaths} 💀 • ${prize})</small></span><span class="kills-pill">⚔️ ${kills} ${kills === 1 ? "kill" : "kills"}</span></div>`;
+        })
         .join("");
     }
   }
@@ -1271,7 +1425,8 @@ function setAuthMessage(msg, isError = false) {
   const el = document.getElementById("authMsg");
   if (!el) return;
   el.textContent = msg || "";
-  el.style.color = isError ? "#fca5a5" : "#86efac";
+  el.classList.toggle("error", !!isError);
+  el.classList.toggle("ok", !isError && !!msg);
 }
 
 function showAuthModal() {
@@ -1293,13 +1448,16 @@ async function finishOnlineLogin(user, preferredUsername, roomName) {
   onlineState.user = user;
   onlineState.enabled = true;
   onlineState.room = sanitizeRoomName(roomName || ONLINE_DEFAULT_ROOM);
-  await loadCloudSaveForUser(user, preferredUsername);
+  await loadOrInitPvpStats(user, preferredUsername);
   await connectOnlineRoom(onlineState.room);
   updateOnlineHudBadge();
   setAuthMessage("");
+  if (typeof saveInfoLine !== "undefined" && saveInfoLine) {
+    saveInfoLine.textContent = `🌐 Online como ${onlineState.username} (Sala: ${onlineState.room}) • Progresso salvo localmente no navegador.`;
+  }
   hideAuthModalAndShowStart();
   if (typeof showToast === "function") {
-    showToast("🌐", `ONLINE COMO ${onlineState.username.toUpperCase()}`, `Sala: ${onlineState.room} • Save na nuvem ativo!`);
+    showToast("🌐", `ONLINE COMO ${onlineState.username.toUpperCase()}`, `Sala: ${onlineState.room} • Arena PvP liberada no Menu Online!`);
   }
 }
 
@@ -1346,10 +1504,9 @@ async function handleAuthSubmit(mode) {
         return;
       }
       if (!data.session) {
-        // Tenta login imediato caso a conta já tenha sido confirmada
         const loginRes = await sb.auth.signInWithPassword({ email, password });
         if (loginRes.error || !loginRes.data.user) {
-          setAuthMessage("Conta criada! Confirme o e-mail ou clique em Entrar.", false);
+          setAuthMessage("Conta criada! Clique em Entrar Online.", false);
           return;
         }
         await finishOnlineLogin(loginRes.data.user, username, room);
@@ -1370,7 +1527,7 @@ async function handleAuthSubmit(mode) {
 }
 
 async function logoutToOffline() {
-  await flushCloudSave();
+  if (state.location === "pvp_arena") leavePvpArena();
   await disconnectOnlineRoom();
   const sb = getSupabaseClient();
   if (sb) {
@@ -1385,17 +1542,9 @@ async function logoutToOffline() {
   onlineState.hostUserId = null;
   onlineState.chatLog = [];
   renderOnlineChatFeed();
-
-  // Recarrega save offline separado
-  if (typeof resetToNewFarm === "function") resetToNewFarm(true);
-  const hadOffline = typeof loadSavedGame === "function" ? loadSavedGame() : false;
-  if (!hadOffline && typeof resetToNewFarm === "function") resetToNewFarm(true);
-  if (typeof setActiveSceneVisibility === "function") setActiveSceneVisibility();
-  if (typeof syncUnlockedPlots === "function") syncUnlockedPlots();
-  if (typeof updateHUD === "function") updateHUD();
   updateOnlineHudBadge();
   closeOnlineModal();
-  if (typeof showToast === "function") showToast("💾", "MODO OFFLINE", "Save local offline carregado!");
+  if (typeof showToast === "function") showToast("🚜", "MODO OFFLINE", "Você saiu da conta Online. Seu sítio local continua intacto!");
 }
 
 function bindOnlineUI() {
@@ -1408,7 +1557,7 @@ function bindOnlineUI() {
   const openAuthBtn = document.getElementById("onlineOpenAuthBtn");
   const logoutBtn = document.getElementById("onlineLogoutBtn");
   const startOnlineSwitchBtn = document.getElementById("startOnlineSwitchBtn");
-  const cloudSyncNowBtn = document.getElementById("onlineSyncNowBtn");
+  const pvpArenaBtn = document.getElementById("onlinePvpArenaBtn");
 
   if (loginBtn) loginBtn.addEventListener("click", () => handleAuthSubmit("login"));
   if (signupBtn) signupBtn.addEventListener("click", () => handleAuthSubmit("signup"));
@@ -1419,13 +1568,15 @@ function bindOnlineUI() {
       hideAuthModalAndShowStart();
     });
   }
-  if (startOnlineSwitchBtn) {
-    startOnlineSwitchBtn.addEventListener("click", () => {
-      showAuthModal();
-    });
-  }
+  if (startOnlineSwitchBtn) startOnlineSwitchBtn.addEventListener("click", showAuthModal);
   if (onlineHudBtn) onlineHudBtn.addEventListener("click", openOnlineModal);
   if (closeOnlineBtn) closeOnlineBtn.addEventListener("click", closeOnlineModal);
+  if (pvpArenaBtn) {
+    pvpArenaBtn.addEventListener("click", () => {
+      if (state.location === "pvp_arena") leavePvpArena();
+      else enterPvpArena();
+    });
+  }
   if (switchRoomBtn) {
     switchRoomBtn.addEventListener("click", async () => {
       const inp = document.getElementById("onlineRoomSwitchInput");
@@ -1447,18 +1598,6 @@ function bindOnlineUI() {
     });
   }
   if (logoutBtn) logoutBtn.addEventListener("click", logoutToOffline);
-  if (cloudSyncNowBtn) {
-    cloudSyncNowBtn.addEventListener("click", async () => {
-      if (!isOnlineMode()) return;
-      await flushCloudSave(typeof buildSavePayload === "function" ? buildSavePayload() : null);
-      showToast("☁️", "SAVE SINCRONIZADO", "Progresso salvo na nuvem com sucesso!");
-      renderOnlineModalContent();
-    });
-  }
-
-  window.addEventListener("beforeunload", () => {
-    if (isOnlineMode()) flushCloudSave();
-  });
 }
 
 async function initOnlineSystem() {
@@ -1481,6 +1620,5 @@ async function initOnlineSystem() {
     console.warn("[Online] Sessão não restaurada:", err);
   }
 
-  // Sem sessão ativa: mostra tela de Login antes do menu inicial (com botão "Jogar Offline")
   showAuthModal();
 }
