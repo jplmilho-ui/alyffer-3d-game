@@ -734,8 +734,9 @@ const ANIMAL_TYPES = {
     cost: 620,
     maxHp: 120,
     productId: "carne_vaca",
-    breedCrop: "milho",
-    actionText: "Recolher Carne de Boi 🥩",
+    breedCrop: "trigo",
+    noPassiveProduct: true,
+    actionText: "Abater c/ Enxada/Escopeta/Bomba p/ Carne 🥩",
     names: ["Nelore", "Bandido", "Picanha", "Touro", "Bruto", "Caramelo"],
   },
 };

@@ -1626,6 +1626,95 @@ function renderNpcModal() {
         if (typeof startPdfFight === "function") startPdfFight(targetRound);
       };
     }
+  } else if (currentNpcId === "gordao") {
+    const gCalm = typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.calmTimer > 0;
+    npcTag.textContent = gCalm
+      ? `ESTACIONAMENTO ETECAMP • GRAVIDADE DESLIGADA (${Math.ceil(gordaoEntity.calmTimer)}s)`
+      : "ESTACIONAMENTO ETECAMP • CAMPO GRAVITACIONAL ATIVO 🌀";
+    npcName.textContent = "Gordão";
+    const gordaoLines = [
+      'Gordão: "E aí, arrombado! Tava lembrando de como comi sua mãe ontem... inclusive, sua mãe tem mais gravidade que eu, mano!"',
+      'Gordão: "Tô aqui no outro lado do estacionamento de boa e você vem colando na minha órbita, arrombado?! Se não trouxer comida de verdade eu não desligo a gravidade não!"',
+      'Gordão: "Sua mãe é tão pesada que quando ela passa aqui no estacionamento os carros tudo puxam pro lado dela, arrombado!"',
+      'Gordão: "Nem tenta me dar alface, tomate ou essas porra saudável não, arrombado! Eu quero pão, carne, churrasco, queijo ou doce — comida de macho!"',
+      'Gordão: "Fica correndo aí igual um arrombado tentando escapar da minha gravidade... sua mãe não correu assim ontem não, hein!"',
+      'Gordão: "Ô arrombado, a sua mãe me ligou perguntando se eu deixei o carregador lá na casa dela... me traz logo um rango gorduroso antes que eu te puxe de vez!"',
+      'Gordão: "A NASA me ligou ontem achando que tinha nascido um planeta novo na ETECAMP, arrombado! Aí eu falei: calma, o planeta maior ainda é a mãe desse moleque aqui!"',
+      'Gordão: "Olha a cara desse arrombado tentando andar contra a minha gravidade! Tá parecendo tua mãe subindo a escada de Botujuru sem fôlego!"',
+      'Gordão: "Sua mãe é tão grande, arrombado, que quando ela tira foto 3x4 tem que ser por satélite do Google Maps!"',
+      'Gordão: "Mudei pro outro canto do estacionamento pra ver se os arrombado paravam de orbitar em mim, mas tu veio igual lua, hein?! Tua mãe ontem também não desgrudou!"',
+      'Gordão: "Se o Isaac Newton visse sua mãe cair da cama, arrombado, ele nem precisava de maçã pra descobrir a lei da gravidade!"',
+      'Gordão: "Aí arrombado, passa no PDF ou faz um churrasco e traz pra mim! Se vier com verdura eu vou contar pra escola inteira como comi sua mãe ontem!"',
+      'Gordão: "Sua mãe é tão pesada que quando ela entra no ônibus 402 o motorista já anuncia: atenção, próxima parada é no núcleo da Terra, arrombado!"',
+      'Gordão: "Para de chorar, arrombado! Quer sair da minha órbita? Traz um pão, uma carne, um brigadeiro ou um espetinho... que sua mãe já me deu canseira demais ontem!"',
+    ];
+    const gQuote = pickNonRepeatingLine(gordaoLines, "_lastGordaoLine");
+    npcDialogue.textContent = state.isCrazy
+      ? `${gQuote}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
+      : gQuote;
+
+    if (kaioShopBox) {
+      const invFoods = [];
+      const allCandidateIds = [
+        "pao", "carne_vaca", "churrasco_macho", "espetinho_macho", "queijo_mineiro",
+        "omelete_caipira", "risoto_trufa", "pdf_brigadeiro", "pdf_pao_mel", "pdf_bolo_pote",
+        "merenda_bolo", "merenda_bolacha", "merenda_leite_choc", "merenda_canjica",
+        "merenda_arroz_doce", "merenda_racao", "tilapia", "pacu", "peixe_dourado",
+        "alface_crespa", "alface_americana", "alface_roxa", "alface_guloso", "alface_dourado",
+        "tomate", "cenoura", "morango", "batata", "salada_macho", "vitamina_morango",
+      ];
+      allCandidateIds.forEach((fid) => {
+        const qty = getItemCount(fid);
+        if (qty > 0) {
+          const def = (typeof getItemDef === "function" ? getItemDef(fid) : null) || CROPS[fid];
+          if (def) {
+            invFoods.push({
+              id: fid,
+              emoji: def.emoji || "🍽️",
+              name: def.name || fid,
+              qty,
+              healthy: isGordaoHealthyFood(fid),
+            });
+          }
+        }
+      });
+      kaioShopBox.classList.remove("hidden");
+      kaioShopBox.innerHTML = `
+        <div class="kaio-shop-header">🍔 Dar Comida p/ Parar a Gravidade do Gordão (ZERO comida saudável!)</div>
+        ${
+          invFoods.length === 0
+            ? `<div class="row-card"><div class="row-info"><span class="row-emoji">🌀</span><div><div class="row-title">Você não tem comida na mochila!</div><div class="row-sub">Traga Pão, Carne, Queijo, Churrasco, Doce do PDF ou Merenda (nada de alface/tomate/salada!).</div></div></div></div>`
+            : invFoods
+                .map(
+                  (f) => `
+          <div class="row-card">
+            <div class="row-info">
+              <span class="row-emoji">${f.emoji}</span>
+              <div>
+                <div class="row-title">${f.name} (${f.qty}x)</div>
+                <div class="row-sub">${f.healthy ? "❌ Saudável — o Gordão vai recusar e ficar puto!" : "✅ Gorduroso / Comida de verdade — desliga a gravidade por 2 min!"}</div>
+              </div>
+            </div>
+            <button class="btn small ${f.healthy ? "" : "primary"} gordao-feed-btn" data-id="${f.id}">${f.healthy ? "Tentar dar" : "Dar 🍔"}</button>
+          </div>`
+                )
+                .join("")
+        }
+      `;
+      kaioShopBox.querySelectorAll(".gordao-feed-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          feedGordao(btn.dataset.id);
+          renderNpcModal();
+        });
+      });
+    }
+
+    npcActionBtn.textContent = "Puxar outro papo";
+    npcActionBtn.disabled = false;
+    npcActionBtn.onclick = () => {
+      sfx.play("chuckle");
+      renderNpcModal();
+    };
   } else if (currentNpcId === "mcdonalds_crew") {
     const isAirfryerMode = state.activeTitle === "Airfryer";
     npcTag.textContent = "McDONALD'S VILA ARENS • FUNCIONÁRIO DO MÊS • ADM ONLY RESENHA";

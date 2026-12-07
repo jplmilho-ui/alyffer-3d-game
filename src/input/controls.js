@@ -252,6 +252,51 @@ let lastMouseX = 0;
 let lastMouseY = 0;
 let lastPinchDist = 0;
 const raycaster = new THREE.Raycaster();
+function tryClickLivestock(ndc) {
+  if (state.location !== "yard" || typeof livestockEntities === "undefined" || !livestockEntities.length) return false;
+  raycaster.setFromCamera(ndc, camera);
+  const meshes = [];
+  const meshToEnt = new Map();
+  for (let i = 0; i < livestockEntities.length; i++) {
+    const ent = livestockEntities[i];
+    if (!ent || !ent.mesh || !ent.animal || !ent.animal.alive) continue;
+    meshes.push(ent.mesh);
+    ent.mesh.traverse((child) => {
+      if (child.isMesh) meshToEnt.set(child, ent);
+    });
+  }
+  if (!meshes.length) return false;
+  const hits = raycaster.intersectObjects(meshes, true);
+  if (!hits.length) return false;
+  const ent = meshToEnt.get(hits[0].object);
+  if (!ent || !ent.animal || !ent.animal.alive) return false;
+  const dist = Math.hypot(player.pos.x - ent.mesh.position.x, player.pos.z - ent.mesh.position.z);
+  const info = ANIMAL_TYPES[ent.animal.type];
+  const held = typeof getHeldItem === "function" ? getHeldItem() : null;
+
+  if (held && info && held.id === info.breedCrop) {
+    if (dist <= 5.5) {
+      breedLivestock(ent);
+    } else {
+      showToast("🥾", "CHEGA MAIS PERTO", `Aproxime-se de ${ent.animal.name} com ${CROPS[info.breedCrop].emoji} na mão para reproduzir!`);
+    }
+    return true;
+  }
+  if (ent.animal.type === "bull" && state.equippedTool === "hoe") {
+    if (dist <= 4.4) {
+      attackBullWithHoe(ent);
+    } else {
+      showToast("🥾", "CHEGA MAIS PERTO", `Chegue mais perto do boi ${ent.animal.name} para dar enxadada!`);
+    }
+    return true;
+  }
+  if (held && (held.id === "trigo" || held.id === "cenoura" || held.id === "milho") && info && CROPS[info.breedCrop]) {
+    const need = CROPS[info.breedCrop];
+    showToast(need.emoji, "COMIDA ERRADA!", `${info.label} se reproduz com ${need.emoji} ${need.name} na mão!`);
+    return true;
+  }
+  return false;
+}
 const pointerNDC = new THREE.Vector2();
 
 function getTwoPointerDist() {
@@ -388,6 +433,7 @@ renderer.domElement.addEventListener("pointerdown", (e) => {
       }
       if (state.location === "yard") {
         pointerNDC.set(0, 0);
+        if (tryClickLivestock(pointerNDC)) return;
         raycaster.setFromCamera(pointerNDC, camera);
         const visPlotHits = raycaster
           .intersectObjects(plotHitMeshes, false)
@@ -607,6 +653,7 @@ function handleCanvasPointerEnd(e, isCancel) {
     }
     pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
     pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    if (tryClickLivestock(pointerNDC)) return;
     raycaster.setFromCamera(pointerNDC, camera);
     const hits = raycaster
       .intersectObjects(plotHitMeshes, false)

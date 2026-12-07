@@ -862,6 +862,7 @@ let lab15FireLight = null;
 let luciaEntity = null;
 let luciaFlyingCard = null;
 let silvioEntity = null;
+let gordaoEntity = null;
 const silvioMoneyBills = [];
 const extinguisherFoamPuffs = [];
 

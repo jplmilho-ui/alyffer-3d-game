@@ -3615,6 +3615,88 @@ function updateAmbient(dt) {
     }
 
 
+    // === NPC GORDÃO NO CANTO DO ESTACIONAMENTO (PUXA O JOGADOR PELA GRAVIDADE!) ===
+    if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.mesh) {
+      const gd = gordaoEntity;
+      if (gd.tag && camera) gd.tag.lookAt(camera.position);
+      if (gd.calmTimer > 0) gd.calmTimer = Math.max(0, gd.calmTimer - dt);
+      if (gd.tauntCd > 0) gd.tauntCd = Math.max(0, gd.tauntCd - dt);
+
+      const gActive = gd.calmTimer <= 0 && !(gd.blastTimer > 0);
+      if (gd.auraRing1) {
+        gd.auraRing1.visible = gActive;
+        if (gActive) {
+          const pulse = 1.0 - ((state.animTime * 0.75) % 1.0);
+          gd.auraRing1.scale.setScalar(0.55 + pulse * 1.45);
+          gd.auraRing1.material.opacity = 0.55 * (1.0 - Math.abs(pulse - 0.5) * 1.6);
+        }
+      }
+      if (gd.auraRing2) {
+        gd.auraRing2.visible = gActive;
+        if (gActive) {
+          const pulse2 = 1.0 - (((state.animTime * 0.75) + 0.5) % 1.0);
+          gd.auraRing2.scale.setScalar(0.45 + pulse2 * 1.35);
+          gd.auraRing2.material.opacity = 0.38 * (1.0 - Math.abs(pulse2 - 0.5) * 1.6);
+        }
+      }
+
+      const gp = gd.mesh.position;
+      const dGd = distXZ(player.pos, gp);
+      // Vira suavemente para o jogador quando ele entra no estacionamento
+      if (!(gd.blastTimer > 0)) {
+        const wantYaw = dGd < 16.0 ? Math.atan2(player.pos.x - gp.x, player.pos.z - gp.z) : gd.baseYaw;
+        let gDiff = wantYaw - gd.mesh.rotation.y;
+        while (gDiff > Math.PI) gDiff -= Math.PI * 2;
+        while (gDiff < -Math.PI) gDiff += Math.PI * 2;
+        gd.mesh.rotation.y += gDiff * Math.min(1, 4.5 * dt);
+      }
+      if (gd.headGroup) {
+        gd.headGroup.rotation.y = Math.sin(state.animTime * 1.6) * 0.08;
+      }
+
+      // Colisão suave p/ não atravessar a barriga do Gordão
+      if (dGd < 1.55 && dGd > 0.01 && Math.abs(player.pos.y - gp.y) < 3.0) {
+        const pushOutX = (player.pos.x - gp.x) / dGd;
+        const pushOutZ = (player.pos.z - gp.z) / dGd;
+        player.pos.x = gp.x + pushOutX * 1.55;
+        player.pos.z = gp.z + pushOutZ * 1.55;
+      }
+
+      // PUXÃO GRAVITACIONAL DO GORDÃO! (Raio de 14.5m — só para se der comida NÃO saudável!)
+      const gravityRadius = 14.5;
+      if (gActive && state.mode === "playing" && !state.isSleeping && dGd < gravityRadius && Math.abs(player.pos.y - gp.y) < 5.0) {
+        if (dGd > 1.85) {
+          const tPull = THREE.MathUtils.clamp(1.0 - dGd / gravityRadius, 0, 1);
+          const pullSpeed = 3.2 + tPull * 7.8;
+          const pullDx = (gp.x - player.pos.x) / dGd;
+          const pullDz = (gp.z - player.pos.z) / dGd;
+          player.pos.x += pullDx * pullSpeed * dt;
+          player.pos.z += pullDz * pullSpeed * dt;
+          if (typeof resolveEntityObstacles === "function") {
+            resolveEntityObstacles(player.pos, 0.45, etecObstacles, null, player.pos.y);
+          }
+        }
+        if (Math.random() < 0.28) {
+          spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xa855f7, 1);
+        }
+        if (gd.tauntCd <= 0 && dGd < 11.5) {
+          gd.tauntCd = 5.2;
+          const pullTaunts = [
+            "🌀 VEM PRO MEU CAMPO GRAVITACIONAL, ARROMBADO!",
+            "🌀 SUA MÃE TEM MAIS GRAVIDADE QUE EU, ARROMBADO!",
+            "🌀 TÁ TENTANDO FUGIR, ARROMBADO?! TRAZ COMIDA!",
+            "🌀 COMO COMI SUA MÃE ONTEM, ARROMBADO!",
+            "🌀 ORBITA AQUI, ARROMBADO! TUA MÃE ORBITOU ONTEM!",
+            "🌀 SEM ALFACE, ARROMBADO! TRAZ UM RANGO DE VERDADE!",
+            "🌀 SUA MÃE QUEBRA ATÉ A LEI DE NEWTON, ARROMBADO!",
+            "🌀 CORRE NÃO, ARROMBADO! A GRAVIDADE NÃO PERDOA!",
+            "🌀 SUA MÃE OCUPA DOIS CEPS, ARROMBADO!",
+          ];
+          spawnFloatingText(gp.clone().add(new THREE.Vector3(0, 3.55, 0)), pullTaunts[Math.floor(Math.random() * pullTaunts.length)], "#d8b4fe");
+        }
+      }
+    }
+
     // === NPC SILVIO SANTOS NO CANTO AO LADO DA SALA DE AUTOMAÇÃO (FALA E ÀS VEZES JOGA DINHEIRO!) ===
     if (typeof silvioEntity !== "undefined" && silvioEntity) {
       const sv = silvioEntity;
@@ -4026,6 +4108,22 @@ function updateAmbient(dt) {
           break;
         }
 
+        // 4.8) Acertou Boi de Corte no pasto (abate para dropar Carne de Boi!)
+        if (state.location === "yard" && typeof livestockEntities !== "undefined" && livestockEntities.length > 0) {
+          for (let li = 0; li < livestockEntities.length; li++) {
+            const ent = livestockEntities[li];
+            if (ent && ent.animal && ent.animal.alive && ent.animal.type === "bull" && distXZ(pp, ent.mesh.position) < 1.3 && Math.abs(pp.y - (ent.mesh.position.y + 1.05)) < 1.25) {
+              hit = true;
+              if (typeof damageLivestockBull === "function") {
+                damageLivestockBull(ent, pel.damage || 30, pp.clone(), 8.5);
+              }
+              spawnParticles(pp.clone(), 0xef4444, 6);
+              break;
+            }
+          }
+          if (hit) break;
+        }
+
         // 5) Acertou NPC da ETECAMP!
         if (state.location === "etec_inside") {
           for (let n = 0; n < etecNpcs.length; n++) {
@@ -4399,6 +4497,9 @@ function updateAmbient(dt) {
           if (typeof silvioEntity !== "undefined" && silvioEntity && silvioEntity.mesh && silvioEntity.mesh.visible && distXZ(bp, silvioEntity.mesh.position) < 1.1 && Math.abs(bp.y - (silvioEntity.mesh.position.y + 1.2)) < 1.4) {
             boom = true; break;
           }
+          if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.mesh && gordaoEntity.mesh.visible && distXZ(bp, gordaoEntity.mesh.position) < 1.55 && Math.abs(bp.y - (gordaoEntity.mesh.position.y + 1.5)) < 1.8) {
+            boom = true; break;
+          }
           if (typeof francelinoEntity !== "undefined" && francelinoEntity && francelinoEntity.mesh && francelinoEntity.mesh.visible && distXZ(bp, francelinoEntity.mesh.position) < 1.1 && Math.abs(bp.y - (francelinoEntity.mesh.position.y + 1.2)) < 1.4) {
             boom = true; break;
           }
@@ -4519,6 +4620,9 @@ function updateAmbient(dt) {
       }
     } else if (state.location === "etec") {
       const eB = { minX: -47, maxX: 94, minZ: -29, maxZ: 76, ceilY: 30 };
+      if (typeof gordaoEntity !== "undefined" && gordaoEntity) {
+        stepUniversalNpcBlast(gordaoEntity, eB, gordaoEntity.home, gordaoEntity.baseYaw, 0.14, true);
+      }
       if (typeof silvioEntity !== "undefined" && silvioEntity) {
         stepUniversalNpcBlast(silvioEntity, eB, silvioEntity.pos, silvioEntity.baseYaw, 0, true);
       }

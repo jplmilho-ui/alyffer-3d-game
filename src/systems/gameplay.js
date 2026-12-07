@@ -140,20 +140,6 @@ function getFloorYAt(x, z, refY = null) {
     return 0;
   }
   if (state.location === "terminal") {
-    if (state.maluquinho.active && maluquinhoEntity) {
-      const mDist = distXZ(player.pos, maluquinhoEntity.mesh.position);
-      const mDy = Math.abs(player.pos.y - maluquinhoEntity.mesh.position.y);
-      const hTerm = typeof getHeldItem === "function" ? getHeldItem() : null;
-      if (hTerm && hTerm.id === "escopeta" && mDist < 16.0) {
-        return { type: "fight_maluquinho", key: "E / Clique", text: "🔫 Atirar e empurrar Menino Maluquinho!" };
-      }
-      if (hTerm && hTerm.id === "bomba_caseira" && mDist < 14.0) {
-        return { type: "fight_maluquinho", key: "E / Clique", text: "💣 Jogar Bomba no Menino Maluquinho!" };
-      }
-      if (state.equippedTool === "hoe" && mDist < 4.3 && mDy < 2.4) {
-        return { type: "fight_maluquinho", key: "E", text: "⛏️ Dar Enxadada no Menino Maluquinho (Empurrar)!" };
-      }
-    }
     const effY = refY !== null ? refY : (typeof player !== "undefined" && player ? player.pos.y : 0);
     // 0. Telhados das plataformas e passarela com hitbox subível (somente se os pés já estiverem no topo!)
     if (effY >= 7.6) {
@@ -1434,7 +1420,7 @@ function buyAnimal(type) {
     z: pos.z,
     hp: info.maxHp,
     alive: true,
-    hasProduct: true,
+    hasProduct: !info.noPassiveProduct,
     sheared: false,
     isBaby: false,
     inLove: false,
@@ -1442,6 +1428,65 @@ function buyAnimal(type) {
   state.animals.push(animal);
   rebuildLivestockMeshes();
   return true;
+}
+
+function damageLivestockBull(ent, dmg, hitPos, knockPower = 9.0) {
+  if (!ent || !ent.animal || !ent.animal.alive || ent.animal.type !== "bull") return false;
+  const a = ent.animal;
+  const info = ANIMAL_TYPES.bull;
+  a.hp = Math.max(0, (typeof a.hp === "number" ? a.hp : info.maxHp) - dmg);
+  sfx.play("hit");
+  spawnParticles(ent.mesh.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xef4444, 14);
+  if (a.hp > 0) {
+    if (hitPos && typeof launchMobFromBlast === "function") {
+      launchMobFromBlast(ent, ent.mesh.position, hitPos, knockPower, 5.2, 0.55);
+    }
+    spawnFloatingText(ent.mesh.position.clone().add(new THREE.Vector3(0, 1.9, 0)), `🥩 -${Math.round(dmg)} HP (${Math.round(a.hp)}/${info.maxHp})`, "#facc15");
+    return true;
+  }
+  // Boi abatido -> dropa 3x Carne de Boi (Vaca)!
+  const dropPos = ent.mesh.position.clone();
+  a.alive = false;
+  state.animals = state.animals.filter((x) => x.alive);
+  if (typeof livestockGroup !== "undefined" && ent.mesh) livestockGroup.remove(ent.mesh);
+  const idx = livestockEntities.indexOf(ent);
+  if (idx >= 0) livestockEntities.splice(idx, 1);
+
+  const meatQty = a.isBaby ? 1 : 3;
+  if (!addItemToInventory("carne_vaca", meatQty)) {
+    showToast("🎒", "MOCHILA LOTADA!", "Libere 1 slot no Inventário (I) antes de abater o Boi!");
+  } else {
+    showToast("🐂", "BOI ABATIDO!", `Você conseguiu +${meatQty}x Carne de Boi 🥩! Leve ao McDonald's da Vila Arens!`);
+  }
+  sfx.play("harvest");
+  spawnParticles(dropPos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xdc2626, 22);
+  spawnFloatingText(dropPos.clone().add(new THREE.Vector3(0, 1.9, 0)), `+${meatQty} 🥩 CARNE DE BOI!`, "#4ade80");
+  updateHUD();
+  saveGame();
+  return true;
+}
+
+function attackBullWithHoe(targetEnt = null) {
+  if (state.location !== "yard" || state.equippedTool !== "hoe") return false;
+  let best = targetEnt && targetEnt.animal && targetEnt.animal.alive && targetEnt.animal.type === "bull" ? targetEnt : null;
+  if (best && distXZ(player.pos, best.mesh.position) > 4.4) best = null;
+  if (!best && typeof livestockEntities !== "undefined") {
+    let bestD = 4.2;
+    for (const ent of livestockEntities) {
+      if (ent.animal && ent.animal.alive && ent.animal.type === "bull") {
+        const d = distXZ(player.pos, ent.mesh.position);
+        if (d < bestD) {
+          bestD = d;
+          best = ent;
+        }
+      }
+    }
+  }
+  if (!best) return false;
+  const hoeDef = typeof HOES !== "undefined" && HOES[state.equippedHoe] ? HOES[state.equippedHoe] : null;
+  const dmg = hoeDef && hoeDef.damage ? Math.max(40, Math.round(hoeDef.damage * 1.4)) : 40;
+  state.swingTimer = 0.28;
+  return damageLivestockBull(best, dmg, player.pos, 9.5);
 }
 
 function collectAnimalProduct(ent) {
@@ -1504,9 +1549,15 @@ function breedLivestock(ent) {
     showToast(info.emoji, "PRECISA DE UM PAR!", `Compre ou tenha 2 adultos de ${info.label} para reproduzir!`);
     return;
   }
+  const heldBreed = typeof getHeldItem === "function" ? getHeldItem() : null;
+  if (!heldBreed || heldBreed.id !== cropId) {
+    sfx.play("error");
+    showToast(crop.emoji, `SEGURE ${crop.name.toUpperCase()} NA MÃO!`, `Selecione ${crop.emoji} ${crop.name} na Hotbar e clique nos dois ${info.label}s que deseja reproduzir!`);
+    return;
+  }
   if ((state.inventory[cropId] || 0) < 1) {
     sfx.play("error");
-    showToast(crop.emoji, `PRECISA DE ${crop.name.toUpperCase()}!`, `Colha ${crop.name} na horta para alimentar ${info.label} (aperte B)!`);
+    showToast(crop.emoji, `PRECISA DE ${crop.name.toUpperCase()}!`, `Colha ${crop.name} na horta e segure na mão para reproduzir ${info.label}!`);
     return;
   }
   if (a.inLove) {
@@ -2609,6 +2660,20 @@ function findCurrentContext() {
   }
 
   if (state.location === "terminal") {
+    if (state.maluquinho.active && maluquinhoEntity) {
+      const mDist = distXZ(player.pos, maluquinhoEntity.mesh.position);
+      const mDy = Math.abs(player.pos.y - maluquinhoEntity.mesh.position.y);
+      const hTerm = typeof getHeldItem === "function" ? getHeldItem() : null;
+      if (hTerm && hTerm.id === "escopeta" && mDist < 16.0) {
+        return { type: "fight_maluquinho", key: "E / Clique", text: "🔫 Atirar e empurrar Menino Maluquinho!" };
+      }
+      if (hTerm && hTerm.id === "bomba_caseira" && mDist < 14.0) {
+        return { type: "fight_maluquinho", key: "E / Clique", text: "💣 Jogar Bomba no Menino Maluquinho!" };
+      }
+      if (state.equippedTool === "hoe" && mDist < 4.3 && mDy < 2.4) {
+        return { type: "fight_maluquinho", key: "E", text: "⛏️ Dar Enxadada no Menino Maluquinho (Empurrar)!" };
+      }
+    }
     if (state.hasTamedJaguar && !state.ridingJaguar) {
       const tjPos = typeof termJaguarMesh !== "undefined" && termJaguarMesh ? termJaguarMesh.position : TERM_JAGUAR_POS;
       if (distXZ(player.pos, tjPos) < 2.9) {
@@ -2741,6 +2806,33 @@ function findCurrentContext() {
     }
     if (typeof MONARK_HOUSE_GATE_POS !== "undefined" && distXZ(player.pos, MONARK_HOUSE_GATE_POS) < 2.75) {
       return { type: "enter_monark_house", key: "E", text: "Entrar no Sobrado (Casa do Monark & Mauhe) 🏠" };
+    }
+    if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.mesh && distXZ(player.pos, gordaoEntity.mesh.position) < 4.5 && player.pos.y < 3.6) {
+      const heldG = typeof getHeldItem === "function" ? getHeldItem() : null;
+      const gCalm = (gordaoEntity.calmTimer || 0) > 0;
+      if (heldG && typeof isGordaoAcceptedFood === "function" && isGordaoAcceptedFood(heldG.id)) {
+        return {
+          type: "talk_gordao",
+          feedId: heldG.id,
+          key: "E",
+          text: `🍔 Dar ${heldG.emoji || "🍖"} ${heldG.name} pro Gordão (Parar Gravidade!)`,
+        };
+      }
+      if (heldG && typeof isGordaoHealthyFood === "function" && isGordaoHealthyFood(heldG.id)) {
+        return {
+          type: "talk_gordao",
+          feedId: heldG.id,
+          key: "E",
+          text: `🥗 Tentar dar ${heldG.emoji || "🥬"} ${heldG.name} pro Gordão (Saudável!)`,
+        };
+      }
+      return {
+        type: "talk_gordao",
+        key: "E",
+        text: gCalm
+          ? `Falar com Gordão (Gravidade desligada: ${Math.ceil(gordaoEntity.calmTimer)}s)`
+          : "🌀 Falar / Dar Comida pro Gordão (Parar Gravidade!)",
+      };
     }
     if (typeof silvioEntity !== "undefined" && silvioEntity && distXZ(player.pos, silvioEntity.pos) < 3.4) {
       return { type: "talk_silvio", key: "E", text: "Conversar com Silvio Santos" };
@@ -2914,28 +3006,56 @@ function findCurrentContext() {
     };
   }
 
-  // Animais do sítio (Vacas, Ovelhas, Porcos)
+  // Animais do sítio (Vacas, Bois, Ovelhas, Porcos)
   if (livestockEntities && livestockEntities.length > 0) {
+    const heldLive = typeof getHeldItem === "function" ? getHeldItem() : null;
     for (const ent of livestockEntities) {
-      if (ent.animal && ent.animal.alive && distXZ(player.pos, ent.mesh.position) < 2.8) {
+      if (ent.animal && ent.animal.alive && distXZ(player.pos, ent.mesh.position) < 3.0) {
         const info = ANIMAL_TYPES[ent.animal.type];
         const breedCrop = CROPS[info.breedCrop];
         const loveTag = ent.animal.inLove ? " ❤️" : "";
+        const holdingFood = heldLive && heldLive.id === info.breedCrop;
+        if (holdingFood && !ent.animal.isBaby) {
+          return {
+            type: "breed_animal",
+            ent,
+            key: "Clique / E",
+            text: `❤️ Alimentar ${ent.animal.name} (${info.label}) com ${breedCrop.emoji} ${breedCrop.name} p/ reproduzir${loveTag}`,
+          };
+        }
+        if (ent.animal.type === "bull") {
+          const curHp = Math.round(typeof ent.animal.hp === "number" ? ent.animal.hp : info.maxHp);
+          if (state.equippedTool === "hoe") {
+            return {
+              type: "attack_bull",
+              ent,
+              key: "E / Clique",
+              text: `⛏️ Abater Boi ${ent.animal.name} (${curHp}/${info.maxHp} HP) p/ 3x Carne 🥩`,
+            };
+          }
+          const bHint = ent.animal.isBaby ? " • 🐣 Filhote" : ` • Segure ${breedCrop.emoji} ${breedCrop.name} e clique p/ reproduzir`;
+          return {
+            type: "pet_animal",
+            ent,
+            key: "E",
+            text: `🐂 ${ent.animal.name} (${curHp}/${info.maxHp} HP)${loveTag}${bHint}`,
+          };
+        }
         const breedHint = ent.animal.isBaby
           ? " • 🐣 Filhote"
-          : ` • B: Reproduzir (${breedCrop.emoji} ${breedCrop.name})`;
+          : ` • Segure ${breedCrop.emoji} e clique p/ reproduzir`;
         if (ent.animal.hasProduct) {
           return {
             type: "collect_animal",
             ent,
-            key: "E / B",
+            key: "E",
             text: `${info.actionText} de ${ent.animal.name}${loveTag}${breedHint}`,
           };
         } else {
           return {
             type: "pet_animal",
             ent,
-            key: "E / B",
+            key: "E",
             text: `Acariciar ${ent.animal.name} (${info.label})${loveTag}${breedHint}`,
           };
         }
@@ -3985,6 +4105,61 @@ function launchMobFromBlast(entity, mobPos, blastPos, horizSpeed, upSpeed, stunT
   entity.blastSpinZ = (Math.random() > 0.5 ? 1 : -1) * (8 + Math.random() * 6);
 }
 
+const GORDAO_HEALTHY_FOODS = new Set([
+  "alface_crespa", "alface_americana", "alface_roxa", "alface_guloso", "alface_dourado",
+  "tomate", "cenoura", "morango", "milho", "trigo", "batata", "salada_macho", "vitamina_morango",
+]);
+const GORDAO_ACCEPTED_FOODS = new Set([
+  "pao", "carne_vaca", "omelete_caipira", "risoto_trufa", "queijo_mineiro",
+  "espetinho_macho", "churrasco_macho", "pdf_brigadeiro", "pdf_pao_mel", "pdf_bolo_pote",
+  "merenda_bolacha", "merenda_leite_choc", "merenda_racao", "merenda_canjica",
+  "merenda_arroz_doce", "merenda_bolo", "tilapia", "pacu", "peixe_dourado",
+]);
+
+function isGordaoHealthyFood(id) {
+  return GORDAO_HEALTHY_FOODS.has(id);
+}
+function isGordaoAcceptedFood(id) {
+  return GORDAO_ACCEPTED_FOODS.has(id);
+}
+
+function feedGordao(itemId) {
+  if (typeof gordaoEntity === "undefined" || !gordaoEntity) return false;
+  if (isGordaoHealthyFood(itemId)) {
+    sfx.play("error");
+    const rejectLines = [
+      'Gordão: "QUE PORRA DE COMIDA SAUDÁVEL É ESSA, ARROMBADO?! TÁ ACHANDO QUE EU SOU COELHO?! LEVA ESSA SALADA PRA SUA MÃE!"',
+      'Gordão: "ALFACE? TOMATE? VAI SE FUDER ARROMBADO!! EU SÓ QUERO GORDUROSO, DOCE, CARNE OU PÃO! SUA MÃE QUE COMA MATO!"',
+      'Gordão: "TIRA ESSA MERDA SAUDÁVEL DA MINHA FRENTE, ARROMBADO! A GRAVIDADE VAI CONTINUAR TE PUXANDO ATÉ TRAZER COMIDA DE VERDADE!"',
+      'Gordão: "TÁ TENTANDO ME MATAR DE VITAMINA, ARROMBADO?! ENFIA ESSA HORTA NO CU E TRAZ UM CHURRASCO OU DOCE!"',
+      'Gordão: "SUA MÃE ONTEM NÃO ME DEU ALFACE NÃO, ARROMBADO! TRAZ COMIDA PESADA SE QUISER SAIR DA MINHA ÓRBITA!"',
+    ];
+    const line = rejectLines[Math.floor(Math.random() * rejectLines.length)];
+    spawnFloatingText(gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 3.4, 0)), "❌🥗 ODEIO SAUDÁVEL, ARROMBADO!", "#ef4444");
+    showToast("😡", "GORDÃO RECUSOU!", line);
+    return false;
+  }
+  if (!isGordaoAcceptedFood(itemId)) {
+    sfx.play("error");
+    showToast("🌀", "GORDÃO", 'Gordão: "Isso aí não mata minha fome não, arrombado! Traz pão, carne, churrasco, queijo ou doce!"');
+    return false;
+  }
+  if (getItemCount(itemId) <= 0) {
+    sfx.play("error");
+    showToast("🎒", "SEM COMIDA", "Você não tem esse item na mochila!");
+    return false;
+  }
+  removeItemFromInventory(itemId, 1, true);
+  gordaoEntity.calmTimer = 120;
+  sfx.play("buy");
+  spawnParticles(gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 2.1, 0)), 0xfacc15, 22);
+  spawnFloatingText(gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 3.5, 0)), "🍔 GRAVIDADE DESLIGADA (120s)!", "#4ade80");
+  showToast("🍔", "GORDÃO SATISFEITO!", 'Gordão: "Aí sim, arrombado! Desliguei minha gravidade por 2 minutos... só não conta pra sua mãe que eu comi tudo!"');
+  updateHUD();
+  saveGame();
+  return true;
+}
+
 function detonateHomemadeBomb(pos, loc) {
   sfx.play("explosion");
   spawnShockwaveRing(pos, 0xf97316, 9.8, 0.52);
@@ -4071,9 +4246,14 @@ function detonateHomemadeBomb(pos, loc) {
     }
     // Joga animais da fazenda e galinhas longe no ar (sem machucar seus bichos!)
     if (typeof livestockEntities !== "undefined" && Array.isArray(livestockEntities)) {
-      livestockEntities.forEach((ent) => {
+      const liveCopy = livestockEntities.slice();
+      liveCopy.forEach((ent) => {
         if (ent && ent.mesh && distXZ(pos, ent.mesh.position) <= blastR) {
-          launchMobFromBlast(ent, ent.mesh.position, pos, 17.5, 9.2, 1.3);
+          if (ent.animal && ent.animal.alive && ent.animal.type === "bull") {
+            damageLivestockBull(ent, blastDmg, pos, 18.0);
+          } else {
+            launchMobFromBlast(ent, ent.mesh.position, pos, 17.5, 9.2, 1.3);
+          }
         }
       });
     }
@@ -4156,6 +4336,10 @@ function detonateHomemadeBomb(pos, loc) {
     if (typeof silvioEntity !== "undefined" && silvioEntity && silvioEntity.mesh && silvioEntity.mesh.visible && distXZ(pos, silvioEntity.mesh.position) <= blastR) {
       launchMobFromBlast(silvioEntity, silvioEntity.mesh.position, pos, 17.5, 9.4, 1.75);
       spawnFloatingText(silvioEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.9, 0)), "💣🎤 MA ÔE!!", "#facc15");
+    }
+    if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.mesh && gordaoEntity.mesh.visible && distXZ(pos, gordaoEntity.mesh.position) <= blastR) {
+      launchMobFromBlast(gordaoEntity, gordaoEntity.mesh.position, pos, 14.5, 8.2, 1.85);
+      spawnFloatingText(gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 3.2, 0)), "💣🌀 MINHA GRAVIDADE, ARROMBADO!!", "#a855f7");
     }
     if (typeof francelinoEntity !== "undefined" && francelinoEntity && francelinoEntity.mesh && francelinoEntity.mesh.visible && distXZ(pos, francelinoEntity.mesh.position) <= blastR) {
       launchMobFromBlast(francelinoEntity, francelinoEntity.mesh.position, pos, 17.5, 9.4, 1.75);
@@ -4437,6 +4621,8 @@ function triggerContextAction() {
       attackJaguarWithHoe();
     } else if (state.location === "yard" && alligatorEntity && alligatorEntity.alive && distXZ(player.pos, alligatorEntity.mesh.position) < 4.4) {
       attackAlligatorWithHoe();
+    } else if (state.location === "yard" && state.equippedTool === "hoe" && attackBullWithHoe()) {
+      return;
     } else if (state.location === "etec" && pdfFightEntity && pdfFightEntity.active) {
       attackPdfWithHoe();
     } else if (state.location === "etec" && filipeEntity && filipeEntity.bossMode) {
@@ -4587,6 +4773,13 @@ function triggerContextAction() {
       `Ô pessoal, aproveita o tempo bom em Pau Arcado! Faltam ${state.marceloDaysLeft} dia(s) do meu plantão e já subi o documento novo lá no Teams.`,
     ];
     showToast("👨‍🏫", "PROFESSOR MARCELO", yardMarceloLines[Math.floor(Math.random() * yardMarceloLines.length)]);
+  } else if (ctx.type === "breed_animal") {
+    breedLivestock(ctx.ent);
+  } else if (ctx.type === "attack_bull") {
+    const hBull = typeof getHeldItem === "function" ? getHeldItem() : null;
+    if (hBull && hBull.id === "escopeta") fireShotgun();
+    else if (hBull && hBull.id === "bomba_caseira") throwHomemadeBomb();
+    else attackBullWithHoe(ctx.ent);
   } else if (ctx.type === "collect_animal") {
     const heldA = getHeldItem();
     const aInfo = ANIMAL_TYPES[ctx.ent.animal.type];
@@ -4674,6 +4867,12 @@ function triggerContextAction() {
     takeTrainToTerminal();
   } else if (ctx.type === "talk_filipe") {
     openNpcModal("filipe");
+  } else if (ctx.type === "talk_gordao") {
+    if (ctx.feedId && typeof feedGordao === "function") {
+      feedGordao(ctx.feedId);
+    } else {
+      openNpcModal("gordao");
+    }
   } else if (ctx.type === "talk_silvio") {
     openNpcModal("silvio");
   } else if (ctx.type === "enter_monark_house") {
@@ -4973,7 +5172,7 @@ function advanceToNextDay() {
     state.animals.forEach((a) => {
       if (a.alive) {
         if (a.isBaby) needAnimalRebuild = true;
-        a.hasProduct = true;
+        a.hasProduct = !(ANIMAL_TYPES[a.type] && ANIMAL_TYPES[a.type].noPassiveProduct);
         a.sheared = false;
         a.isBaby = false;
         a.inLove = false;

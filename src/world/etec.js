@@ -385,6 +385,213 @@ function buildEtecCampus() {
   addParkedCar(30.2, -3.0, -Math.PI / 2, 0x1d4ed8, true);
   addParkedCar(30.2, 5.0, -Math.PI / 2, 0xe2e8f0, true);
   addParkedCar(30.2, 9.0, -Math.PI / 2, 0x1f2937, true);
+
+  // ===================== NPC GORDÃO NO CANTO DO ESTACIONAMENTO (CAMPO GRAVITACIONAL!) =====================
+  {
+    const gPos = new THREE.Vector3(15.6, 0.14, -9.8);
+    const gGrp = new THREE.Group();
+    gGrp.position.copy(gPos);
+    const gBaseYaw = Math.PI * 0.25; // Do outro lado do estacionamento, virado pro meio
+    gGrp.rotation.y = gBaseYaw;
+
+    const gHoodieMat = new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.86 });
+    const gHoodieShade = new THREE.MeshStandardMaterial({ color: 0x090b0f, roughness: 0.9 });
+    const gCordMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
+    const gSkinMat = new THREE.MeshStandardMaterial({ color: 0xf4d2b8, roughness: 0.62 });
+    const gSkinShade = new THREE.MeshStandardMaterial({ color: 0xdfb292, roughness: 0.68 });
+    const gHairMat = new THREE.MeshStandardMaterial({ color: 0x1c1511, roughness: 0.92 });
+    const gPantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+    const gShoeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+    const gSoleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 });
+    const gGlassFrameMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.35, metalness: 0.75 });
+    const gLensMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.34 });
+
+    // Pernas curtas e firmes + tênis
+    const makeGLeg = (sx) => {
+      const lg = new THREE.Group();
+      lg.position.set(sx * 0.36, 0.66, 0);
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.56, 10), gPantsMat);
+      thigh.position.y = -0.26;
+      thigh.castShadow = true;
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.38), gShoeMat);
+      shoe.position.set(0, -0.58, 0.06);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.04, 0.4), gSoleMat);
+      sole.position.set(0, -0.64, 0.06);
+      lg.add(thigh, shoe, sole);
+      return lg;
+    };
+    const gLLeg = makeGLeg(-1);
+    const gRLeg = makeGLeg(1);
+    gGrp.add(gLLeg, gRLeg);
+
+    // Corpo BEM REDONDO e GRANDE com blusa de frio preta (moletom canguru!)
+    const gBelly = new THREE.Mesh(new THREE.SphereGeometry(1.06, 22, 18), gHoodieMat);
+    gBelly.scale.set(1.12, 1.0, 1.08);
+    gBelly.position.set(0, 1.44, 0);
+    gBelly.castShadow = true;
+    gBelly.receiveShadow = true;
+    gGrp.add(gBelly);
+
+    // Barra inferior do moletom + bolso canguru frontal + capuz nas costas + cordinhas
+    const gHem = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.84, 0.24, 18), gHoodieShade);
+    gHem.position.set(0, 0.68, 0);
+    const gPocket = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.38, 0.16), gHoodieShade);
+    gPocket.position.set(0, 1.12, 1.05);
+    gPocket.rotation.x = 0.24;
+    const gHoodBack = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 10), gHoodieShade);
+    gHoodBack.scale.set(1.1, 0.72, 0.85);
+    gHoodBack.position.set(0, 2.28, -0.44);
+    const gCollar = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.09, 8, 16), gHoodieShade);
+    gCollar.rotation.x = Math.PI / 2;
+    gCollar.position.set(0, 2.38, 0.02);
+    [-0.1, 0.1].forEach((cx) => {
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.42, 6), gCordMat);
+      cord.position.set(cx, 2.16, 0.68);
+      cord.rotation.x = -0.58;
+      gGrp.add(cord);
+    });
+    gGrp.add(gHem, gPocket, gHoodBack, gCollar);
+
+    // Braços grossos de moletom preto
+    const makeGArm = (sx) => {
+      const ag = new THREE.Group();
+      ag.position.set(sx * 1.12, 1.88, 0.04);
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.78, 10), gHoodieMat);
+      sleeve.position.set(sx * 0.08, -0.34, 0);
+      sleeve.rotation.z = sx * 0.22;
+      sleeve.castShadow = true;
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.17, 0.1, 10), gHoodieShade);
+      cuff.position.set(sx * 0.17, -0.72, 0);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), gSkinMat);
+      hand.position.set(sx * 0.18, -0.84, 0.02);
+      ag.add(sleeve, cuff, hand);
+      return ag;
+    };
+    const gLArm = makeGArm(-1);
+    const gRArm = makeGArm(1);
+    gGrp.add(gLArm, gRArm);
+
+    // Cabeça branca redonda + papada + rosto + óculos retângulo fino + cabelo cacheado!
+    const gHeadGroup = new THREE.Group();
+    gHeadGroup.position.set(0, 2.74, 0.05);
+
+    const gHead = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 14), gSkinMat);
+    gHead.scale.set(1.06, 0.98, 1.0);
+    gHead.castShadow = true;
+    const gChin = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), gSkinShade);
+    gChin.scale.set(1.22, 0.56, 0.95);
+    gChin.position.set(0, -0.27, 0.08);
+    const gNose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), gSkinShade);
+    gNose.position.set(0, -0.02, 0.38);
+    const gMouth = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.036, 0.03), new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.7 }));
+    gMouth.position.set(0, -0.15, 0.355);
+    gMouth.rotation.z = 0.08;
+    gHeadGroup.add(gHead, gChin, gNose, gMouth);
+
+    // Olhos + sobrancelhas + ÓCULOS RETÂNGULO FINO!
+    const gEyeWMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const gEyePMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
+    [-0.135, 0.135].forEach((ex) => {
+      const ew = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.048, 0.02), gEyeWMat);
+      ew.position.set(ex, 0.06, 0.355);
+      const ep = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.042, 0.024), gEyePMat);
+      ep.position.set(ex, 0.06, 0.36);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.026, 0.022), gHairMat);
+      brow.position.set(ex, 0.125, 0.358);
+      brow.rotation.z = ex < 0 ? -0.14 : 0.14;
+
+      // Armação retangular fina dos óculos
+      const fTop = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.014, 0.018), gGlassFrameMat);
+      fTop.position.set(ex, 0.095, 0.385);
+      const fBot = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.014, 0.018), gGlassFrameMat);
+      fBot.position.set(ex, 0.025, 0.385);
+      const fL = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.082, 0.018), gGlassFrameMat);
+      fL.position.set(ex - 0.078, 0.06, 0.385);
+      const fR = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.082, 0.018), gGlassFrameMat);
+      fR.position.set(ex + 0.078, 0.06, 0.385);
+      const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.148, 0.062), gLensMat);
+      lens.position.set(ex, 0.06, 0.385);
+      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.34), gGlassFrameMat);
+      temple.position.set(ex < 0 ? -0.22 : 0.22, 0.07, 0.22);
+      gHeadGroup.add(ew, ep, brow, fTop, fBot, fL, fR, lens, temple);
+    });
+    const gBridge = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.014, 0.018), gGlassFrameMat);
+    gBridge.position.set(0, 0.072, 0.388);
+    gHeadGroup.add(gBridge);
+
+    // Cabelo cacheado volumoso (cachinhos 3D no topo, laterais e nuca!)
+    const curlCoords = [
+      [0, 0.36, 0.12, 0.14], [-0.14, 0.35, 0.14, 0.13], [0.14, 0.35, 0.14, 0.13],
+      [-0.26, 0.28, 0.08, 0.12], [0.26, 0.28, 0.08, 0.12],
+      [0, 0.4, -0.04, 0.15], [-0.16, 0.38, -0.04, 0.14], [0.16, 0.38, -0.04, 0.14],
+      [-0.3, 0.26, -0.08, 0.13], [0.3, 0.26, -0.08, 0.13],
+      [-0.34, 0.12, -0.04, 0.12], [0.34, 0.12, -0.04, 0.12],
+      [0, 0.34, -0.22, 0.14], [-0.18, 0.3, -0.22, 0.13], [0.18, 0.3, -0.22, 0.13],
+      [0, 0.18, -0.32, 0.13], [-0.2, 0.14, -0.28, 0.12], [0.2, 0.14, -0.28, 0.12],
+      [-0.08, 0.32, 0.24, 0.11], [0.09, 0.31, 0.24, 0.11],
+    ];
+    curlCoords.forEach(([cx, cy, cz, cr]) => {
+      const curl = new THREE.Mesh(new THREE.DodecahedronGeometry(cr, 1), gHairMat);
+      curl.position.set(cx, cy, cz);
+      curl.castShadow = true;
+      gHeadGroup.add(curl);
+    });
+    gGrp.add(gHeadGroup);
+
+    // Anéis visuais da Gravidade no chão do estacionamento!
+    const gAuraRing1 = new THREE.Mesh(
+      new THREE.RingGeometry(2.0, 2.35, 36),
+      new THREE.MeshBasicMaterial({ color: 0xa855f7, side: THREE.DoubleSide, transparent: true, opacity: 0.42 })
+    );
+    gAuraRing1.rotation.x = -Math.PI / 2;
+    gAuraRing1.position.y = 0.05;
+    const gAuraRing2 = new THREE.Mesh(
+      new THREE.RingGeometry(4.4, 4.75, 40),
+      new THREE.MeshBasicMaterial({ color: 0x7e22ce, side: THREE.DoubleSide, transparent: true, opacity: 0.25 })
+    );
+    gAuraRing2.rotation.x = -Math.PI / 2;
+    gAuraRing2.position.y = 0.045;
+    gGrp.add(gAuraRing1, gAuraRing2);
+
+    // Plaquinha de nome "GORDÃO 🌀" acima da cabeça
+    const gNameC = document.createElement("canvas");
+    gNameC.width = 256;
+    gNameC.height = 56;
+    const gnc = gNameC.getContext("2d");
+    gnc.fillStyle = "rgba(15, 23, 42, 0.86)";
+    gnc.fillRect(10, 6, 236, 42);
+    gnc.strokeStyle = "#a855f7";
+    gnc.lineWidth = 3;
+    gnc.strokeRect(10, 6, 236, 42);
+    gnc.fillStyle = "#f3e8ff";
+    gnc.font = "900 22px sans-serif";
+    gnc.textAlign = "center";
+    gnc.fillText("GORDÃO 🌀", 128, 35);
+    const gTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gNameC), transparent: true, depthTest: false }));
+    gTag.scale.set(2.3, 0.5, 1);
+    gTag.position.set(0, 3.65, 0);
+    gGrp.add(gTag);
+
+    etecGroup.add(gGrp);
+    gordaoEntity = {
+      id: "gordao",
+      name: "Gordão",
+      mesh: gGrp,
+      pos: gPos.clone(),
+      home: gPos.clone(),
+      baseYaw: gBaseYaw,
+      headGroup: gHeadGroup,
+      lArm: gLArm,
+      rArm: gRArm,
+      auraRing1: gAuraRing1,
+      auraRing2: gAuraRing2,
+      tag: gTag,
+      calmTimer: 0,
+      tauntCd: 0,
+      blastVel: null,
+      blastTimer: 0,
+    };
+  }
   // Carros na Rua João Julião Moreira (com hitbox sólida + pulável em cima, sem bloquear a faixa da escada!)
   addParkedCar(-18.0, 28.6, Math.PI / 2, 0xcbd5e1, true);
   addParkedCar(18.0, 28.6, -Math.PI / 2, 0x991b1b, true);
@@ -1196,7 +1403,7 @@ function buildEtecCampus() {
     const creekRetLintel = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.3, 3.6), darkConcMat);
     creekRetLintel.position.set(34.4, 3.6, 53.6);
     stGroup.add(creekRetWallS, creekRetLintel);
-    addObstacleBox(34.4, 66.15, 0.55, 21.6, etecObstacles, { hitHeight: 7.5 });
+    addObstacleBox(34.4, 66.15, 0.55, 21.6, etecObstacles, { maxY: 3.9, hitHeight: 3.9 });
     addObstacleBox(34.4, 53.6, 0.55, 3.6, etecObstacles, { minY: 2.9, hitHeight: 7.5 });
     // Aterro ferroviário elevado continuando no lado Leste até o horizonte (x = 49.5..+242.0, y = 3.25 sob a brita!)
     buildHillPrism(50.2, 242.0, 53.0, 59.5, 70.0, 79.0, 3.22);
@@ -1455,7 +1662,7 @@ function buildEtecCampus() {
     const p2WallW = new THREE.Mesh(new THREE.BoxGeometry(8.0, 1.35, 0.26), rawConcMat);
     p2WallW.position.set(14.2, pY + 0.675, 73.25);
     const p2WallEastEnd = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.35, 5.0), rawConcMat);
-    p2WallEastEnd.position.set(34.35, pY + 0.675, 70.8);
+    p2WallEastEnd.position.set(39.5, pY + 0.675, 70.8);
     stGroup.add(p2WallE, p2WallW, p2WallEastEnd);
     // Barreiras sólidas da Plataforma 2 (impossível cair nos trilhos ou para fora; sem bloquear a passarela acima!)
     addObstacleBox(28.0, 73.65, 13.0, 1.0, etecObstacles, { minY: 3.4, hitHeight: 8.4 });
@@ -1464,12 +1671,12 @@ function buildEtecCampus() {
     addObstacleBox(24.9, 67.78, 29.8, 1.25, etecObstacles, { minY: 3.4, maxY: 6.2, hitHeight: 6.2 });
     addObstacleBox(9.85, 70.8, 0.85, 5.2, etecObstacles, { minY: 3.4, hitHeight: 8.4 });
 
-    [13.5, 20.5, 27.5, 33.4].forEach((px) => {
+    [11.8, 17.5, 23.2, 28.8].forEach((px) => {
       const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.92, 0.24), steelMat);
       col.position.set(px, pY + 1.96, 71.2);
       col.castShadow = true;
       stGroup.add(col);
-      addObstacleBox(px, 71.2, 0.42, 0.42, etecObstacles);
+      addObstacleBox(px, 71.2, 0.42, 0.42, etecObstacles, { minY: 3.6, hitHeight: 8.4 });
     });
     [17.0, 24.0, 30.5].forEach((lx) => {
       const led = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 0.25), ledWhiteMat);
@@ -1761,7 +1968,7 @@ function buildEtecCampus() {
 
         // 3. Fechamento visual nas pontas abertas das Plataformas 1 e 2 (x = 10.15 e x = 34.35)
         addRailSecurityFence(10.15, 55.7, 10.15, 60.3, 4.2, 1.5, false);
-        addRailSecurityFence(34.35, 55.7, 34.35, 60.3, 4.2, 1.5, false);
+        addRailSecurityFence(39.55, 55.7, 39.55, 60.3, 4.2, 1.5, false);
         addRailSecurityFence(10.15, 68.5, 10.15, 73.1, 4.2, 1.5, false);
 
         // 4. Grade metálica sobre o córrego com PASSAGEM ABERTA na margem oeste (x=34.6..38.2) p/ entrar sob a ponte do Francelino!
