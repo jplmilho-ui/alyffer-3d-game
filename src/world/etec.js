@@ -420,9 +420,17 @@ function buildEtecCampus() {
       lg.add(thigh, shoe, sole);
       return lg;
     };
+    // Pivot central de massa (y = 1.44) para cambalhota girar perfeitamente sem afundar no chão!
+    const gRollPivot = new THREE.Group();
+    gRollPivot.position.set(0, 1.44, 0);
+    const gBodyInner = new THREE.Group();
+    gBodyInner.position.set(0, -1.44, 0);
+    gRollPivot.add(gBodyInner);
+    gGrp.add(gRollPivot);
+
     const gLLeg = makeGLeg(-1);
     const gRLeg = makeGLeg(1);
-    gGrp.add(gLLeg, gRLeg);
+    gBodyInner.add(gLLeg, gRLeg);
 
     // Corpo BEM REDONDO e GRANDE com blusa de frio preta (moletom canguru!)
     const gBelly = new THREE.Mesh(new THREE.SphereGeometry(1.06, 22, 18), gHoodieMat);
@@ -430,7 +438,7 @@ function buildEtecCampus() {
     gBelly.position.set(0, 1.44, 0);
     gBelly.castShadow = true;
     gBelly.receiveShadow = true;
-    gGrp.add(gBelly);
+    gBodyInner.add(gBelly);
 
     // Barra inferior do moletom + bolso canguru frontal + capuz nas costas + cordinhas
     const gHem = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.84, 0.24, 18), gHoodieShade);
@@ -448,9 +456,9 @@ function buildEtecCampus() {
       const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.42, 6), gCordMat);
       cord.position.set(cx, 2.16, 0.68);
       cord.rotation.x = -0.58;
-      gGrp.add(cord);
+      gBodyInner.add(cord);
     });
-    gGrp.add(gHem, gPocket, gHoodBack, gCollar);
+    gBodyInner.add(gHem, gPocket, gHoodBack, gCollar);
 
     // Braços grossos de moletom preto
     const makeGArm = (sx) => {
@@ -469,7 +477,7 @@ function buildEtecCampus() {
     };
     const gLArm = makeGArm(-1);
     const gRArm = makeGArm(1);
-    gGrp.add(gLArm, gRArm);
+    gBodyInner.add(gLArm, gRArm);
 
     // Cabeça branca redonda + papada + rosto + óculos retângulo fino + cabelo cacheado!
     const gHeadGroup = new THREE.Group();
@@ -536,7 +544,7 @@ function buildEtecCampus() {
       curl.castShadow = true;
       gHeadGroup.add(curl);
     });
-    gGrp.add(gHeadGroup);
+    gBodyInner.add(gHeadGroup);
 
     // Anéis visuais da Gravidade no chão do estacionamento!
     const gAuraRing1 = new THREE.Mesh(
@@ -583,6 +591,11 @@ function buildEtecCampus() {
       headGroup: gHeadGroup,
       lArm: gLArm,
       rArm: gRArm,
+      lLeg: gLLeg,
+      rLeg: gRLeg,
+      rollPivot: gRollPivot,
+      bellyMesh: gBelly,
+      hoodieMat: gHoodieMat,
       auraRing1: gAuraRing1,
       auraRing2: gAuraRing2,
       tag: gTag,
@@ -590,6 +603,20 @@ function buildEtecCampus() {
       tauntCd: 0,
       blastVel: null,
       blastTimer: 0,
+      bossMode: false,
+      hp: 1250,
+      maxHp: 1250,
+      hitFlash: 0,
+      bossState: "chase",
+      stateTimer: 0,
+      slamCd: 1.6,
+      rollCd: 5.5,
+      specialCd: 10.5,
+      rollDirX: 0,
+      rollDirZ: 1,
+      rollHitDone: false,
+      slamHitDone: false,
+      specialBlastDone: false,
     };
   }
   // Carros na Rua João Julião Moreira (com hitbox sólida + pulável em cima, sem bloquear a faixa da escada!)

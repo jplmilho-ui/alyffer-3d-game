@@ -38,6 +38,12 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (e.code === "Escape") {
+    const _upEl = document.getElementById("updatesModal");
+    if (_upEl && !_upEl.classList.contains("hidden")) {
+      _upEl.classList.add("hidden");
+      if (state.mode === "modal") state.mode = "playing";
+      return;
+    }
     if (cmdBar && !cmdBar.classList.contains("hidden")) {
       closeCommandBar();
       return;
@@ -862,7 +868,27 @@ function enterFarm() {
   updateCameraProjection();
   updateCamera(0.016, true);
   renderer.render(scene, camera);
-  showDayBanner(`BEM-VINDO A PAU ARCADO, MACHO! PEGUE O 402 NA PORTEIRA P/ VENDER!`);
+  const updatesModalEl = document.getElementById("updatesModal");
+  if (updatesModalEl && !window._shownUpdatesModal) {
+    window._shownUpdatesModal = true;
+    state.mode = "modal";
+    updatesModalEl.classList.remove("hidden");
+    const closeUpdates = () => {
+      updatesModalEl.classList.add("hidden");
+      state.mode = "playing";
+      clearActiveInputs();
+      showDayBanner(`BEM-VINDO A PAU ARCADO, MACHO! PEGUE O 402 NA PORTEIRA P/ VENDER!`);
+    };
+    const btnClose = document.getElementById("closeUpdatesBtn");
+    const btnPlay = document.getElementById("playAfterUpdatesBtn");
+    if (btnClose) btnClose.onclick = closeUpdates;
+    if (btnPlay) btnPlay.onclick = closeUpdates;
+    updatesModalEl.onclick = (ev) => {
+      if (ev.target === updatesModalEl) closeUpdates();
+    };
+  } else {
+    showDayBanner(`BEM-VINDO A PAU ARCADO, MACHO! PEGUE O 402 NA PORTEIRA P/ VENDER!`);
+  }
 }
 
 function togglePause() {

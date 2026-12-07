@@ -425,6 +425,11 @@ function triggerPlayerDeath(reason) {
     deathTitle.textContent = "NOCAUTEADO PELO PDF!";
     deathMsg.textContent =
       "O PDF te derrubou na mão! Se cure, equipe Escopeta, Bombas Caseiras ou Enxada e desafie ele de novo na Sala 3AI!";
+  } else if (reason === "gordao") {
+    deathIcon.textContent = "🌀🍔💀";
+    deathTitle.textContent = "ESMAGADO PELO BOSS GORDÃO!";
+    deathMsg.textContent =
+      "Você deu merenda da escola pro Gordão e ele ativou o Modo Buraco Negro (1250 HP)! Use Escopeta, Bombas, Enxada ou chame o Prof. Marcelo no Teams!";
   } else if (reason === "bomb") {
     deathIcon.textContent = "💣💥💀";
     deathTitle.textContent = "EXPLODIDO PELA BOMBA DO KAIO!";
@@ -457,6 +462,7 @@ function respawnPlayer() {
   resetDogOrelha();
   resetAlligator();
   if (typeof resetFilipeBoss === "function") resetFilipeBoss(true);
+  if (typeof resetGordaoBoss === "function") resetGordaoBoss();
   if (typeof resetPdfFight === "function") resetPdfFight();
 
   playerMesh.rotation.set(0, 0, 0);
@@ -763,6 +769,7 @@ function summonMarceloVsFilipe(source = "teams") {
   }
 
   m.active = true;
+  m.targetBoss = "filipe";
   m.hp = 750;
   m.maxHp = 750;
   m.hitFlash = 0;
@@ -2564,7 +2571,7 @@ function findCurrentContext() {
       return { type: "exit_mcdonalds", key: "E", text: "Sair para a Praça da Vila Arens (Jundiaí) 🚪" };
     }
     if (typeof MCDONALDS_COUNTER_POS !== "undefined" && distXZ(player.pos, MCDONALDS_COUNTER_POS) < 3.4) {
-      return { type: "open_mcdonalds_menu", key: "E", text: "Falar / Pedir com Filho de Vó no Balcão 🍔" };
+      return { type: "open_mcdonalds_menu", key: "E", text: "Falar / Pedir com Menino de Vó no Balcão 🍔" };
     }
     if (typeof MCDONALDS_KIOSK_POS !== "undefined" && distXZ(player.pos, MCDONALDS_KIOSK_POS) < 2.8) {
       return { type: "open_mcdonalds_menu", key: "E", text: "Usar Totem de Autoatendimento McDonald's 📱" };
@@ -2807,7 +2814,20 @@ function findCurrentContext() {
     if (typeof MONARK_HOUSE_GATE_POS !== "undefined" && distXZ(player.pos, MONARK_HOUSE_GATE_POS) < 2.75) {
       return { type: "enter_monark_house", key: "E", text: "Entrar no Sobrado (Casa do Monark & Mauhe) 🏠" };
     }
-    if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.mesh && distXZ(player.pos, gordaoEntity.mesh.position) < 4.5 && player.pos.y < 3.6) {
+    if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.bossMode) {
+      const gdDist = distXZ(player.pos, gordaoEntity.mesh.position);
+      const hGd = typeof getHeldItem === "function" ? getHeldItem() : null;
+      if (hGd && hGd.id === "escopeta" && gdDist < 22.0) {
+        return { type: "fight_gordao", key: "E / Clique", text: `🔫 Atirar no Boss Gordão (${Math.round(gordaoEntity.hp)}/1250 HP)!` };
+      }
+      if (hGd && hGd.id === "bomba_caseira" && gdDist < 18.0) {
+        return { type: "fight_gordao", key: "E / Clique", text: `💣 Jogar Bomba no Boss Gordão (${Math.round(gordaoEntity.hp)}/1250 HP)!` };
+      }
+      if (state.equippedTool === "hoe" && gdDist < 4.9) {
+        return { type: "fight_gordao", key: "E", text: `⛏️ Golpear Boss Gordão (${Math.round(gordaoEntity.hp)}/1250 HP)!` };
+      }
+    }
+    if (typeof gordaoEntity !== "undefined" && gordaoEntity && !gordaoEntity.bossMode && gordaoEntity.mesh && distXZ(player.pos, gordaoEntity.mesh.position) < 4.5 && player.pos.y < 3.6) {
       const heldG = typeof getHeldItem === "function" ? getHeldItem() : null;
       const gCalm = (gordaoEntity.calmTimer || 0) > 0;
       if (heldG && typeof isGordaoAcceptedFood === "function" && isGordaoAcceptedFood(heldG.id)) {
@@ -4123,8 +4143,194 @@ function isGordaoAcceptedFood(id) {
   return GORDAO_ACCEPTED_FOODS.has(id);
 }
 
+const GORDAO_TRIGGER_BOSS_FOODS = new Set(["merenda_bolacha", "merenda_racao", "merenda_leite_choc"]);
+
+function activateGordaoBoss() {
+  if (typeof gordaoEntity === "undefined" || !gordaoEntity) return;
+  const gd = gordaoEntity;
+  gd.bossMode = true;
+  gd.hp = 1250;
+  gd.maxHp = 1250;
+  gd.calmTimer = 0;
+  gd.hitFlash = 0;
+  gd.blastTimer = 0;
+  gd.bossState = "chase";
+  gd.stateTimer = 0;
+  gd.slamCd = 1.6;
+  gd.rollCd = 5.0;
+  gd.specialCd = 9.5;
+  gd.rollHitDone = false;
+  gd.slamHitDone = false;
+  gd.specialBlastDone = false;
+  gd.mesh.rotation.x = 0;
+  gd.mesh.rotation.z = 0;
+  if (typeof closeNpcModal === "function") closeNpcModal();
+  sfx.play("explosion");
+  spawnShockwaveRing(gd.mesh.position.clone(), 0xa855f7, 11.0, 0.55);
+  spawnParticles(gd.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), 0xa855f7, 36);
+  const schoolRageLines = [
+    "Oh seu arrombado pq tu me deu essa merda, vou comer tu e tua mãe agora!!",
+    "QUE PORRA DE MERENDA DA ESCOLA É ESSA, ARROMBADO?! VOU COMER TU E TUA MÃE AGORA!!",
+    "BOLACHA DE MADEIRA E RAÇÃO É O CARALHO, ARROMBADO!! VOU ESMAGAR TU E TUA MÃE!!",
+    "TU ME DEU LEITE DA ESCOLA, SEU ARROMBADO?! AGORA VOU COMER TU E TUA MÃE NO BURACO NEGRO!!",
+  ];
+  const rageQuote = schoolRageLines[Math.floor(Math.random() * schoolRageLines.length)];
+  spawnFloatingText(gd.mesh.position.clone().add(new THREE.Vector3(0, 3.6, 0)), `🌀😡 ${rageQuote}`, "#e879f9");
+  if (typeof camShakeTimer === "number") {
+    camShakeTimer = Math.max(camShakeTimer, 0.5);
+    camShakeIntensity = Math.max(camShakeIntensity || 0, 0.65);
+  }
+  showDayBanner("🌀😡 BOSS GORDÃO DESPERTOU (1250 HP)!! CHAME O PROF. MARCELO (NPC OU TEAMS)!");
+  showToast("🌀", "BOSS GORDÃO PUTASSO (1250 HP)!", `Gordão: "${rageQuote}"`);
+  updateHUD();
+}
+
+function resetGordaoBoss() {
+  if (typeof gordaoEntity === "undefined" || !gordaoEntity) return;
+  const gd = gordaoEntity;
+  gd.bossMode = false;
+  gd.hp = gd.maxHp || 1250;
+  gd.bossState = "chase";
+  gd.stateTimer = 0;
+  gd.hitFlash = 0;
+  gd.blastTimer = 0;
+  gd.mesh.position.copy(gd.home);
+  gd.mesh.rotation.set(0, gd.baseYaw || Math.PI * 0.25, 0);
+  if (gd.lArm) gd.lArm.rotation.set(0, 0, 0);
+  if (gd.rArm) gd.rArm.rotation.set(0, 0, 0);
+  if (gd.lLeg) gd.lLeg.rotation.set(0, 0, 0);
+  if (gd.rLeg) gd.rLeg.rotation.set(0, 0, 0);
+  if (gd.hoodieMat) {
+    gd.hoodieMat.emissive.setHex(0x000000);
+    gd.hoodieMat.emissiveIntensity = 0;
+  }
+  if (typeof marceloFightEntity !== "undefined" && marceloFightEntity && marceloFightEntity.targetBoss === "gordao") {
+    marceloFightEntity.active = false;
+    marceloFightEntity.mesh.visible = false;
+    if (marceloFightEntity.chargeOrb) marceloFightEntity.chargeOrb.visible = false;
+    if (typeof marceloBeamMesh !== "undefined" && marceloBeamMesh) marceloBeamMesh.visible = false;
+  }
+  updateHUD();
+}
+
+function damageGordaoBoss(dmg, hitPos = null, byMarcelo = false) {
+  if (typeof gordaoEntity === "undefined" || !gordaoEntity || !gordaoEntity.bossMode) return false;
+  const gd = gordaoEntity;
+  // IMUNE A KNOCKBACK! Só toma dano e flash visual!
+  gd.hp = Math.max(0, gd.hp - dmg);
+  gd.hitFlash = 0.16;
+  const p = hitPos || gd.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0));
+  spawnParticles(p, byMarcelo ? 0x38bdf8 : 0xfacc15, 10);
+  spawnFloatingText(p.clone().add(new THREE.Vector3(0, 0.8, 0)), `-${Math.round(dmg)} HP`, byMarcelo ? "#38bdf8" : "#facc15");
+  if (gd.hp <= 0) {
+    gd.bossMode = false;
+    gd.hp = gd.maxHp || 1250;
+    gd.calmTimer = 240;
+    gd.bossState = "chase";
+    gd.mesh.rotation.set(0, gd.baseYaw || Math.PI * 0.25, 0);
+    if (gd.lArm) gd.lArm.rotation.set(0, 0, 0);
+    if (gd.rArm) gd.rArm.rotation.set(0, 0, 0);
+    if (gd.lLeg) gd.lLeg.rotation.set(0, 0, 0);
+    if (gd.rLeg) gd.rLeg.rotation.set(0, 0, 0);
+    if (gd.hoodieMat) {
+      gd.hoodieMat.emissive.setHex(0x000000);
+      gd.hoodieMat.emissiveIntensity = 0;
+    }
+    const reward = 650;
+    state.money = Math.round((state.money + reward) * 100) / 100;
+    state.totalEarned = Math.round(((state.totalEarned || 0) + reward) * 100) / 100;
+    sfx.play("sell");
+    spawnShockwaveRing(gd.mesh.position.clone(), 0x4ade80, 10.0, 0.55);
+    spawnParticles(gd.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), 0xfacc15, 36);
+    if (typeof marceloFightEntity !== "undefined" && marceloFightEntity && marceloFightEntity.active && marceloFightEntity.targetBoss === "gordao") {
+      marceloFightEntity.phase = "victory";
+      marceloFightEntity.victoryTimer = 4.6;
+      if (marceloFightEntity.chargeOrb) marceloFightEntity.chargeOrb.visible = false;
+      if (typeof marceloBeamMesh !== "undefined" && marceloBeamMesh) marceloBeamMesh.visible = false;
+      spawnFloatingText(marceloFightEntity.mesh.position.clone().add(new THREE.Vector3(0, 2.5, 0)), "👨‍🏫⚡ PRONTO PESSOAL, PAREI O GORDÃO TAMBÉM!!", "#4ade80");
+    }
+    showDayBanner("🏆 BOSS GORDÃO DERROTADO!! +R$ 650,00 • GRAVIDADE DESLIGADA POR 4 MIN!");
+    showToast("🏆", "BOSS GORDÃO DERROTADO!", 'Gordão: "Tá bom, arrombado... você venceu! Vou voltar pro meu canto... só não conta pra sua mãe que eu apanhei!" (+R$ 650,00)');
+    saveGame();
+  }
+  updateHUD();
+  return true;
+}
+
+function attackGordaoBossWithHoe() {
+  if (state.location !== "etec" || state.equippedTool !== "hoe") return false;
+  if (typeof gordaoEntity === "undefined" || !gordaoEntity || !gordaoEntity.bossMode) return false;
+  if (distXZ(player.pos, gordaoEntity.mesh.position) > 4.9) return false;
+  const hoe = (typeof HOES !== "undefined" && HOES[state.equippedHoe]) || { damage: 25 };
+  state.swingTimer = 0.28;
+  sfx.play("hit");
+  damageGordaoBoss(hoe.damage || 25, gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), false);
+  return true;
+}
+
+function summonMarceloVsGordao(source = "teams") {
+  if (typeof gordaoEntity === "undefined" || !gordaoEntity || !gordaoEntity.bossMode || !marceloFightEntity) return false;
+  const m = marceloFightEntity;
+  if (m.active && m.phase !== "victory") {
+    showToast("👨‍🏫", "MARCELO JÁ ESTÁ LUTANDO!", "O Professor Marcelo já está voando lá fora em combate!");
+    return false;
+  }
+  m.active = true;
+  m.targetBoss = "gordao";
+  m.hp = 850;
+  m.maxHp = 850;
+  m.hitFlash = 0;
+  m.phase = "ranged";
+  m.phaseTimer = 3.2;
+  m.kiBurstLeft = 0;
+  m.kiCd = 0.75;
+  m.meleeCd = 0;
+  m.specialCd = 5.2;
+  m.kameTimer = 0;
+  m.kameHitDone = false;
+  m.victoryTimer = 0;
+  m.shoutCd = 1.2;
+  m.orbitAngle = Math.random() * Math.PI * 2;
+  if (m.bodyGroup) m.bodyGroup.rotation.set(0, 0, 0);
+  if (m.chargeOrb) m.chargeOrb.visible = false;
+  if (typeof marceloBeamMesh !== "undefined" && marceloBeamMesh) marceloBeamMesh.visible = false;
+
+  if (state.location === "etec_inside") {
+    switchLocation("etec", 13.0, 1.0, 0, 0, 0.36, 20.0);
+  }
+  const gp = gordaoEntity.mesh.position;
+  m.mesh.position.set(THREE.MathUtils.clamp(gp.x + 8.0, -30, 86), 4.5, THREE.MathUtils.clamp(gp.z + 6.0, -20, 68));
+  m.mesh.visible = true;
+
+  setActiveSceneVisibility();
+  sfx.play("kamehameha");
+  spawnParticles(m.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x38bdf8, 32);
+  spawnFloatingText(
+    m.mesh.position.clone().add(new THREE.Vector3(0, 2.5, 0)),
+    "👨‍🏫⚡ OH MEU! GORDÃO, PARA COM ESSA GRAVIDADE!! Ô PESSOAL, EU PARO OS MENINOS E O GORDÃO TAMBÉM!!",
+    "#38bdf8"
+  );
+  showDayBanner(
+    source === "teams"
+      ? "💼 TEAMS RECEBIDO! PROF. MARCELO DECOLOU PRA ENFRENTAR O BOSS GORDÃO!"
+      : "👨‍🏫⚡ PROF. MARCELO CHEGOU PRA ENFRENTAR O BOSS GORDÃO!"
+  );
+  updateHUD();
+  return true;
+}
+
 function feedGordao(itemId) {
   if (typeof gordaoEntity === "undefined" || !gordaoEntity) return false;
+  if (GORDAO_TRIGGER_BOSS_FOODS.has(itemId)) {
+    if (getItemCount(itemId) <= 0) {
+      sfx.play("error");
+      showToast("🎒", "SEM ITEM", "Você não tem essa merenda na mochila!");
+      return false;
+    }
+    removeItemFromInventory(itemId, 1, true);
+    activateGordaoBoss();
+    return true;
+  }
   if (isGordaoHealthyFood(itemId)) {
     sfx.play("error");
     const rejectLines = [
@@ -4337,9 +4543,13 @@ function detonateHomemadeBomb(pos, loc) {
       launchMobFromBlast(silvioEntity, silvioEntity.mesh.position, pos, 17.5, 9.4, 1.75);
       spawnFloatingText(silvioEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.9, 0)), "💣🎤 MA ÔE!!", "#facc15");
     }
-    if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.mesh && gordaoEntity.mesh.visible && distXZ(pos, gordaoEntity.mesh.position) <= blastR) {
-      launchMobFromBlast(gordaoEntity, gordaoEntity.mesh.position, pos, 14.5, 8.2, 1.85);
-      spawnFloatingText(gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 3.2, 0)), "💣🌀 MINHA GRAVIDADE, ARROMBADO!!", "#a855f7");
+    if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.mesh && gordaoEntity.mesh.visible && distXZ(pos, gordaoEntity.mesh.position) <= blastR + 1.0) {
+      if (gordaoEntity.bossMode) {
+        damageGordaoBoss(blastDmg, gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), false);
+      } else {
+        launchMobFromBlast(gordaoEntity, gordaoEntity.mesh.position, pos, 14.5, 8.2, 1.85);
+        spawnFloatingText(gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 3.2, 0)), "💣🌀 MINHA GRAVIDADE, ARROMBADO!!", "#a855f7");
+      }
     }
     if (typeof francelinoEntity !== "undefined" && francelinoEntity && francelinoEntity.mesh && francelinoEntity.mesh.visible && distXZ(pos, francelinoEntity.mesh.position) <= blastR) {
       launchMobFromBlast(francelinoEntity, francelinoEntity.mesh.position, pos, 17.5, 9.4, 1.75);
@@ -4627,6 +4837,8 @@ function triggerContextAction() {
       attackPdfWithHoe();
     } else if (state.location === "etec" && filipeEntity && filipeEntity.bossMode) {
       attackFilipeBossWithHoe();
+    } else if (state.location === "etec" && typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.bossMode) {
+      attackGordaoBossWithHoe();
     } else if (state.location === "terminal" && state.maluquinho.active && state.equippedTool === "hoe" && attackMaluquinhoWithHoe()) {
       return;
     } else if (useHeldConsumable()) {
@@ -4684,6 +4896,13 @@ function triggerContextAction() {
     if (hFil && hFil.id === "escopeta") fireShotgun();
     else if (hFil && hFil.id === "bomba_caseira") throwHomemadeBomb();
     else attackFilipeBossWithHoe();
+    return;
+  }
+  if (ctx.type === "fight_gordao") {
+    const hGd = typeof getHeldItem === "function" ? getHeldItem() : null;
+    if (hGd && hGd.id === "escopeta") fireShotgun();
+    else if (hGd && hGd.id === "bomba_caseira") throwHomemadeBomb();
+    else attackGordaoBossWithHoe();
     return;
   }
   if (ctx.type === "fight_maluquinho") {

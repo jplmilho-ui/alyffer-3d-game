@@ -148,7 +148,7 @@ const MCDONALDS_ICECREAM_POS = new THREE.Vector3(4.5, 0, -2.8);
     mcdonaldsInsideGroup.add(scrFrame, scrFace);
   });
 
-  // FILHO DE VÓ (MENINO DE VÓ) — Inspirado na foto real (pele clara/oliva quente, sobrancelhas marcadas,
+  // MENINO DE VÓ (MENINO DE VÓ) — Inspirado na foto real (pele clara/oliva quente, sobrancelhas marcadas,
   // sorriso tranquilo, cabelo curto escuro ondulado sob a touca protetora capilar + uniforme McDonald's!)
   const crew = new THREE.Group();
   crew.position.set(0.5, 0, -4.45);
@@ -223,7 +223,7 @@ const MCDONALDS_ICECREAM_POS = new THREE.Vector3(4.5, 0, -2.8);
   hairnetBand.position.set(0, 2.18, -0.01);
   crew.add(cTorso, cCollar, cNeck, cApron, cApronM, cHead, cNose, cSmile, cHairUnder, cHairSideL, cHairSideR, hairnetDome, hairnetBand);
 
-  // Plaquinha de nome "Filho de Vó" acima da cabeça
+  // Plaquinha de nome "Menino de Vó" acima da cabeça
   const fvNameC = document.createElement("canvas");
   fvNameC.width = 256;
   fvNameC.height = 64;
@@ -239,7 +239,7 @@ const MCDONALDS_ICECREAM_POS = new THREE.Vector3(4.5, 0, -2.8);
   fvc.font = "bold 26px Inter, Arial, sans-serif";
   fvc.textAlign = "center";
   fvc.textBaseline = "middle";
-  fvc.fillText("Filho de Vó", 128, 33);
+  fvc.fillText("Menino de Vó", 128, 33);
   const fvTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(fvNameC), transparent: true, depthTest: false }));
   fvTag.scale.set(1.75, 0.44, 1);
   fvTag.position.set(0, 2.75, 0);
@@ -248,7 +248,7 @@ const MCDONALDS_ICECREAM_POS = new THREE.Vector3(4.5, 0, -2.8);
   mcdonaldsInsideGroup.add(crew);
   mcdonaldsCrewEntity = {
     id: "mcdonalds_crew",
-    name: "Filho de Vó",
+    name: "Menino de Vó",
     mesh: crew,
     home: new THREE.Vector3(0.5, 0, -4.45),
     baseYaw: 0,
@@ -256,7 +256,7 @@ const MCDONALDS_ICECREAM_POS = new THREE.Vector3(4.5, 0, -2.8);
     blastTimer: 0,
   };
 
-  // PLACA "FUNCIONÁRIO DO MÊS" COM O NOVO RETRATO DO FILHO DE VÓ NA PAREDE!
+  // PLACA "FUNCIONÁRIO DO MÊS" COM O NOVO RETRATO DO MENINO DE VÓ NA PAREDE!
   const eomC = document.createElement("canvas");
   eomC.width = 256;
   eomC.height = 320;
@@ -318,7 +318,7 @@ const MCDONALDS_ICECREAM_POS = new THREE.Vector3(4.5, 0, -2.8);
   // Nome e legenda
   ec.fillStyle = "#111827";
   ec.font = "bold 24px Inter, Arial, sans-serif";
-  ec.fillText("FILHO DE VÓ", 128, 258);
+  ec.fillText("MENINO DE VÓ", 128, 258);
   ec.fillStyle = "#475569";
   ec.font = "bold 14px Inter, Arial, sans-serif";
   ec.fillText("(Menino de Vó • Vila Arens)", 128, 282);

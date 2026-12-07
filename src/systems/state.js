@@ -473,6 +473,8 @@ function syncUnlockedPlots() {
 }
 
 function closeAllModals() {
+  const _upM = document.getElementById("updatesModal");
+  if (_upM) _upM.classList.add("hidden");
   if (typeof exitFirstPersonPointerLock === "function") exitFirstPersonPointerLock();
   if (pauseScreen) pauseScreen.classList.add("hidden");
   if (sellModal) sellModal.classList.add("hidden");
@@ -1092,9 +1094,11 @@ function updateHUD() {
     const showLab15Fire = state.location === "etec_inside" && state.lab15Fire && state.lab15Fire.active && state.mode === "playing";
     const showJag = state.location === "yard" && state.jaguar.active && state.mode === "playing";
     const showGatorBoss = gatorBossActive && !showJag && state.mode === "playing";
+    const gordaoBossActive = state.location === "etec" && typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.bossMode;
     const showFilipeBoss = filipeBossActive && state.mode === "playing";
-    const showPdfBoss = pdfBossActive && !showFilipeBoss && state.mode === "playing";
-    jaguarHudBar.classList.toggle("hidden", !(showLab15Fire || showJag || showGatorBoss || showFilipeBoss || showPdfBoss));
+    const showGordaoBoss = gordaoBossActive && !showFilipeBoss && state.mode === "playing";
+    const showPdfBoss = pdfBossActive && !showFilipeBoss && !showGordaoBoss && state.mode === "playing";
+    jaguarHudBar.classList.toggle("hidden", !(showLab15Fire || showJag || showGatorBoss || showFilipeBoss || showGordaoBoss || showPdfBoss));
     if (showLab15Fire) {
       if (typeof jaguarHudTitle !== "undefined" && jaguarHudTitle) {
         jaguarHudTitle.textContent = "🔥 INCÊNDIO • LAB 15";
@@ -1120,6 +1124,29 @@ function updateHUD() {
       }
       jaguarHpText.textContent = `${Math.max(0, Math.round(pdfFightEntity.hp))} / ${pdfFightEntity.maxHp} HP`;
       jaguarHpFill.style.width = `${Math.max(0, (pdfFightEntity.hp / pdfFightEntity.maxHp) * 100)}%`;
+    } else if (showGordaoBoss) {
+      if (typeof jaguarHudTitle !== "undefined" && jaguarHudTitle) {
+        jaguarHudTitle.textContent = "🌀 BOSS GORDÃO • BURACO NEGRO";
+      }
+      if (typeof jaguarHudHint !== "undefined" && jaguarHudHint) {
+        jaguarHudHint.classList.add("hidden");
+      }
+      jaguarHpText.textContent = `${Math.max(0, Math.round(gordaoEntity.hp))} / ${gordaoEntity.maxHp} HP`;
+      jaguarHpFill.style.width = `${Math.max(0, (gordaoEntity.hp / gordaoEntity.maxHp) * 100)}%`;
+      const showMarceloBarG =
+        typeof marceloBossHud !== "undefined" &&
+        marceloBossHud &&
+        typeof marceloFightEntity !== "undefined" &&
+        marceloFightEntity &&
+        marceloFightEntity.active &&
+        marceloFightEntity.phase !== "victory";
+      if (typeof marceloBossHud !== "undefined" && marceloBossHud) {
+        marceloBossHud.classList.toggle("hidden", !showMarceloBarG);
+        if (showMarceloBarG && marceloBossHpText && marceloBossHpFill) {
+          marceloBossHpText.textContent = `${Math.max(0, Math.round(marceloFightEntity.hp))} / ${marceloFightEntity.maxHp} HP`;
+          marceloBossHpFill.style.width = `${Math.max(0, (marceloFightEntity.hp / marceloFightEntity.maxHp) * 100)}%`;
+        }
+      }
     } else if (showFilipeBoss) {
       if (typeof jaguarHudTitle !== "undefined" && jaguarHudTitle) {
         jaguarHudTitle.textContent = "FILIPE TA PUTASSO!!!";

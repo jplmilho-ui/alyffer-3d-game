@@ -1062,7 +1062,12 @@ function renderNpcModal() {
     }
   } else if (currentNpcId === "marcelo") {
     const filipeRaging = typeof filipeEntity !== "undefined" && filipeEntity && filipeEntity.bossMode;
-    npcTag.textContent = filipeRaging ? "ETECAMP • EMERGÊNCIA NO PARQUINHO!" : "ETECAMP • PROFESSOR, VASELINA & CAÇA-ONÇA";
+    const gordaoRaging = typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.bossMode;
+    npcTag.textContent = gordaoRaging
+      ? "ETECAMP • EMERGÊNCIA NO ESTACIONAMENTO!"
+      : filipeRaging
+        ? "ETECAMP • EMERGÊNCIA NO PARQUINHO!"
+        : "ETECAMP • PROFESSOR, VASELINA & CAÇA-ONÇA";
     npcName.textContent = "Professor Marcelo";
     const marceloPool = filipeRaging
       ? MARCELO_FILIPE_ALERT_LINES
@@ -1098,6 +1103,26 @@ function renderNpcModal() {
           if (typeof summonMarceloVsFilipe === "function") summonMarceloVsFilipe("school");
         });
         kaioShopBox.appendChild(alertRow);
+      }
+      if (gordaoRaging) {
+        const gAlertRow = document.createElement("div");
+        gAlertRow.className = "row-card";
+        gAlertRow.style.borderColor = "#a855f7";
+        gAlertRow.innerHTML = `
+          <div class="row-info">
+            <span class="row-emoji">🌀⚡</span>
+            <div>
+              <div class="row-title">Avisar: "Professor! O Gordão virou Boss no estacionamento!"</div>
+              <div class="row-sub">Chama o Professor Marcelo (850 HP) para voar lá fora e enfrentar o Boss Gordão com Kamehameha e rajadas de Ki!</div>
+            </div>
+          </div>
+          <button class="mini-btn red" type="button">Chamar Marcelo!</button>
+        `;
+        gAlertRow.querySelector("button").addEventListener("click", () => {
+          closeNpcModal();
+          if (typeof summonMarceloVsGordao === "function") summonMarceloVsGordao("school");
+        });
+        kaioShopBox.appendChild(gAlertRow);
       }
       // Troca do Cartão de Visita da FATEC por 3x Vaselina!
       const fatecCardsOwned = getItemCount("cartao_fatec");
@@ -1692,7 +1717,7 @@ function renderNpcModal() {
               <span class="row-emoji">${f.emoji}</span>
               <div>
                 <div class="row-title">${f.name} (${f.qty}x)</div>
-                <div class="row-sub">${f.healthy ? "❌ Saudável — o Gordão vai recusar e ficar puto!" : "✅ Gorduroso / Comida de verdade — desliga a gravidade por 2 min!"}</div>
+                <div class="row-sub">${f.healthy ? "❌ Saudável — o Gordão vai recusar e ficar puto!" : (["merenda_bolacha","merenda_racao","merenda_leite_choc"].includes(f.id) ? "⚠️ Merenda da Escola — ele VAI SURTAR e virar BOSS (1250 HP)!" : "✅ Gorduroso / Comida de verdade — desliga a gravidade por 2 min!")}</div>
               </div>
             </div>
             <button class="btn small ${f.healthy ? "" : "primary"} gordao-feed-btn" data-id="${f.id}">${f.healthy ? "Tentar dar" : "Dar 🍔"}</button>
@@ -1718,17 +1743,17 @@ function renderNpcModal() {
   } else if (currentNpcId === "mcdonalds_crew") {
     const isAirfryerMode = state.activeTitle === "Airfryer";
     npcTag.textContent = "McDONALD'S VILA ARENS • FUNCIONÁRIO DO MÊS • ADM ONLY RESENHA";
-    npcName.textContent = "Filho de Vó (Menino de Vó)";
+    npcName.textContent = "Menino de Vó";
     const filhoDeVoLines = [
-      'Filho de Vó: "Tô vivendo no modo sobrevivência, mano: de manhã TCC, de tarde tempo com a vovó e de noite virando hambúrguer aqui na Vila Arens... mas olha o quadro na parede, pai é Funcionário do Mês!"',
-      'Filho de Vó: "A sala inteira me cobra os bolinhos de chuva até hoje... eu já falei, os verdadeiros bolinhos de chuva são os amigos que fizemos no caminho!"',
-      'Filho de Vó: "Quando sobra 5 minutos no turno eu abro o mapa pra ficar vendo rota de ônibus, SIT Jundiaí e os trens da Linha 7-Rubi... sei até os horários do 402 de cabeça!"',
-      'Filho de Vó: "Como adm do Only Resenha eu tento manter a postura, mas confesso que a Vó Rosinha do Muzzonline ainda mexe comigo... fala baixo pra ele não surtar lá na ETEC!"',
-      'Filho de Vó: "Até hoje desconfio que o Mauhe sumiu com o meu Vó-Drive só porque apresentei o trabalho sobre gostar do frio... pelo menos aqui na chapa de batata é bem quentinho!"',
-      'Filho de Vó: "Touca capilar no capricho pra não cair cabelo no lanche! Escolhe sua McOferta aí — e milagre: a máquina de McFlurry tá funcionando hoje!"',
+      'Menino de Vó: "Tô vivendo no modo sobrevivência, mano: de manhã TCC, de tarde tempo com a vovó e de noite virando hambúrguer aqui na Vila Arens... mas olha o quadro na parede, pai é Funcionário do Mês!"',
+      'Menino de Vó: "A sala inteira me cobra os bolinhos de chuva até hoje... eu já falei, os verdadeiros bolinhos de chuva são os amigos que fizemos no caminho!"',
+      'Menino de Vó: "Quando sobra 5 minutos no turno eu abro o mapa pra ficar vendo rota de ônibus, SIT Jundiaí e os trens da Linha 7-Rubi... sei até os horários do 402 de cabeça!"',
+      'Menino de Vó: "Como adm do Only Resenha eu tento manter a postura, mas confesso que a Vó Rosinha do Muzzonline ainda mexe comigo... fala baixo pra ele não surtar lá na ETEC!"',
+      'Menino de Vó: "Até hoje desconfio que o Mauhe sumiu com o meu Vó-Drive só porque apresentei o trabalho sobre gostar do frio... pelo menos aqui na chapa de batata é bem quentinho!"',
+      'Menino de Vó: "Touca capilar no capricho pra não cair cabelo no lanche! Escolhe sua McOferta aí — e milagre: a máquina de McFlurry tá funcionando hoje!"',
     ];
     const fvQuote = isAirfryerMode
-      ? 'Filho de Vó: "Opa... você tá no MODO AIRFRYER?! Mano, a fritadeira tá lotada hoje — se você quiser, eu frito uma batatinha crocante direto em você agora!"'
+      ? 'Menino de Vó: "Opa... você tá no MODO AIRFRYER?! Mano, a fritadeira tá lotada hoje — se você quiser, eu frito uma batatinha crocante direto em você agora!"'
       : pickNonRepeatingLine(filhoDeVoLines, "_lastFilhoDeVoLine");
     npcDialogue.textContent = state.isCrazy
       ? `${fvQuote}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
@@ -1821,7 +1846,7 @@ function renderNpcModal() {
           sfx.play("sell");
           spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0xfacc15, 20);
           spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), `+${formatBRL(earned)} 🍔`, "#4ade80");
-          showToast("🍔", "FORNECEDOR DO McDONALD'S!", `Filho de Vó comprou ${count} ingrediente(s) por ${formatBRL(earned)}! "Valeu mano, vai sair Big Mac fresco na chapa!"`);
+          showToast("🍔", "FORNECEDOR DO McDONALD'S!", `Menino de Vó comprou ${count} ingrediente(s) por ${formatBRL(earned)}! "Valeu mano, vai sair Big Mac fresco na chapa!"`);
           updateHUD();
           saveGame();
           renderNpcModal();
@@ -1839,7 +1864,7 @@ function renderNpcModal() {
           state.totalEarned = Math.round(((state.totalEarned || 0) + earned) * 100) / 100;
           sfx.play("sell");
           spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.1, 0)), `+${formatBRL(earned)} ${def.emoji}`, "#4ade80");
-          showToast(def.emoji, "VENDA NO McDONALD'S!", `Vendeu ${q}x ${def.name} para o Filho de Vó por ${formatBRL(earned)}!`);
+          showToast(def.emoji, "VENDA NO McDONALD'S!", `Vendeu ${q}x ${def.name} para o Menino de Vó por ${formatBRL(earned)}!`);
           updateHUD();
           saveGame();
           renderNpcModal();
@@ -1876,7 +1901,7 @@ function renderNpcModal() {
         spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xfacc15, 22);
         spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.6, 0)), 0xf8fafc, 12);
         spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), "🍟 BATATINHA FRITA NA AIRFRYER! +R$ 15", "#facc15");
-        showToast("🍟", "FILHO DE VÓ FRITOU EM VOCÊ!", 'Filho de Vó: "Ficou crocante demais na Airfryer!! Toma R$ 15 de gorjeta +45 HP + -20% Insanidade!"');
+        showToast("🍟", "MENINO DE VÓ FRITOU EM VOCÊ!", 'Menino de Vó: "Ficou crocante demais na Airfryer!! Toma R$ 15 de gorjeta +45 HP + -20% Insanidade!"');
         updateHUD();
         saveGame();
         closeNpcModal();

@@ -1072,6 +1072,8 @@ function renderTeamsApp() {
   if (phoneBackBtn) phoneBackBtn.classList.remove("hidden");
 
   const filipeRaging = typeof filipeEntity !== "undefined" && filipeEntity && filipeEntity.bossMode;
+  const gordaoRaging = typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.bossMode;
+  const anyBossRaging = filipeRaging || gordaoRaging;
   const marceloActive = typeof marceloFightEntity !== "undefined" && marceloFightEntity && marceloFightEntity.active;
   const inEtecArea = state.location === "etec" || state.location === "etec_inside";
 
@@ -1089,14 +1091,18 @@ function renderTeamsApp() {
     `);
   }
 
-  let btnLabel = "🚨 Chamar Prof. Marcelo (Filipe tá descontrolado!)";
+  let btnLabel = gordaoRaging
+    ? "🚨 Chamar Prof. Marcelo (Boss Gordão no Estacionamento!)"
+    : "🚨 Chamar Prof. Marcelo (Filipe tá descontrolado!)";
   let btnDisabled = false;
   let hintNote = "";
-  if (!filipeRaging) {
-    btnLabel = "💬 Avisar Prof. Marcelo sobre o Filipe";
-    hintNote = "O Filipe ainda não entrou no modo descontrolado lá fora.";
+  if (!anyBossRaging) {
+    btnLabel = "💬 Avisar Prof. Marcelo sobre emergências na ETEC";
+    hintNote = "Nenhum boss (Filipe ou Gordão) está atacando lá fora no momento.";
   } else if (marceloActive) {
-    btnLabel = "⚡ Prof. Marcelo já está lutando contra o Filipe!";
+    btnLabel = gordaoRaging
+      ? "⚡ Prof. Marcelo já está lutando contra o Boss Gordão!"
+      : "⚡ Prof. Marcelo já está lutando contra o Filipe!";
     btnDisabled = true;
   } else if (!inEtecArea) {
     btnLabel = "📍 Vá até a ETEC Botujuru para chamar o Marcelo";
@@ -1135,13 +1141,15 @@ function renderTeamsApp() {
   if (callBtn && !btnDisabled) {
     callBtn.addEventListener("click", () => {
       sfx.play("phone_notif");
-      if (!filipeRaging) {
-        showToast("💼", "PROF. MARCELO (TEAMS)", "Oh meu, calma Alyffer! O Filipe tá de boa no parquinho ainda. Enquanto isso, olha o documento que mandei aí no Teams!");
+      if (!anyBossRaging) {
+        showToast("💼", "PROF. MARCELO (TEAMS)", "Oh meu, calma Alyffer! Tá tudo tranquilo lá fora. Enquanto isso, olha o documento que mandei aí no Teams!");
         return;
       }
       teamsSentCallMsg = true;
       closePhoneModal();
-      if (typeof summonMarceloVsFilipe === "function") {
+      if (gordaoRaging && typeof summonMarceloVsGordao === "function") {
+        summonMarceloVsGordao("teams");
+      } else if (typeof summonMarceloVsFilipe === "function") {
         summonMarceloVsFilipe("teams");
       }
     });
