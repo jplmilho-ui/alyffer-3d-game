@@ -1336,12 +1336,14 @@ function buildEtecCampus() {
     const concFloor = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.36, 3.8), stairTileMat);
     concFloor.position.set(26.3, pY - 0.18, 53.7);
     concFloor.receiveShadow = true;
-    const concRoof = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.22, 4.2), roofCorrugMat);
-    concRoof.position.set(26.3, pY + 3.92, 53.7);
+    const concRoof = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.22, 3.8), roofCorrugMat);
+    concRoof.position.set(26.3, pY + 3.92, 53.6);
     concRoof.castShadow = true;
-    const concBeamN = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.34, 0.2), blueRailMat);
-    concBeamN.position.set(26.3, pY + 3.82, 51.68);
+    const concBeamN = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.34, 0.2), blueRailMat);
+    concBeamN.position.set(26.3, pY + 3.82, 51.72);
     stGroup.add(concFloor, concRoof, concBeamN);
+    // Hitbox sólida e subível do teto do Saguão de Botujuru (termina limpo em z=55.5 — nunca toca na escada!)
+    addObstacleBox(26.3, 53.6, 16.2, 3.8, etecObstacles, { minY: pY + 3.72, maxY: pY + 4.18, standableTopY: pY + 4.08, hitHeight: pY + 4.18 });
 
     // Placa frontal "ESTAÇÃO BOTUJURU" removida
 
@@ -1368,32 +1370,35 @@ function buildEtecCampus() {
     addObstacleBox(22.2, 51.85, 8.0, 0.32, etecObstacles, { minY: 3.6, hitHeight: 7.5 });
 
     // B) PLATAFORMA 1 (LADO DA ESCADA — SENTIDO FRANCISCO MORATO / BARRA FUNDA: x = 10.2..34.4, z = 55.6..60.4, y = 4.20)
-    const plat1Deck = new THREE.Mesh(new THREE.BoxGeometry(28.0, 0.95, 4.8), yardMat);
-    plat1Deck.position.set(20.4, pY - 0.475, 58.0);
+    // Plataforma 1 estendida até x=39.6 p/ recuar a passarela bem para trás (sem atrapalhar saguão, caminhos nem barracas!)
+    const plat1Deck = new THREE.Mesh(new THREE.BoxGeometry(29.4, 0.95, 4.8), yardMat);
+    plat1Deck.position.set(24.9, pY - 0.475, 58.0);
     plat1Deck.receiveShadow = true;
-    const plat1Tact = new THREE.Mesh(new THREE.BoxGeometry(27.6, 0.04, 0.38), yellowMat);
-    plat1Tact.position.set(20.4, pY + 0.02, 60.06);
-    // Cobertura da Plataforma 1 termina limpa em x=10.4 (folga da passarela x=10.2) e abaixo do piso y=8.40 (topo 8.23)!
-    const plat1Roof = new THREE.Mesh(new THREE.BoxGeometry(24.0, 0.22, 4.9), roofCorrugMat);
-    plat1Roof.position.set(22.4, pY + 3.92, 58.0);
+    const plat1Tact = new THREE.Mesh(new THREE.BoxGeometry(29.0, 0.04, 0.38), yellowMat);
+    plat1Tact.position.set(24.9, pY + 0.02, 60.06);
+    // Cobertura da Plataforma 1 termina limpa em x=29.6 (bem antes da escada em x=31.4 -> ZERO teto em cima da escada!)
+    const plat1Roof = new THREE.Mesh(new THREE.BoxGeometry(19.4, 0.22, 4.9), roofCorrugMat);
+    plat1Roof.position.set(19.9, pY + 3.92, 58.0);
     plat1Roof.castShadow = true;
-    const plat1Beam = new THREE.Mesh(new THREE.BoxGeometry(24.0, 0.34, 0.2), blueRailMat);
-    plat1Beam.position.set(22.4, pY + 3.82, 60.38);
+    const plat1Beam = new THREE.Mesh(new THREE.BoxGeometry(19.4, 0.34, 0.2), blueRailMat);
+    plat1Beam.position.set(19.9, pY + 3.82, 60.38);
     stGroup.add(plat1Deck, plat1Tact, plat1Roof, plat1Beam);
+    // Hitbox sólida e subível do teto da Plataforma 1 de Botujuru
+    addObstacleBox(19.9, 58.0, 19.4, 4.9, etecObstacles, { minY: pY + 3.72, maxY: pY + 4.18, standableTopY: pY + 4.08, hitHeight: pY + 4.18 });
 
-    [13.5, 20.5, 27.5, 33.4].forEach((px) => {
+    [11.8, 17.5, 23.2, 28.8].forEach((px) => {
       const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.92, 0.24), steelMat);
-      col.position.set(px, pY + 1.96, 57.6);
+      col.position.set(px, pY + 1.96, 59.35);
       col.castShadow = true;
       stGroup.add(col);
-      addObstacleBox(px, 57.6, 0.42, 0.42, etecObstacles, { minY: 3.6, hitHeight: 8.4 });
+      addObstacleBox(px, 59.35, 0.42, 0.42, etecObstacles, { minY: 3.6, hitHeight: 8.4 });
     });
-    [17.0, 24.0, 30.5].forEach((lx) => {
+    [14.5, 21.0, 27.5].forEach((lx) => {
       const led = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 0.25), ledWhiteMat);
       led.position.set(lx, pY + 3.79, 58.0);
       stGroup.add(led);
     });
-    [16.2, 28.5].forEach((bx) => {
+    [14.5, 22.0].forEach((bx) => {
       const bg = new THREE.Group();
       bg.position.set(bx, pY, 56.3);
       const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 0.5), blueRailMat);
@@ -1424,24 +1429,26 @@ function buildEtecCampus() {
       stGroup.add(hr);
     });
 
-    // Barreiras sólidas da Plataforma 1 (impossível cair nos trilhos ou pelas pontas; sem bloquear a passarela acima!)
-    addObstacleBox(22.2, 61.02, 24.6, 1.25, etecObstacles, { minY: 3.4, maxY: 7.2, hitHeight: 7.2 });
-    addObstacleBox(34.65, 58.0, 0.95, 5.4, etecObstacles, { minY: 3.4, hitHeight: 8.4 });
-    addObstacleBox(9.65, 58.0, 1.05, 5.2, etecObstacles, { minY: 3.4, maxY: 7.2, hitHeight: 7.2 });
+    // Barreiras sólidas da Plataforma 1 (estendida até x=39.6; ZERO parede invisível no topo da escada!)
+    addObstacleBox(24.9, 61.02, 29.8, 1.25, etecObstacles, { minY: 3.4, maxY: 6.2, hitHeight: 6.2 });
+    addObstacleBox(40.1, 58.0, 0.8, 5.2, etecObstacles, { minY: 3.4, maxY: 6.2, hitHeight: 6.2 });
+    addObstacleBox(9.85, 58.0, 0.85, 5.2, etecObstacles, { minY: 3.4, hitHeight: 8.4 });
 
     // C) PLATAFORMA 2 (OUTRO LADO DOS TRILHOS — SENTIDO CAMPO LIMPO PAULISTA / JUNDIAÍ: x = 10.2..34.4, z = 68.4..73.2, y = 4.20)
-    const plat2Deck = new THREE.Mesh(new THREE.BoxGeometry(28.0, 0.95, 4.8), yardMat);
-    plat2Deck.position.set(20.4, pY - 0.475, 70.8);
+    const plat2Deck = new THREE.Mesh(new THREE.BoxGeometry(29.4, 0.95, 4.8), yardMat);
+    plat2Deck.position.set(24.9, pY - 0.475, 70.8);
     plat2Deck.receiveShadow = true;
-    const plat2Tact = new THREE.Mesh(new THREE.BoxGeometry(27.6, 0.04, 0.38), yellowMat);
-    plat2Tact.position.set(20.4, pY + 0.02, 68.74);
-    // Cobertura da Plataforma 2 termina limpa em x=10.4 (folga da passarela x=10.2) e abaixo do piso y=8.40 (topo 8.23)!
-    const plat2Roof = new THREE.Mesh(new THREE.BoxGeometry(24.0, 0.22, 4.9), roofCorrugMat);
-    plat2Roof.position.set(22.4, pY + 3.92, 70.8);
+    const plat2Tact = new THREE.Mesh(new THREE.BoxGeometry(29.0, 0.04, 0.38), yellowMat);
+    plat2Tact.position.set(24.9, pY + 0.02, 68.74);
+    // Cobertura da Plataforma 2 termina limpa em x=29.6 (bem antes da escada em x=31.4!)
+    const plat2Roof = new THREE.Mesh(new THREE.BoxGeometry(19.4, 0.22, 4.9), roofCorrugMat);
+    plat2Roof.position.set(19.9, pY + 3.92, 70.8);
     plat2Roof.castShadow = true;
-    const plat2Beam = new THREE.Mesh(new THREE.BoxGeometry(24.0, 0.34, 0.2), blueRailMat);
-    plat2Beam.position.set(22.4, pY + 3.82, 68.42);
+    const plat2Beam = new THREE.Mesh(new THREE.BoxGeometry(19.4, 0.34, 0.2), blueRailMat);
+    plat2Beam.position.set(19.9, pY + 3.82, 68.42);
     stGroup.add(plat2Deck, plat2Tact, plat2Roof, plat2Beam);
+    // Hitbox sólida e subível do teto da Plataforma 2 de Botujuru
+    addObstacleBox(19.9, 70.8, 19.4, 4.9, etecObstacles, { minY: pY + 3.72, maxY: pY + 4.18, standableTopY: pY + 4.08, hitHeight: pY + 4.18 });
 
     const p2WallE = new THREE.Mesh(new THREE.BoxGeometry(12.8, 1.35, 0.26), rawConcMat);
     p2WallE.position.set(28.0, pY + 0.675, 73.25);
@@ -1453,9 +1460,9 @@ function buildEtecCampus() {
     // Barreiras sólidas da Plataforma 2 (impossível cair nos trilhos ou para fora; sem bloquear a passarela acima!)
     addObstacleBox(28.0, 73.65, 13.0, 1.0, etecObstacles, { minY: 3.4, hitHeight: 8.4 });
     addObstacleBox(14.2, 73.65, 8.2, 1.0, etecObstacles, { minY: 3.4, maxY: 7.2, hitHeight: 7.2 });
-    addObstacleBox(34.65, 70.8, 0.95, 5.4, etecObstacles, { minY: 3.4, hitHeight: 8.4 });
-    addObstacleBox(22.2, 67.78, 24.6, 1.25, etecObstacles, { minY: 3.4, maxY: 7.2, hitHeight: 7.2 });
-    addObstacleBox(9.65, 70.8, 1.05, 5.2, etecObstacles, { minY: 3.4, maxY: 7.2, hitHeight: 7.2 });
+    addObstacleBox(40.1, 70.8, 0.8, 5.2, etecObstacles, { minY: 3.4, maxY: 6.2, hitHeight: 6.2 });
+    addObstacleBox(24.9, 67.78, 29.8, 1.25, etecObstacles, { minY: 3.4, maxY: 6.2, hitHeight: 6.2 });
+    addObstacleBox(9.85, 70.8, 0.85, 5.2, etecObstacles, { minY: 3.4, hitHeight: 8.4 });
 
     [13.5, 20.5, 27.5, 33.4].forEach((px) => {
       const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.92, 0.24), steelMat);
@@ -1501,22 +1508,22 @@ function buildEtecCampus() {
       stGroup.add(hr);
     });
 
-    // D) PASSARELA ELEVADA ("PONTEZINHA EM CIMA DOS TRILHOS") + ESCADAS NORTE E SUL!
+    // D) PASSARELA ELEVADA RECUADA PARA TRÁS NO LADO LESTE (x=39.4..43.0) — LIVRE DE TELHADOS, CAMINHOS E PAREDES INVISÍVEIS!
     {
       const topY = 8.40;
-      const stairX0 = 18.2;
-      const stairX1 = 10.2;
+      const stairX0 = 31.4; // Base da escada (bem depois do fim do telhado em x=29.6!)
+      const stairX1 = 39.4; // Topo da escada encaixado limpo na passarela Leste
       const stSteps = 18;
-      const stRun = stairX0 - stairX1;
+      const stRun = stairX1 - stairX0; // 8.0m
       const stRise = topY - pY;
       const stAng = Math.atan2(stRise, stRun);
       const stHyp = Math.hypot(stRun, stRise);
 
       const buildOverpassStair = (cz, outerZ, innerZ) => {
         for (let i = 0; i < stSteps; i++) {
-          const sx = stairX0 - (i + 0.5) * (stRun / stSteps);
+          const sx = stairX0 + (i + 0.5) * (stRun / stSteps);
           const sy = pY + (i + 0.5) * (stRise / stSteps);
-          const step = new THREE.Mesh(new THREE.BoxGeometry(stRun / stSteps + 0.08, stRise / stSteps + 0.12, 3.1), rawConcMat);
+          const step = new THREE.Mesh(new THREE.BoxGeometry(stRun / stSteps + 0.08, stRise / stSteps + 0.12, 2.8), rawConcMat);
           step.position.set(sx, sy, cz);
           step.castShadow = true;
           step.receiveShadow = true;
@@ -1525,68 +1532,55 @@ function buildEtecCampus() {
         [outerZ, innerZ].forEach((rz) => {
           const rail = new THREE.Mesh(new THREE.BoxGeometry(stHyp + 0.2, 0.1, 0.1), blueRailMat);
           rail.position.set((stairX0 + stairX1) * 0.5, (pY + topY) * 0.5 + 1.05, rz);
-          rail.rotation.z = -stAng;
+          rail.rotation.z = stAng;
           const midR = new THREE.Mesh(new THREE.BoxGeometry(stHyp + 0.2, 0.06, 0.06), steelMat);
           midR.position.set((stairX0 + stairX1) * 0.5, (pY + topY) * 0.5 + 0.58, rz);
-          midR.rotation.z = -stAng;
+          midR.rotation.z = stAng;
           stGroup.add(rail, midR);
           for (let k = 0; k <= 6; k++) {
             const t = k / 6;
             const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.08, 0.08), steelMat);
-            post.position.set(stairX0 - t * stRun, pY + t * stRise + 0.54, rz);
+            post.position.set(stairX0 + t * stRun, pY + t * stRise + 0.54, rz);
             stGroup.add(post);
           }
         });
-        const midSup = new THREE.Mesh(new THREE.BoxGeometry(0.38, 2.2, 2.9), steelMat);
-        midSup.position.set(13.8, pY + 1.1, cz);
+        const midSup = new THREE.Mesh(new THREE.BoxGeometry(0.38, 2.2, 2.6), steelMat);
+        midSup.position.set(35.6, pY + 1.1, cz);
         stGroup.add(midSup);
       };
 
-      buildOverpassStair(54.0, 52.48, 55.52);
-      buildOverpassStair(74.8, 76.32, 73.28);
+      // Escada Norte (z = 56.0..58.8) e Escada Sul (z = 70.0..72.8) — totalmente livres!
+      buildOverpassStair(57.4, 56.02, 58.78);
+      buildOverpassStair(71.4, 72.78, 70.02);
 
-      const southLanding = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.36, 3.2), stairTileMat);
-      southLanding.position.set(19.9, pY - 0.18, 74.8);
-      southLanding.receiveShadow = true;
-      const slWallE = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.15, 3.3), rawConcMat);
-      slWallE.position.set(21.55, pY + 0.575, 74.8);
-      const slWallS = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 0.24), rawConcMat);
-      slWallS.position.set(19.9, pY + 0.575, 76.35);
-      stGroup.add(southLanding, slWallE, slWallS);
-      addObstacleBox(21.58, 74.8, 0.35, 3.3, etecObstacles);
-      addObstacleBox(19.9, 76.4, 3.5, 0.35, etecObstacles);
-
-      // Placa da passarela removida para visão limpa!
-
-      // PONTEZINHA ELEVADA A CÉU ABERTO SOBRE OS TRILHOS (SEM TETO, igual à Estação Botujuru real!)
-      const bridgeLen = 24.0;
+      // PONTEZINHA ELEVADA NO LADO LESTE (x = 39.4..43.0, z = 55.8..73.0)
+      const bridgeLen = 17.2;
       const bridgeCz = 64.4;
       const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.34, bridgeLen), rawConcMat);
-      bridgeDeck.position.set(8.4, topY - 0.17, bridgeCz);
+      bridgeDeck.position.set(41.2, topY - 0.17, bridgeCz);
       bridgeDeck.castShadow = true;
       bridgeDeck.receiveShadow = true;
       stGroup.add(bridgeDeck);
 
-      const railWest = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.35, bridgeLen), meshSideMat);
-      railWest.position.set(6.65, topY + 0.68, bridgeCz);
-      const railWestTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, bridgeLen), blueRailMat);
-      railWestTop.position.set(6.65, topY + 1.36, bridgeCz);
-      const railEastMid = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.35, 17.6), meshSideMat);
-      railEastMid.position.set(10.15, topY + 0.68, bridgeCz);
-      const railEastTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 17.6), blueRailMat);
-      railEastTop.position.set(10.15, topY + 1.36, bridgeCz);
-      [52.45, 76.35].forEach((ez) => {
+      const railEast = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.35, bridgeLen), meshSideMat);
+      railEast.position.set(42.95, topY + 0.68, bridgeCz);
+      const railEastTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, bridgeLen), blueRailMat);
+      railEastTop.position.set(42.95, topY + 1.36, bridgeCz);
+      const railWestMid = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.35, 11.2), meshSideMat);
+      railWestMid.position.set(39.45, topY + 0.68, bridgeCz);
+      const railWestTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 11.2), blueRailMat);
+      railWestTop.position.set(39.45, topY + 1.36, bridgeCz);
+      [55.85, 72.95].forEach((ez) => {
         const endG = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.35, 0.12), meshSideMat);
-        endG.position.set(8.4, topY + 0.68, ez);
+        endG.position.set(41.2, topY + 0.68, ez);
         const endT = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 0.14), blueRailMat);
-        endT.position.set(8.4, topY + 1.36, ez);
+        endT.position.set(41.2, topY + 1.36, ez);
         stGroup.add(endG, endT);
       });
-      stGroup.add(railWest, railWestTop, railEastMid, railEastTop);
+      stGroup.add(railEast, railEastTop, railWestMid, railWestTop);
 
-      // Pilares de aço terminando sob o deck da passarela + montantes do guarda-corpo (sem teto!)
-      [53.0, 60.0, 68.8, 75.8].forEach((pz) => {
-        [6.72, 10.08].forEach((px) => {
+      [56.0, 60.2, 68.6, 72.8].forEach((pz) => {
+        [39.52, 42.88].forEach((px) => {
           const underSup = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5.2, 0.28), steelMat);
           underSup.position.set(px, topY - 2.9, pz);
           underSup.castShadow = true;
@@ -1597,19 +1591,14 @@ function buildEtecCampus() {
         });
       });
 
-      // Hitboxes grossas e sólidas em TODAS as grades da passarela e escadas (impossível atravessar ou cair nos trilhos!)
-      // 1) Grade Oeste da passarela (face interna exatamente em x=6.68, 1.45m de espessura p/ fora!)
-      addObstacleBox(5.95, bridgeCz, 1.45, bridgeLen + 1.2, etecObstacles, { minY: 4.0, hitHeight: 11.2 });
-      // 2) Grade Leste central da passarela (face interna em x=10.12, 1.45m p/ fora, minY=6.4 p/ não atrapalhar Plataformas embaixo!)
-      addObstacleBox(10.85, bridgeCz, 1.45, 17.85, etecObstacles, { minY: 6.4, hitHeight: 11.2 });
-      // 3) Grade Norte externa (passarela + escada norte: face interna em z=52.45, 1.45m p/ fora!)
-      addObstacleBox(12.35, 51.72, 12.6, 1.45, etecObstacles, { minY: 4.0, hitHeight: 11.2 });
-      // 4) Grade interna da escada norte (face interna em z=55.52, bloqueando queda p/ Plataforma 1!)
-      addObstacleBox(14.2, 55.76, 8.2, 0.52, etecObstacles, { minY: 4.0, hitHeight: 11.2 });
-      // 5) Grade Sul externa (passarela + escada sul: face interna em z=76.35, 1.45m p/ fora!)
-      addObstacleBox(12.35, 77.08, 12.6, 1.45, etecObstacles, { minY: 4.0, hitHeight: 11.2 });
-      // 6) Grade interna da escada sul (face interna em z=73.28, bloqueando queda p/ Plataforma 2!)
-      addObstacleBox(14.2, 73.04, 8.2, 0.52, etecObstacles, { minY: 4.0, hitHeight: 11.2 });
+      // Hitboxes exatas nas grades externas da passarela (ZERO parede invisível nos topos das escadas!)
+      addObstacleBox(43.25, bridgeCz, 0.6, bridgeLen + 0.4, etecObstacles, { minY: 7.2, hitHeight: 11.2 });
+      addObstacleBox(39.15, bridgeCz, 0.55, 10.6, etecObstacles, { minY: 7.2, hitHeight: 11.2 });
+      addObstacleBox(41.2, 55.55, 4.0, 0.55, etecObstacles, { minY: 7.2, hitHeight: 11.2 });
+      addObstacleBox(41.2, 73.25, 4.0, 0.55, etecObstacles, { minY: 7.2, hitHeight: 11.2 });
+      // Corrimãos internos das escadas (finos, fora do vão da escada)
+      addObstacleBox(35.4, 59.0, 7.6, 0.3, etecObstacles, { minY: 4.8, hitHeight: 11.2 });
+      addObstacleBox(35.4, 69.8, 7.6, 0.3, etecObstacles, { minY: 4.8, hitHeight: 11.2 });
     }
 
     // E) DUAS VIAS FÉRREAS 100% SIMÉTRICAS E SEM FLICKER (x = -222..+242, centro z = 64.4, camadas Y separadas!)
@@ -4667,11 +4656,11 @@ function buildEtecInside() {
       const mProfTop = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.08, 0.88), deskTopMat);
       mProfTop.position.set(mPdX, 0.78, mPdZ);
       mProfTop.castShadow = true;
-      const mProfFront = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.68, 0.08), chairWoodMat);
-      mProfFront.position.set(mPdX, 0.4, mPdZ + 0.36);
+      const mProfFront = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.64, 0.07), chairWoodMat);
+      mProfFront.position.set(mPdX, 0.41, mPdZ + 0.35);
       [-0.86, 0.86].forEach((lx) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.76, 0.8), greenSteelMat);
-        leg.position.set(mPdX + lx, 0.38, mPdZ);
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.736, 0.76), greenSteelMat);
+        leg.position.set(mPdX + lx, 0.368, mPdZ);
         etecInsideGroup.add(leg);
       });
       const mLapB = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.34), audFrameMat);
@@ -5043,19 +5032,19 @@ function buildEtecInside() {
     const profDeskTop = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.08, 0.88), deskTopMat);
     profDeskTop.position.set(pdX, 0.78, pdZ);
     profDeskTop.castShadow = true;
-    const profDeskFront = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.68, 0.08), chairWoodMat);
-    profDeskFront.position.set(pdX, 0.4, pdZ + 0.36);
+    const profDeskFront = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.64, 0.07), chairWoodMat);
+    profDeskFront.position.set(pdX, 0.41, pdZ + 0.35);
     [-0.86, 0.86].forEach((lx) => {
-      const pLeg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.76, 0.8), greenSteelMat);
-      pLeg.position.set(pdX + lx, 0.38, pdZ);
+      const pLeg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.736, 0.76), greenSteelMat);
+      pLeg.position.set(pdX + lx, 0.368, pdZ);
       etecInsideGroup.add(pLeg);
     });
     const pLapBase = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.34), audFrameMat);
-    pLapBase.position.set(pdX - 0.35, 0.835, pdZ);
+    pLapBase.position.set(pdX - 0.35, 0.839, pdZ);
     const pLapTop = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.03), pcScreenMat);
-    pLapTop.position.set(pdX - 0.35, 0.98, pdZ + 0.16);
+    pLapTop.position.set(pdX - 0.35, 0.988, pdZ + 0.16);
     const pBook = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.24), cpsRedMat);
-    pBook.position.set(pdX + 0.48, 0.87, pdZ - 0.08);
+    pBook.position.set(pdX + 0.48, 0.874, pdZ - 0.08);
     const pChairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.07, 0.5), audBlueMat);
     pChairSeat.position.set(pdX, 0.46, pdZ - 0.62);
     const pChairBack = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.5, 0.07), audBlueMat);
@@ -5089,7 +5078,7 @@ function buildEtecInside() {
   buildPhotoRoom({ side: "west", bandIndex: 7, code: "REFEITÓRIO ETECAMP", subtitle: "Merenda Escolar (Seg–Sex)", customKind: "refeitorio" });
 
   // ===================== ALA DIREITA (LESTE — 8 SETORES!) =====================
-  buildPhotoRoom({ side: "east", bandIndex: 0, code: "SALA 3AI", subtitle: "Pão & Muzzonline" });
+  buildPhotoRoom({ side: "east", bandIndex: 0, code: "SALA 3AI", subtitle: "Milton, Pão, PDF & Muzz" });
   buildPhotoRoom({ side: "east", bandIndex: 1, code: "SALA 2AI", subtitle: "Ensino Médio + Info" });
   buildPhotoRoom({ side: "east", bandIndex: 2, code: "SALA 1AI", subtitle: "Félix • Missões PAC" });
   buildPhotoRoom({ side: "east", bandIndex: 3, code: "BANHEIROS F/M", subtitle: "Bebedouros & Pias", customKind: "open_restrooms" });
@@ -5493,27 +5482,43 @@ function buildEtecInside() {
   // ===================== TODOS OS NPCs DA ETECAMP NAS SUAS SALAS EXPANDIDAS =====================
   const npcSpecs = [
     {
-      id: "muzzonline",
-      name: "Muzzonline",
-      roleSub: "Sala 3AI • +Insanidade",
-      pos: new THREE.Vector3(8.5, 0, -33.2), // Sala 3AI (East Band 0)
-      yaw: -0.25,
-      skinColor: 0xf3d2b8,
-      shirtColor: 0x9ca3af,
-      pantsColor: 0x4b5563,
-      shoeColor: 0xdc2626,
-      hairStyle: "messy",
-      hairColor: 0x261c15,
-      redGlasses: true,
-      hoodie: true,
-      acne: true,
+      id: "milton",
+      name: "Presidente Milton",
+      roleSub: "Representante 3AI • Ordem dos Atômicos",
+      pos: new THREE.Vector3(13.9, 0, -33.6), // Mais para a direita na frente da Sala 3AI representando!
+      yaw: 0,
+      skinColor: 0x4b2c1a,  // Pele negra
+      eyeColor: 0x0f0d0c,   // Olhos escuros
+      shirtColor: 0x18181b,
+      pantsColor: 0x1d4ed8, // Calça jeans
+      shoeColor: 0x111827,  // Tênis Puma preto com faixa branca
+      hairStyle: "crespo",  // Cabelo crespo
+      hairColor: 0x111010,
+      etecShirt: true,
+      pumaShoes: true,
+    },
+    {
+      id: "pdf",
+      name: "PDF",
+      roleSub: "Sala 3AI • Doces & Desafio 5 Lutas",
+      pos: new THREE.Vector3(11.3, 0, -33.6), // Bem espaçado entre Pão e Presidente Milton!
+      yaw: 0,
+      skinColor: 0xdca580,
+      shirtColor: 0x111214, // Camisa preta
+      pantsColor: 0x4b5338, // Calça cargo
+      shoeColor: 0x111111,  // Sapato preto
+      hairStyle: "curly_middle_part", // Cabelo enrolado dividido ao meio na testa
+      hairColor: 0x1a1512,
+      smallMustache: true,
+      athleticBody: true,
+      cargoPants: true,
     },
     {
       id: "pao",
       name: "Pão",
       roleSub: "Sala 3AI • Missões",
-      pos: new THREE.Vector3(14.5, 0, -33.2), // Sala 3AI (East Band 0)
-      yaw: -0.15,
+      pos: new THREE.Vector3(8.8, 0, -33.6), // Bem espaçado ao lado do PDF!
+      yaw: 0,
       skinColor: 0x8d5524,
       shirtColor: 0x18181b,
       pantsColor: 0x1d4ed8,
@@ -5525,20 +5530,52 @@ function buildEtecInside() {
       smallMustache: true,
     },
     {
-      id: "pdf",
-      name: "PDF",
-      roleSub: "Sala 3AI • Desafio 5 Lutas",
-      pos: new THREE.Vector3(12.0, 0, -33.2), // Bem ao lado do Pão na Sala 3AI!
-      yaw: -0.2,
-      skinColor: 0xdca580,
-      shirtColor: 0x111214, // Camisa preta
-      pantsColor: 0x4b5338, // Calça cargo
-      shoeColor: 0x111111,  // Sapato preto
-      hairStyle: "curly_middle_part", // Cabelo enrolado dividido ao meio na testa
-      hairColor: 0x1a1512,
-      smallMustache: true,
-      athleticBody: true,
-      cargoPants: true,
+      id: "muzzonline",
+      name: "Muzzonline",
+      roleSub: "Sala 3AI • +Insanidade",
+      pos: new THREE.Vector3(17.9, 0, -30.0), // Do lado da janela (parede Leste da Sala 3AI)!
+      yaw: -Math.PI * 0.45,
+      skinColor: 0xf3d2b8,
+      shirtColor: 0x9ca3af,
+      pantsColor: 0x4b5563,
+      shoeColor: 0xdc2626,
+      hairStyle: "messy",
+      hairColor: 0x261c15,
+      redGlasses: true,
+      hoodie: true,
+      acne: true,
+    },
+    {
+      id: "capitao_patria",
+      name: "Capitão Pátria",
+      roleSub: "Sala 3AI • Compra Leite",
+      pos: new THREE.Vector3(5.4, 0, -31.4), // Do lado da porta da Sala 3AI (espaçado do LeBranco)!
+      yaw: Math.PI * 0.45,
+      skinColor: 0x9c6b49,  // Pele um pouquinho morena (menos que Milton)
+      eyeColor: 0x0f0d0c,   // Olhos escuros
+      shirtColor: 0x18181b,
+      pantsColor: 0x111214, // Calça preta
+      shoeColor: 0x111214,  // Sapato vermelho e preto
+      hairStyle: "curly_short", // Cabelo encaracolado
+      hairColor: 0x181412,
+      etecShirt: true,
+      roundBlackGlasses: true,
+      redBlackShoes: true,
+    },
+    {
+      id: "lebranco",
+      name: "LeBranco",
+      roleSub: "Sala 3AI • Basquete & Frank Ocean",
+      pos: new THREE.Vector3(5.4, 0, -28.6), // Do lado da porta da Sala 3AI (bem espaçado do Capitão Pátria)!
+      yaw: Math.PI * 0.45,
+      skinColor: 0xf5d6bd,  // Pele branca
+      eyeColor: 0x4b3621,
+      shirtColor: 0xf8fafc, // Camisa branca
+      pantsColor: 0x60a5fa, // Calça jeans clara
+      shoeColor: 0x111827,  // Tênis preto
+      hairStyle: "parted_blonde", // Cabelo marrom bem claro / quase loiro bem dividido
+      hairColor: 0xc29b61,
+      heightScale: 1.07,    // Um pouquinho mais alto que os outros!
     },
     {
       id: "felix",

@@ -120,6 +120,18 @@ const CROPS = {
     style: "wheat",
     plantable: true,
   },
+  batata: {
+    id: "batata",
+    name: "Batata",
+    emoji: "🥔",
+    seedCost: 14,
+    basePrice: 40,
+    growTime: 54,
+    color: 0xd4a373,
+    leafColor: 0x22c55e,
+    style: "potato",
+    plantable: true,
+  },
   ovo_caipira: {
     id: "ovo_caipira",
     name: "Ovo Caipira",
@@ -166,6 +178,18 @@ const CROPS = {
     color: 0xa16207,
     leafColor: 0x713f12,
     style: "animal",
+    plantable: false,
+  },
+  carne_vaca: {
+    id: "carne_vaca",
+    name: "Carne de Boi (Vaca)",
+    emoji: "🥩",
+    seedCost: 0,
+    basePrice: 215,
+    growTime: 0,
+    color: 0xb91c1c,
+    leafColor: 0xfecaca,
+    style: "meat",
     plantable: false,
   },
   pao: {
@@ -530,6 +554,7 @@ const SEED_KEYS = [
   "alface_dourado",
   "milho",
   "trigo",
+  "batata",
 ];
 const CROP_KEYS = Object.keys(CROPS);
 
@@ -701,6 +726,17 @@ const ANIMAL_TYPES = {
     breedCrop: "cenoura",
     actionText: "Recolher Trufa da Roça 🍄",
     names: ["Torresmo", "Bacon", "Pipo", "Roncador", "Gorducho", "Bolinha"],
+  },
+  bull: {
+    type: "bull",
+    label: "Boi de Corte",
+    emoji: "🐂",
+    cost: 620,
+    maxHp: 120,
+    productId: "carne_vaca",
+    breedCrop: "milho",
+    actionText: "Recolher Carne de Boi 🥩",
+    names: ["Nelore", "Bandido", "Picanha", "Touro", "Bruto", "Caramelo"],
   },
 };
 const ALL_TITLES = ["Estudante ETEC", "PAC", "Homem Guloso", "Airfryer", "Macho"];

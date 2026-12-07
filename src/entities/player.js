@@ -682,8 +682,71 @@ function createGenericHeldItemRig(isFirstPerson = false) {
   fatecCardGroup.rotation.x = isFirstPerson ? -0.2 : -0.35;
   fatecCardGroup.visible = false;
 
+  // 16. Bolo de Pote do PDF (potinho transparente com camadas de bolo, creme, chocolate e granulado!)
+  const pdfBoloPoteGroup = new THREE.Group();
+  const bpCup = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.115 * s, 0.092 * s, 0.2 * s, 14),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.38, roughness: 0.12 })
+  );
+  const bpLayer1 = new THREE.Mesh(new THREE.CylinderGeometry(0.093 * s, 0.085 * s, 0.048 * s, 12), new THREE.MeshStandardMaterial({ color: 0x4a2511, roughness: 0.8 }));
+  bpLayer1.position.y = -0.068 * s;
+  const bpLayer2 = new THREE.Mesh(new THREE.CylinderGeometry(0.099 * s, 0.093 * s, 0.046 * s, 12), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 }));
+  bpLayer2.position.y = -0.022 * s;
+  const bpLayer3 = new THREE.Mesh(new THREE.CylinderGeometry(0.104 * s, 0.099 * s, 0.046 * s, 12), new THREE.MeshStandardMaterial({ color: 0x3b1a0a, roughness: 0.6 }));
+  bpLayer3.position.y = 0.024 * s;
+  const bpTopCream = new THREE.Mesh(new THREE.CylinderGeometry(0.108 * s, 0.104 * s, 0.036 * s, 12), new THREE.MeshStandardMaterial({ color: 0x5c2a12, roughness: 0.35 }));
+  bpTopCream.position.y = 0.065 * s;
+  const bpBerry = new THREE.Mesh(new THREE.SphereGeometry(0.026 * s, 8, 8), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3 }));
+  bpBerry.position.y = 0.098 * s;
+  const bpLid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12 * s, 0.12 * s, 0.024 * s, 14),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.52, roughness: 0.1 })
+  );
+  bpLid.position.y = 0.108 * s;
+  pdfBoloPoteGroup.add(bpLayer1, bpLayer2, bpLayer3, bpTopCream, bpBerry, bpCup, bpLid);
+  pdfBoloPoteGroup.visible = false;
+
+  // 17. Pão de Mel do PDF (bolinho gordinho banhado no chocolate meio amargo com riscas de chocolate branco!)
+  const pdfPaoMelGroup = new THREE.Group();
+  const pmPaper = new THREE.Mesh(new THREE.CylinderGeometry(0.125 * s, 0.115 * s, 0.015 * s, 14), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.9 }));
+  pmPaper.position.y = -0.055 * s;
+  const pmBody = new THREE.Mesh(new THREE.CylinderGeometry(0.105 * s, 0.112 * s, 0.095 * s, 14), new THREE.MeshStandardMaterial({ color: 0x3b1c0b, roughness: 0.28, metalness: 0.08 }));
+  const pmDome = new THREE.Mesh(new THREE.SphereGeometry(0.105 * s, 12, 10), new THREE.MeshStandardMaterial({ color: 0x3b1c0b, roughness: 0.25, metalness: 0.08 }));
+  pmDome.scale.set(1, 0.42, 1);
+  pmDome.position.y = 0.044 * s;
+  const pmDrizzleMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.4 });
+  [-0.045, 0, 0.045].forEach((dz) => {
+    const dr = new THREE.Mesh(new THREE.BoxGeometry(0.145 * s, 0.012 * s, 0.014 * s), pmDrizzleMat);
+    dr.position.set(0, 0.084 * s, dz * s);
+    dr.rotation.y = 0.32;
+    pdfPaoMelGroup.add(dr);
+  });
+  pdfPaoMelGroup.add(pmPaper, pmBody, pmDome);
+  pdfPaoMelGroup.visible = false;
+
+  // 18. Brigadeiro do PDF (forminha plissada + bolinha brilhante de chocolate com granulados 3D!)
+  const pdfBrigadeiroGroup = new THREE.Group();
+  const brCup = new THREE.Mesh(new THREE.CylinderGeometry(0.095 * s, 0.068 * s, 0.065 * s, 12), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 }));
+  brCup.position.y = -0.032 * s;
+  const brBall = new THREE.Mesh(new THREE.SphereGeometry(0.082 * s, 12, 10), new THREE.MeshStandardMaterial({ color: 0x2b1307, roughness: 0.28 }));
+  brBall.position.y = 0.03 * s;
+  const brSprinkleMat = new THREE.MeshStandardMaterial({ color: 0x5c2d12, roughness: 0.5 });
+  [
+    [0.055, 0.065, 0.03], [-0.052, 0.072, 0.025], [0.02, 0.095, -0.04],
+    [-0.025, 0.102, 0.02], [0.062, 0.045, -0.045], [-0.058, 0.05, -0.04],
+    [0.0, 0.108, 0.0], [0.032, 0.082, 0.052], [-0.038, 0.085, -0.035],
+  ].forEach(([gx, gy, gz]) => {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.018 * s, 0.01 * s, 0.01 * s), brSprinkleMat);
+    sp.position.set(gx * s, gy * s, gz * s);
+    sp.rotation.set(gx * 8, gy * 9, gz * 7);
+    pdfBrigadeiroGroup.add(sp);
+  });
+  pdfBrigadeiroGroup.add(brCup, brBall);
+  pdfBrigadeiroGroup.visible = false;
+
   root.add(
     bucketGroup, shearsGroup, flaskGroup, jarGroup, pouchGroup, extinguisherGroup, fatecCardGroup,
+    pdfBoloPoteGroup, pdfPaoMelGroup, pdfBrigadeiroGroup,
     leafyGroup, tomatoGroup, strawberryGroup, carrotGroup, cornGroup, wheatGroup,
     eggGroup, dishGroup, cheeseGroup, fishGroup, skewerGroup, churrascoGroup,
     woolGroup, truffleGroup, oldBootGroup, armorHoldGroup, phoneGroup,
@@ -692,6 +755,7 @@ function createGenericHeldItemRig(isFirstPerson = false) {
   );
   root.userData = {
     bucketGroup, bMilk, shearsGroup, flaskGroup, flaskLiquidMat, jarGroup, pouchGroup, pouchTagMat, extinguisherGroup, fatecCardGroup,
+    pdfBoloPoteGroup, pdfPaoMelGroup, pdfBrigadeiroGroup,
     leafyGroup, tomatoGroup, strawberryGroup, roundGroup, carrotGroup, cornGroup, wheatGroup,
     eggGroup, dishGroup, cheeseGroup, fishGroup, skewerGroup, churrascoGroup,
     woolGroup, truffleGroup, oldBootGroup, armorHoldGroup, phoneGroup,
@@ -707,6 +771,7 @@ function updateGenericHeldItemRig(rig, itemDef) {
   const u = rig.userData;
   [
     u.bucketGroup, u.shearsGroup, u.flaskGroup, u.jarGroup, u.pouchGroup, u.extinguisherGroup, u.fatecCardGroup,
+    u.pdfBoloPoteGroup, u.pdfPaoMelGroup, u.pdfBrigadeiroGroup,
     u.leafyGroup, u.tomatoGroup, u.strawberryGroup, u.carrotGroup, u.cornGroup, u.wheatGroup,
     u.eggGroup, u.dishGroup, u.cheeseGroup, u.fishGroup, u.skewerGroup, u.churrascoGroup,
     u.woolGroup, u.truffleGroup, u.oldBootGroup, u.armorHoldGroup, u.phoneGroup,
@@ -732,6 +797,12 @@ function updateGenericHeldItemRig(rig, itemDef) {
     u.flaskLiquidMat.emissive.setHex(isSuper ? 0xeab308 : 0x16a34a);
   } else if (itemDef.id === "vaselina") {
     u.jarGroup.visible = true;
+  } else if (itemDef.id === "pdf_bolo_pote") {
+    if (u.pdfBoloPoteGroup) u.pdfBoloPoteGroup.visible = true;
+  } else if (itemDef.id === "pdf_pao_mel") {
+    if (u.pdfPaoMelGroup) u.pdfPaoMelGroup.visible = true;
+  } else if (itemDef.id === "pdf_brigadeiro") {
+    if (u.pdfBrigadeiroGroup) u.pdfBrigadeiroGroup.visible = true;
   } else if (itemDef.id === "celular") {
     u.phoneGroup.visible = true;
   } else if (itemDef.id === "escopeta") {
@@ -768,7 +839,8 @@ function updateGenericHeldItemRig(rig, itemDef) {
     else if (itemDef.id === "queijo_mineiro") u.cheeseGroup.visible = true;
     else if (itemDef.id === "tilapia" || itemDef.id === "pacu" || itemDef.id === "peixe_dourado") u.fishGroup.visible = true;
     else if (itemDef.id === "espetinho_macho") u.skewerGroup.visible = true;
-    else if (itemDef.id === "churrasco_macho") u.churrascoGroup.visible = true;
+    else if (itemDef.id === "churrasco_macho" || itemDef.id === "carne_vaca") u.churrascoGroup.visible = true;
+    else if (itemDef.id === "batata") u.truffleGroup.visible = true;
     else if (itemDef.id === "la_ovelha") u.woolGroup.visible = true;
     else if (itemDef.id === "trufa_porco") u.truffleGroup.visible = true;
     else if (itemDef.id === "bota_velha") u.oldBootGroup.visible = true;

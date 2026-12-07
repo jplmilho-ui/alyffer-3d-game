@@ -110,6 +110,23 @@ function updateMinimap(dt, force = false) {
     maxZ = 64;
   } else if (loc === "room") {
     minX = -11; maxX = 11; minZ = -9; maxZ = 9;
+  } else if (loc === "mcdonalds_inside") {
+    drawRect(0, 0, 16, 14, "#3f3f46");
+    drawRect(0.5, -3.5, 11.8, 1.1, "#dc2626");
+    if (typeof MCDONALDS_COUNTER_POS !== "undefined") drawDot(MCDONALDS_COUNTER_POS.x, MCDONALDS_COUNTER_POS.z, 3.6, "#facc15", "#dc2626");
+    if (typeof MCDONALDS_EXIT_POS !== "undefined") drawDot(MCDONALDS_EXIT_POS.x, MCDONALDS_EXIT_POS.z, 3.5, "#4ade80");
+  } else if (loc === "jundiai") {
+    drawRect(-34.6, 0, 58, 76, "#78716c");
+    drawRect(-0.6, 0, 10, 84, "#334155"); // Av. União dos Ferroviários
+    drawRect(13.65, 0, 10.3, 48, "#94a3b8"); // Plataforma 1
+    drawRect(22.5, 0, 6.5, 84, "#44403c"); // Via férrea
+    drawRect(-46.5, -1.5, 13, 15.8, "#dc2626"); // McDonald's Vila Arens
+    if (typeof JUNDIAI_TRAIN_BACK_POS !== "undefined") drawDot(JUNDIAI_TRAIN_BACK_POS.x, JUNDIAI_TRAIN_BACK_POS.z, 3.8, "#ef4444", "#ffffff");
+    if (typeof JUNDIAI_MCDONALDS_POS !== "undefined") drawDot(JUNDIAI_MCDONALDS_POS.x, JUNDIAI_MCDONALDS_POS.z, 3.8, "#facc15", "#dc2626");
+    if (typeof JUNDIAI_GRAPE_STALL_POS !== "undefined") drawDot(JUNDIAI_GRAPE_STALL_POS.x, JUNDIAI_GRAPE_STALL_POS.z, 3.2, "#a855f7");
+    if (typeof JUNDIAI_CAFE_POS !== "undefined") drawDot(JUNDIAI_CAFE_POS.x, JUNDIAI_CAFE_POS.z, 3.2, "#f59e0b");
+  } else if (loc === "monark_house") {
+    minX = -7; maxX = 7; minZ = -5.5; maxZ = 5.5;
   } else if (loc === "basement") {
     minX = -11.5; maxX = 11.5; minZ = -9.5; maxZ = 9.5;
   } else if (loc === "terminal") {
@@ -120,6 +137,10 @@ function updateMinimap(dt, force = false) {
     minX = -21; maxX = 21; minZ = -37; maxZ = 67;
   } else if (loc === "pvp_arena") {
     minX = -38; maxX = 38; minZ = -38; maxZ = 38;
+  } else if (loc === "jundiai") {
+    minX = -68; maxX = 30; minZ = -44; maxZ = 44;
+  } else if (loc === "mcdonalds_inside") {
+    minX = -8.5; maxX = 8.5; minZ = -7.5; maxZ = 7.5;
   }
 
   const pad = 8;
@@ -249,6 +270,13 @@ function updateMinimap(dt, force = false) {
     if (typeof luciaEntity !== "undefined" && luciaEntity && luciaEntity.mesh.visible) {
       drawDot(luciaEntity.mesh.position.x, luciaEntity.mesh.position.z, 3.0, "#dc2626", "#fef08a");
     }
+  } else if (loc === "monark_house") {
+    drawRect(0, 0, 13, 10, "#44372d");
+    drawRect(0, 0.95, 4.1, 1.35, "#334155");
+    drawRect(0, -4.25, 4.2, 0.85, "#1e293b");
+    if (typeof MONARK_POS !== "undefined") drawDot(MONARK_POS.x, MONARK_POS.z, 3.4, "#facc15", "#ffffff");
+    if (typeof MAUHE_POS !== "undefined") drawDot(MAUHE_POS.x, MAUHE_POS.z, 3.4, "#38bdf8", "#ffffff");
+    if (typeof MONARK_HOUSE_EXIT_POS !== "undefined") drawDot(MONARK_HOUSE_EXIT_POS.x, MONARK_HOUSE_EXIT_POS.z, 3.5, "#4ade80");
   } else if (loc === "room") {
     drawRect(0, 0, 20, 16, "#44372d");
     drawDot(BED_POS.x, BED_POS.z, 3.5, "#60a5fa");
@@ -555,7 +583,7 @@ function executeGameCommand(rawStr) {
       return;
     }
     if (cmd === "tp" && arg1) {
-      const knownLocs = new Set(["yard", "sitio", "fazenda", "lago", "jessy", "terminal", "etec", "etec_inside", "escola", "room", "casa", "basement", "porao", "pvp", "arena", "pvp_arena"]);
+      const knownLocs = new Set(["yard", "sitio", "fazenda", "lago", "jessy", "terminal", "etec", "etec_inside", "escola", "room", "casa", "basement", "porao", "pvp", "arena", "pvp_arena", "monark", "mauhe", "monark_house", "jundiai", "mcdonalds", "mc", "mcdonalds_inside"]);
       const a1Low = arg1.toLowerCase();
       if (!knownLocs.has(a1Low) && typeof findOnlinePlayerByName === "function") {
         const target = findOnlinePlayerByName(arg1);
@@ -777,6 +805,9 @@ function executeGameCommand(rawStr) {
     else if (loc === "room" || loc === "casa") switchLocation("room", 0, 5.5, Math.PI, 0, 0.5, 13.5);
     else if (loc === "basement" || loc === "porao") switchLocation("basement", 0, 5.5, Math.PI, 0, 0.45, 14.5);
     else if (loc === "pvp" || loc === "arena" || loc === "pvp_arena") switchLocation("pvp_arena", 0, 15, Math.PI, 0, 0.45, 15.0);
+    else if (loc === "monark" || loc === "mauhe" || loc === "monark_house") switchLocation("monark_house", 0, 3.6, Math.PI, 0, 0.38, 8.8);
+    else if (loc === "jundiai") takeTrainToJundiai();
+    else if (loc === "mcdonalds" || loc === "mc" || loc === "mcdonalds_inside") switchLocation("mcdonalds_inside", 0, 5.2, Math.PI, 0, 0.36, 9.5);
     else {
       sfx.play("error");
       return;

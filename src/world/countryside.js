@@ -976,6 +976,55 @@ function buildCountrysideEnvironment() {
 
   jessyGroup.add(jBodyRoot);
 
+  // Sabonete na mão direita do Jessy + espuma/bolhas subindo + respingos de água + patinho de borracha!
+  const jSoap = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.07, 0.09),
+    new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.35 })
+  );
+  jSoap.position.set(0, -0.78, 0.06);
+  jRArm.add(jSoap);
+
+  const jBubbleMat = new THREE.MeshStandardMaterial({ color: 0xf0f9ff, transparent: true, opacity: 0.78, roughness: 0.12 });
+  const jBubbles = [];
+  for (let b = 0; b < 8; b++) {
+    const rad = 0.055 + (b % 3) * 0.025;
+    const bub = new THREE.Mesh(new THREE.SphereGeometry(rad, 8, 8), jBubbleMat);
+    const ang = (b / 8) * Math.PI * 2;
+    bub.userData = {
+      ang,
+      dist: 0.28 + (b % 3) * 0.14,
+      phase: b * 0.78,
+      baseY: 1.85 + (b % 2) * 0.35,
+    };
+    jessyGroup.add(bub);
+    jBubbles.push(bub);
+  }
+
+  const jSplashMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.85 });
+  const jSplashes = [];
+  for (let sp = 0; sp < 6; sp++) {
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), jSplashMat);
+    drop.userData = {
+      ang: (sp / 6) * Math.PI * 2 + 0.3,
+      phase: sp * 0.52,
+    };
+    jessyGroup.add(drop);
+    jSplashes.push(drop);
+  }
+
+  // Patinho de borracha amarelo boiando ao lado do Jessy no lago!
+  const jDuck = new THREE.Group();
+  const duckYellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+  const duckOrange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 });
+  const dBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.3), duckYellow);
+  const dHead = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), duckYellow);
+  dHead.position.set(0, 0.14, 0.1);
+  const dBeak = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.08), duckOrange);
+  dBeak.position.set(0, 0.12, 0.2);
+  jDuck.add(dBody, dHead, dBeak);
+  jDuck.position.set(0.88, LAKE_MAX_DEPTH + LAKE_WATER_Y + 0.06, 0.55);
+  jessyGroup.add(jDuck);
+
   // Ondinhas animadas na água em volta do Jessy tomando banho!
   const jRippleMat1 = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
   const jRippleMat2 = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
@@ -993,9 +1042,14 @@ function buildCountrysideEnvironment() {
   // Sem bloqueio no lago — agora o jogador pode entrar e nadar/andar na parte funda junto com o Jessy (cuidado com o Jacaré!)
   jessyEntity = {
     mesh: jessyGroup,
+    bodyRoot: jBodyRoot,
     headGroup: jHeadGroup,
     lArm: jLArm,
     rArm: jRArm,
+    bubbles: jBubbles,
+    splashes: jSplashes,
+    duck: jDuck,
+    waterLocalY: LAKE_MAX_DEPTH + LAKE_WATER_Y,
     ripple1: jRipple1,
     ripple2: jRipple2,
     worldPos: new THREE.Vector3(LAKE_CENTER_X - 1.9, -LAKE_MAX_DEPTH, LAKE_CENTER_Z + 1.5),
@@ -2935,11 +2989,84 @@ function buildCountrysideEnvironment() {
     barkCd: 0,
   };
 
+  // Textura procedural realista de Onça Pintada (pelagem dourada-ocre com rosetas pretas e miolo âmbar)
+  function createJaguarFurTexture() {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext("2d");
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, "#d98d1f");
+    grad.addColorStop(0.5, "#e6a432");
+    grad.addColorStop(1, "#cf8118");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Granulação sutil de pelos
+    let s = 4219;
+    const rnd = () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+    for (let i = 0; i < 650; i++) {
+      ctx.fillStyle = rnd() > 0.5 ? "rgba(120,62,12,0.14)" : "rgba(255,228,158,0.16)";
+      ctx.fillRect(rnd() * 256, rnd() * 256, 4 + rnd() * 6, 1.5);
+    }
+
+    // Rosetas típicas da Onça-Pintada (anel quebrado escuro + centro âmbar + pontinho)
+    const rosettes = [
+      [34, 36, 15], [96, 28, 17], [164, 42, 16], [224, 34, 14],
+      [62, 92, 18], [134, 88, 16], [202, 96, 17], [18, 110, 13],
+      [42, 156, 16], [108, 150, 18], [174, 162, 15], [234, 148, 14],
+      [76, 214, 17], [146, 218, 16], [212, 214, 17], [22, 224, 14],
+    ];
+    rosettes.forEach(([rx, ry, r]) => {
+      // Centro levemente mais escuro que a pelagem
+      ctx.fillStyle = "#b56912";
+      ctx.beginPath();
+      ctx.arc(rx, ry, r * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Anel de manchas escuras formando a roseta
+      ctx.fillStyle = "#1f1006";
+      const petals = 5 + Math.floor(rnd() * 2);
+      for (let p = 0; p < petals; p++) {
+        const ang = (p / petals) * Math.PI * 2 + rnd() * 0.35;
+        const px = rx + Math.cos(ang) * r * 0.68;
+        const py = ry + Math.sin(ang) * r * 0.68;
+        ctx.beginPath();
+        ctx.ellipse(px, py, r * 0.36, r * 0.24, ang + Math.PI / 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Pintinha central típica da onça-pintada
+      ctx.beginPath();
+      ctx.arc(rx + (rnd() - 0.5) * 4, ry + (rnd() - 0.5) * 4, r * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Pintas sólidas menores entre as rosetas
+    ctx.fillStyle = "#241207";
+    for (let i = 0; i < 26; i++) {
+      ctx.beginPath();
+      ctx.ellipse(rnd() * 256, rnd() * 256, 3.5 + rnd() * 3.5, 2.5 + rnd() * 2.5, rnd() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1.35, 1.35);
+    return tex;
+  }
+
+  const jagFurTex = createJaguarFurTexture();
+  if (typeof window !== "undefined") window._jaguarFurTexture = jagFurTex;
+
   // Onça Pintada 3D (Evento aleatório no quintal — Alyffer luta com a Enxada!)
   const jagGroup = new THREE.Group();
-  const jagFurMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.72 });
-  const jagSpotMat = new THREE.MeshStandardMaterial({ color: 0x291509, roughness: 0.85 });
-  const jagBellyMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 });
+  const jagFurMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: jagFurTex, roughness: 0.76 });
+  const jagSpotMat = new THREE.MeshStandardMaterial({ color: 0x241207, roughness: 0.88 });
+  const jagBellyMat = new THREE.MeshStandardMaterial({ color: 0xf7e6c4, roughness: 0.84 });
   const jagEyeMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
   const jagBody = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.66, 1.65), jagFurMat);
@@ -3022,19 +3149,28 @@ function buildCountrysideEnvironment() {
     tagMesh: null,
   };
 
-  // Onça Domada do Alyffer (com coleira verde/dourada — defende a fazenda e os animais!)
+  // Onça Domada do Alyffer (material clonado para nunca herdar flash emissivo da onça selvagem!)
   const tamedJag = jagGroup.clone();
+  const tamedJagFurMat = jagFurMat.clone();
+  const tamedJagEyeMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
   const tamedJagLegs = [];
   let tamedJagTail = null;
+  tamedJag.traverse((ch) => {
+    if (ch.isMesh) {
+      if (ch.material === jagFurMat) ch.material = tamedJagFurMat;
+      else if (ch.material === jagEyeMat) ch.material = tamedJagEyeMat;
+    }
+  });
   tamedJag.children.forEach((ch) => {
     if (ch.userData && ch.userData.isJagLeg) tamedJagLegs.push(ch);
     if (ch.userData && ch.userData.isJagTail) tamedJagTail = ch;
   });
   const collar = new THREE.Mesh(
-    new THREE.TorusGeometry(0.32, 0.06, 8, 16),
-    new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.4 })
+    new THREE.TorusGeometry(0.27, 0.048, 8, 16),
+    new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.55 })
   );
-  collar.position.set(0, 1.05, 0.72);
+  collar.position.set(0, 0.98, 0.74);
+  collar.rotation.x = 0.35;
   tamedJag.add(collar);
 
   // Sela de couro, cinta, estribos e rédeas na Onça Domada para o Alyffer sentar firme!

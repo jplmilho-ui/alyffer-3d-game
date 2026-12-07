@@ -847,25 +847,27 @@ function buildTerminalAndStation() {
   tactile.position.set(21.1, 0.98, -1.0);
   terminalGroup.add(tactile);
 
-  // ===================== COBERTURA PLATAFORMA 1 (BOTUJURU) — TERMINA EM z=-11.6 P/ PASSARELA LIMPA! =====================
-  const stSoffit = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.14, 27.2), underRoofMat);
-  stSoffit.position.set(16.0, 7.35, 2.0);
-  const stRoof = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.24, 27.6), roofTopCorrugMat);
-  stRoof.position.set(16.0, 7.72, 2.0);
+  // ===================== COBERTURA PLATAFORMA 1 (BOTUJURU) — TERMINA EM z=+4.8 ANTES DA ESCADA SUL! =====================
+  const stSoffit = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.14, 20.2), underRoofMat);
+  stSoffit.position.set(16.0, 7.35, -5.5);
+  const stRoof = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.24, 20.6), roofTopCorrugMat);
+  stRoof.position.set(16.0, 7.72, -5.5);
   stRoof.castShadow = true;
-  const stFasciaW = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 27.7), roofMat);
-  stFasciaW.position.set(11.16, 7.58, 2.0);
-  const stFasciaE = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 27.7), roofMat);
-  stFasciaE.position.set(20.84, 7.58, 2.0);
+  const stFasciaW = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 20.7), roofMat);
+  stFasciaW.position.set(11.16, 7.58, -5.5);
+  const stFasciaE = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 20.7), roofMat);
+  stFasciaE.position.set(20.84, 7.58, -5.5);
   terminalGroup.add(stSoffit, stRoof, stFasciaW, stFasciaE);
+  // Hitbox sólida e subível do teto da Plataforma 1 (termina limpa em z=+4.8, zero conflito com a escada!)
+  addObstacleBox(16.0, -5.5, 9.6, 20.6, terminalObstacles, { minY: 7.22, maxY: 7.9, standableTopY: 7.86, hitHeight: 7.9 });
 
-  [-8.0, -1.0, 6.0, 13.0].forEach((lz) => {
+  [-13.0, -7.5, -2.0, 2.8].forEach((lz) => {
     const sLed = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 3.2), ledStripMat);
     sLed.position.set(16.0, 7.25, lz);
     terminalGroup.add(sLed);
   });
 
-  [-10.2, -2.5, 5.2, 13.0].forEach((pz) => {
+  [-14.2, -8.2, -2.2, 3.8].forEach((pz) => {
     const pBase = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.35, 0.54), concreteMat);
     pBase.position.set(11.0, 1.12, pz);
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 6.35, 0.28), steelMat);
@@ -919,25 +921,27 @@ function buildTerminalAndStation() {
     addObstacleBox(36.9, -24.1, 9.6, 0.7, terminalObstacles, { hitHeight: 6.5 });
     addObstacleBox(36.9, 22.1, 9.6, 0.7, terminalObstacles, { hitHeight: 6.5 });
 
-    // Cobertura sólida espelhada da Plataforma 2 (z = -11.6..+15.6, altura 7.35..7.72!)
-    const p2Soffit = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.14, 27.2), underRoofMat);
-    p2Soffit.position.set(36.9, 7.35, 2.0);
-    const p2Roof = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.24, 27.6), roofTopCorrugMat);
-    p2Roof.position.set(36.9, 7.72, 2.0);
+    // Cobertura sólida espelhada da Plataforma 2 (termina em z=+4.8 antes da escada Sul!)
+    const p2Soffit = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.14, 20.2), underRoofMat);
+    p2Soffit.position.set(36.9, 7.35, -5.5);
+    const p2Roof = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.24, 20.6), roofTopCorrugMat);
+    p2Roof.position.set(36.9, 7.72, -5.5);
     p2Roof.castShadow = true;
-    const p2FasciaW = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 27.7), roofMat);
-    p2FasciaW.position.set(32.56, 7.58, 2.0);
-    const p2FasciaE = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 27.7), roofMat);
-    p2FasciaE.position.set(41.24, 7.58, 2.0);
+    const p2FasciaW = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 20.7), roofMat);
+    p2FasciaW.position.set(32.56, 7.58, -5.5);
+    const p2FasciaE = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 20.7), roofMat);
+    p2FasciaE.position.set(41.24, 7.58, -5.5);
     terminalGroup.add(p2Soffit, p2Roof, p2FasciaW, p2FasciaE);
+    // Hitbox sólida e subível do teto da Plataforma 2
+    addObstacleBox(36.9, -5.5, 8.6, 20.6, terminalObstacles, { minY: 7.22, maxY: 7.9, standableTopY: 7.86, hitHeight: 7.9 });
 
-    [-8.0, -1.0, 6.0, 13.0].forEach((lz) => {
+    [-13.0, -7.5, -2.0, 2.8].forEach((lz) => {
       const sLed = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 3.2), ledStripMat);
       sLed.position.set(36.9, 7.25, lz);
       terminalGroup.add(sLed);
     });
 
-    [-10.2, -2.5, 5.2, 13.0].forEach((pz) => {
+    [-14.2, -8.2, -2.2, 3.8].forEach((pz) => {
       const pBase = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.35, 0.54), concreteMat);
       pBase.position.set(40.4, 1.12, pz);
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 6.35, 0.28), steelMat);
@@ -984,22 +988,22 @@ function buildTerminalAndStation() {
     });
   }
 
-  // ===================== PASSARELA ELEVADA 100% CAMINHÁVEL + ESCADAS & TELHADO SIMÉTRICO (SEM PLACAS!) =====================
+  // ===================== PASSARELA ELEVADA INTEIRA MOVIDA PARA O LADO SUL (+Z) + TELHADO COM HITBOX! =====================
   {
     const basePlatY = 0.95;
     const overTopY = 5.45;
-    const stairZ0 = -6.4;
-    const stairZ1 = -14.4;
+    const stairZ0 = 5.3;  // Base da escada (Norte -> sobe sentido Sul +Z)
+    const stairZ1 = 13.3; // Topo da escada encaixado na passarela Sul
     const stSteps = 18;
-    const stRun = stairZ0 - stairZ1; // 8.0m
+    const stRun = stairZ1 - stairZ0; // 8.0m
     const stRise = overTopY - basePlatY; // 4.50m
     const stAng = Math.atan2(stRise, stRun);
     const stHyp = Math.hypot(stRun, stRise);
-    const overCz = -15.9; // z = -17.4..-14.4 (3.0m largura!)
+    const overCz = 14.8; // z = +13.3..+16.3 (3.0m largura — no lado oposto Sul da estação!)
 
     const buildStationOverpassStair = (cx) => {
       for (let i = 0; i < stSteps; i++) {
-        const sz = stairZ0 - (i + 0.5) * (stRun / stSteps);
+        const sz = stairZ0 + (i + 0.5) * (stRun / stSteps);
         const sy = basePlatY + (i + 0.5) * (stRise / stSteps);
         const step = new THREE.Mesh(new THREE.BoxGeometry(3.1, stRise / stSteps + 0.14, stRun / stSteps + 0.08), concreteMat);
         step.position.set(cx, sy, sz);
@@ -1010,45 +1014,44 @@ function buildTerminalAndStation() {
       [cx - 1.56, cx + 1.56].forEach((rx) => {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, stHyp + 0.2), blueTrimMat);
         rail.position.set(rx, (basePlatY + overTopY) * 0.5 + 1.02, (stairZ0 + stairZ1) * 0.5);
-        rail.rotation.x = stAng;
+        rail.rotation.x = -stAng;
         const midR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, stHyp + 0.2), steelMat);
         midR.position.set(rx, (basePlatY + overTopY) * 0.5 + 0.55, (stairZ0 + stairZ1) * 0.5);
-        midR.rotation.x = stAng;
+        midR.rotation.x = -stAng;
         terminalGroup.add(rail, midR);
         for (let k = 0; k <= 6; k++) {
           const t = k / 6;
           const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.05, 0.08), steelMat);
-          post.position.set(rx, basePlatY + t * stRise + 0.52, stairZ0 - t * stRun);
+          post.position.set(rx, basePlatY + t * stRise + 0.52, stairZ0 + t * stRun);
           terminalGroup.add(post);
         }
         addObstacleBox(rx, (stairZ0 + stairZ1) * 0.5, 0.34, stRun + 0.2, terminalObstacles, { minY: 1.4, hitHeight: 8.5 });
       });
       const sup = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 0.35), steelMat);
-      sup.position.set(cx, basePlatY + 1.1, -11.4);
+      sup.position.set(cx, basePlatY + 1.1, 10.3);
       terminalGroup.add(sup);
-      addObstacleBox(cx, -11.4, 2.6, 0.4, terminalObstacles, { maxY: 2.2, hitHeight: 2.2 });
+      addObstacleBox(cx, 10.3, 2.6, 0.4, terminalObstacles, { maxY: 2.2, hitHeight: 2.2 });
     };
 
-    // Escadas Oeste (Plataforma 1) e Leste (Plataforma 2) — limpas sem placas de passarela!
     buildStationOverpassStair(18.0);
     buildStationOverpassStair(35.8);
 
-    // Tabuleiro principal da Passarela Elevada (x = 16.4..37.4, z = -17.4..-14.4, topo = 5.45)
+    // Tabuleiro principal da Passarela Elevada no lado Sul (x = 16.4..37.4, z = 13.3..16.3, topo = 5.45)
     const overDeck = new THREE.Mesh(new THREE.BoxGeometry(21.0, 0.34, 3.0), concreteMat);
     overDeck.position.set(26.9, overTopY - 0.17, overCz);
     overDeck.castShadow = true;
     overDeck.receiveShadow = true;
     terminalGroup.add(overDeck);
 
-    // Guarda-corpos de vidro + barra azul contínuos
-    const rGlassN = new THREE.Mesh(new THREE.BoxGeometry(20.8, 1.15, 0.08), glassClearMat);
-    rGlassN.position.set(26.9, overTopY + 0.58, -17.36);
-    const rTopN = new THREE.Mesh(new THREE.BoxGeometry(21.0, 0.12, 0.14), blueTrimMat);
-    rTopN.position.set(26.9, overTopY + 1.18, -17.36);
-    const rGlassS = new THREE.Mesh(new THREE.BoxGeometry(14.5, 1.15, 0.08), glassClearMat);
-    rGlassS.position.set(26.9, overTopY + 0.58, -14.44);
-    const rTopS = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.12, 0.14), blueTrimMat);
-    rTopS.position.set(26.9, overTopY + 1.18, -14.44);
+    // Guarda-corpos de vidro + barra azul (Sul fechado, Norte aberto nos topos das escadas!)
+    const rGlassS = new THREE.Mesh(new THREE.BoxGeometry(20.8, 1.15, 0.08), glassClearMat);
+    rGlassS.position.set(26.9, overTopY + 0.58, 16.26);
+    const rTopS = new THREE.Mesh(new THREE.BoxGeometry(21.0, 0.12, 0.14), blueTrimMat);
+    rTopS.position.set(26.9, overTopY + 1.18, 16.26);
+    const rGlassN = new THREE.Mesh(new THREE.BoxGeometry(14.5, 1.15, 0.08), glassClearMat);
+    rGlassN.position.set(26.9, overTopY + 0.58, 13.34);
+    const rTopN = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.12, 0.14), blueTrimMat);
+    rTopN.position.set(26.9, overTopY + 1.18, 13.34);
     const rEndW = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, 2.95), glassClearMat);
     rEndW.position.set(16.44, overTopY + 0.58, overCz);
     const rTopW = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 3.0), blueTrimMat);
@@ -1059,11 +1062,10 @@ function buildTerminalAndStation() {
     rTopE.position.set(37.36, overTopY + 1.18, overCz);
     terminalGroup.add(rGlassN, rTopN, rGlassS, rTopS, rEndW, rTopW, rEndE, rTopE);
 
-    // Pilares inferiores de sustentação do tabuleiro (do piso da plataforma 0.95 até sob o deck 5.28 — fora dos trilhos!)
     const underH = overTopY - 0.34 - basePlatY;
     [
-      [16.55, -17.25], [21.15, -17.25], [21.15, -14.55],
-      [32.65, -17.25], [32.65, -14.55], [37.25, -17.25],
+      [16.55, 16.15], [21.15, 16.15], [21.15, 13.45],
+      [32.65, 16.15], [32.65, 13.45], [37.25, 16.15],
     ].forEach(([px, pz]) => {
       const underCol = new THREE.Mesh(new THREE.BoxGeometry(0.28, underH, 0.28), steelMat);
       underCol.position.set(px, basePlatY + underH * 0.5, pz);
@@ -1071,16 +1073,15 @@ function buildTerminalAndStation() {
       terminalGroup.add(underCol);
     });
 
-    // === TELHADO SIMÉTRICO DA PASSARELA (ALTO 3.55m, COM FORRO, TESTEIRA AZUL & COLUNAS SIMÉTRICAS; OCULTA EM 3ª PESSOA AO ATRAVESSAR!) ===
+    // === TELHADO SIMÉTRICO DA PASSARELA SUL COM HITBOX SÓLIDA ===
     termOverpassRoofGroup = new THREE.Group();
-    const roofClearH = 3.55; // Altura livre confortável (topo do piso 5.45 -> forro 9.00!)
+    const roofClearH = 3.55;
     const roofY = overTopY + roofClearH;
     const oSoffit = new THREE.Mesh(new THREE.BoxGeometry(21.2, 0.12, 3.2), underRoofMat);
     oSoffit.position.set(26.9, roofY, overCz);
     const oTop = new THREE.Mesh(new THREE.BoxGeometry(21.6, 0.2, 3.5), roofTopCorrugMat);
     oTop.position.set(26.9, roofY + 0.22, overCz);
     oTop.castShadow = true;
-    // 4 testeiras azuis contornando a cobertura (mesmo estilo da estação!)
     const oFasN = new THREE.Mesh(new THREE.BoxGeometry(21.7, 0.38, 0.14), roofMat);
     oFasN.position.set(26.9, roofY + 0.14, overCz - 1.72);
     const oFasS = new THREE.Mesh(new THREE.BoxGeometry(21.7, 0.38, 0.14), roofMat);
@@ -1091,31 +1092,28 @@ function buildTerminalAndStation() {
     oFasE.position.set(37.72, roofY + 0.14, overCz);
     termOverpassRoofGroup.add(oSoffit, oTop, oFasN, oFasS, oFasW, oFasE);
 
-    // Montantes superiores simétricos apoiando o telhado sobre o deck da passarela (Norte e Sul espelhados!)
     [16.55, 21.15, 26.9, 32.65, 37.25].forEach((px) => {
-      [-17.32, -14.48].forEach((pz) => {
-        // Nos topos das escadas (x=18.0 e 35.8) os montantes ficam só nos cantos 16.55/21.15/32.65/37.25 — zero bloqueio na escada!
+      [13.38, 16.22].forEach((pz) => {
         const rPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, roofClearH, 0.14), steelMat);
         rPost.position.set(px, overTopY + roofClearH * 0.5, pz);
         rPost.castShadow = true;
         termOverpassRoofGroup.add(rPost);
       });
-      // Viga transversal ligando montante Norte ao montante Sul
       const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 3.0), steelMat);
       crossBeam.position.set(px, roofY - 0.1, overCz);
       termOverpassRoofGroup.add(crossBeam);
     });
-    // Luminárias LED ao longo do teto da passarela
     [19.5, 26.9, 34.3].forEach((lx) => {
       const oLed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.24), ledStripMat);
       oLed.position.set(lx, roofY - 0.08, overCz);
       termOverpassRoofGroup.add(oLed);
     });
     terminalGroup.add(termOverpassRoofGroup);
+    addObstacleBox(26.9, overCz, 21.6, 3.5, terminalObstacles, { minY: roofY - 0.1, maxY: roofY + 0.4, standableTopY: roofY + 0.33, hitHeight: roofY + 0.4 });
 
-    // Hitboxes sólidas das grades da Passarela Elevada
-    addObstacleBox(26.9, -17.75, 21.8, 0.75, terminalObstacles, { minY: 4.2, hitHeight: 9.0 });
-    addObstacleBox(26.9, -14.08, 14.5, 0.72, terminalObstacles, { minY: 4.2, hitHeight: 9.0 });
+    // Hitboxes sólidas das grades da Passarela Sul
+    addObstacleBox(26.9, 16.65, 21.8, 0.75, terminalObstacles, { minY: 4.2, hitHeight: 9.0 });
+    addObstacleBox(26.9, 12.98, 14.5, 0.72, terminalObstacles, { minY: 4.2, hitHeight: 9.0 });
     addObstacleBox(16.05, overCz, 0.75, 3.4, terminalObstacles, { minY: 4.2, hitHeight: 9.0 });
     addObstacleBox(37.75, overCz, 0.75, 3.4, terminalObstacles, { minY: 4.2, hitHeight: 9.0 });
   }
@@ -1702,6 +1700,11 @@ function createNpcModel({
   etecBadge = false,
   slimBody = false,
   bigHead = false,
+  pumaShoes = false,
+  eyeColor = 0x5c3416,
+  roundBlackGlasses = false,
+  redBlackShoes = false,
+  heightScale = 1.0,
 }) {
   const npc = new THREE.Group();
   const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.62 });
@@ -1743,9 +1746,9 @@ function createNpcModel({
     npc.add(trap);
   }
 
-  // Gola da camiseta / blusa + barra inferior
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(torsoW * 0.56, 0.1, torsoD + 0.03), shirtAccentMat);
-  collar.position.set(0, 1.91, 0);
+  // Gola da camiseta / blusa + barra inferior (levemente mais alta que o painel vermelho da ETEC para evitar flick)
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(torsoW * 0.56, 0.095, torsoD + 0.038), shirtAccentMat);
+  collar.position.set(0, 1.922, 0);
   const hem = new THREE.Mesh(new THREE.BoxGeometry(torsoW + 0.02, 0.08, torsoD + 0.02), shirtAccentMat);
   hem.position.set(0, 0.93, 0);
   npc.add(collar, hem);
@@ -1804,15 +1807,15 @@ function createNpcModel({
   if (etecShirt) {
     const etecRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.68 });
     const etecWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
-    // Painel superior vermelho nos ombros/peito + faixa horizontal fina branca + brasão ETEC
-    const redUpper = new THREE.Mesh(new THREE.BoxGeometry(torsoW + 0.02, 0.44, torsoD + 0.02), etecRedMat);
-    redUpper.position.set(0, 1.72, 0);
-    const whiteTrim = new THREE.Mesh(new THREE.BoxGeometry(torsoW + 0.025, 0.045, torsoD + 0.025), etecWhiteMat);
-    whiteTrim.position.set(0, 1.49, 0);
-    const badgeBg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.13, 0.025), etecWhiteMat);
-    badgeBg.position.set(0.2, 1.72, torsoD * 0.5 + 0.02);
-    const badgeInner = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.03), etecRedMat);
-    badgeInner.position.set(0.14, 1.72, torsoD * 0.5 + 0.024);
+    // Painel superior vermelho nos ombros/peito (topo 1.954 acima do torso 1.94 -> zero Z-fighting nos ombros!)
+    const redUpper = new THREE.Mesh(new THREE.BoxGeometry(torsoW + 0.024, 0.458, torsoD + 0.024), etecRedMat);
+    redUpper.position.set(0, 1.725, 0);
+    const whiteTrim = new THREE.Mesh(new THREE.BoxGeometry(torsoW + 0.03, 0.046, torsoD + 0.03), etecWhiteMat);
+    whiteTrim.position.set(0, 1.482, 0);
+    const badgeBg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.13, 0.02), etecWhiteMat);
+    badgeBg.position.set(0.2, 1.72, torsoD * 0.5 + 0.026);
+    const badgeInner = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.024), etecRedMat);
+    badgeInner.position.set(0.14, 1.72, torsoD * 0.5 + 0.031);
     npc.add(redUpper, whiteTrim, badgeBg, badgeInner);
   } else if (etecBadge) {
     const badgeBg = new THREE.Mesh(
@@ -1904,7 +1907,7 @@ function createNpcModel({
 
   // Olhos detalhados (esclera branca + pupila escura + brilho) + sobrancelhas
   const whiteEyeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x5c3416 });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: eyeColor });
   const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const browMat = new THREE.MeshStandardMaterial({
     color: hairStyle === "bald" ? 0x292524 : hairColor,
@@ -2039,12 +2042,87 @@ function createNpcModel({
     headGroup.add(bridge, tL, tR);
   };
 
+  if (roundBlackGlasses) {
+    const rGlassMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.25, metalness: 0.7 });
+    const rLensMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.22, roughness: 0.1 });
+    [-0.145, 0.145].forEach((gx) => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.013, 8, 20), rGlassMat);
+      ring.position.set(gx, 0.04, 0.342);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.086, 16), rLensMat);
+      lens.position.set(gx, 0.04, 0.34);
+      const stem = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.44), rGlassMat);
+      stem.position.set(gx < 0 ? -0.325 : 0.325, 0.05, 0.12);
+      headGroup.add(ring, lens, stem);
+    });
+    const rBridge = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.015, 0.015), rGlassMat);
+    rBridge.position.set(0, 0.045, 0.342);
+    headGroup.add(rBridge);
+  }
   if (redGlasses) addGlasses(0xef4444);
   if (squareGlasses) addGlasses(0x09090b);
   if (metalRectGlasses) addGlasses(0x9ca3af, { rectangularMetal: true });
 
   // ===================== CABELOS APRIMORADOS =====================
-  if (hairStyle === "messy") {
+  if (hairStyle === "curly_short") {
+    // Cabelo encaracolado bem definido (Capitão Pátria)
+    const capBase = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.16, 0.65), hairMat);
+    capBase.position.set(0, 0.33, -0.01);
+    const backC = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.38, 0.12), hairMat);
+    backC.position.set(0, 0.14, -0.31);
+    headGroup.add(capBase, backC);
+    [
+      [-0.24, 0.41, 0.2, 0.15], [0, 0.44, 0.22, 0.16], [0.24, 0.41, 0.2, 0.15],
+      [-0.28, 0.38, 0.0, 0.15], [0, 0.46, 0.0, 0.17], [0.28, 0.38, 0.0, 0.15],
+      [-0.22, 0.4, -0.2, 0.15], [0, 0.43, -0.22, 0.16], [0.22, 0.4, -0.2, 0.15],
+      [-0.14, 0.36, 0.28, 0.11], [0.14, 0.36, 0.28, 0.11],
+    ].forEach(([cx, cy, cz, r]) => {
+      const curl = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), hairMat);
+      curl.position.set(cx, cy, cz);
+      headGroup.add(curl);
+    });
+  } else if (hairStyle === "parted_blonde") {
+    // Cabelo marrom bem claro / quase loiro bem dividido ao meio e estilizado (LeBranco)
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.14, 0.66), hairMat);
+    crown.position.set(0, 0.34, -0.01);
+    const backH = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.44, 0.12), hairMat);
+    backH.position.set(0, 0.11, -0.31);
+    const waveL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.56), hairMat);
+    waveL.position.set(-0.18, 0.38, 0.06);
+    waveL.rotation.z = 0.16;
+    const waveR = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.56), hairMat);
+    waveR.position.set(0.18, 0.38, 0.06);
+    waveR.rotation.z = -0.16;
+    const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.36, 0.46), hairMat);
+    sideL.position.set(-0.33, 0.16, -0.04);
+    const sideR = sideL.clone();
+    sideR.position.x = 0.33;
+    const fringeL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.17, 0.11), hairMat);
+    fringeL.position.set(-0.2, 0.24, 0.31);
+    fringeL.rotation.z = 0.24;
+    const fringeR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.17, 0.11), hairMat);
+    fringeR.position.set(0.2, 0.24, 0.31);
+    fringeR.rotation.z = -0.24;
+    headGroup.add(crown, backH, waveL, waveR, sideL, sideR, fringeL, fringeR);
+  } else if (hairStyle === "crespo") {
+    // Cabelo crespo natural volumoso com textura de cachos fechados no topo e laterais aparadas
+    const capBase = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.18, 0.65), hairMat);
+    capBase.position.set(0, 0.34, -0.01);
+    const backFade = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.34, 0.1), hairMat);
+    backFade.position.set(0, 0.15, -0.31);
+    headGroup.add(capBase, backFade);
+    const curls = [
+      [-0.22, 0.43, 0.16, 0.14], [0, 0.45, 0.18, 0.15], [0.22, 0.43, 0.16, 0.14],
+      [-0.24, 0.44, -0.02, 0.15], [0, 0.47, -0.02, 0.16], [0.24, 0.44, -0.02, 0.15],
+      [-0.2, 0.43, -0.2, 0.14], [0, 0.44, -0.21, 0.15], [0.2, 0.43, -0.2, 0.14],
+      [-0.12, 0.47, 0.08, 0.13], [0.12, 0.47, 0.08, 0.13],
+      [-0.12, 0.47, -0.11, 0.13], [0.12, 0.47, -0.11, 0.13],
+    ];
+    curls.forEach(([cx, cy, cz, r]) => {
+      const tuft = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), hairMat);
+      tuft.position.set(cx, cy, cz);
+      headGroup.add(tuft);
+    });
+  } else if (hairStyle === "messy") {
     const baseHair = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.22, 0.68), hairMat);
     baseHair.position.set(0, 0.33, -0.02);
     const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.36, 0.14), hairMat);
@@ -2368,6 +2446,264 @@ function createNpcModel({
     );
     book.position.set(0, -0.78, 0.12);
     rArm.add(book);
+  } else if (id === "pdf") {
+    // Lancheira preta do PDF segurada pela alça superior, com listras verdes nos cantos em cima e embaixo!
+    rArm.rotation.x = -0.22;
+    const lunchGroup = new THREE.Group();
+    lunchGroup.position.set(0, -0.82, 0.04);
+    const lbBlack = new THREE.MeshStandardMaterial({ color: 0x0f1115, roughness: 0.52 });
+    const lbGreen = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.42 });
+    // Alça superior exatamente na mão do PDF
+    const handleTop = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.035, 0.22), lbBlack);
+    handleTop.position.set(0, 0.02, 0);
+    const handlePostF = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.1, 0.036), lbBlack);
+    handlePostF.position.set(0, -0.04, 0.095);
+    const handlePostB = handlePostF.clone();
+    handlePostB.position.z = -0.095;
+    // Corpo principal da lancheira pendurado abaixo da alça
+    const lbW = 0.26;
+    const lbH = 0.34;
+    const lbD = 0.42;
+    const lbBody = new THREE.Mesh(new THREE.BoxGeometry(lbW, lbH, lbD), lbBlack);
+    lbBody.position.set(0, -0.25, 0);
+    lbBody.castShadow = true;
+    lunchGroup.add(handleTop, handlePostF, handlePostB, lbBody);
+    // Listras verdes nos cantos em cima e embaixo
+    [-1, 1].forEach((sy) => {
+      const yPos = -0.25 + sy * (lbH * 0.5 - 0.028);
+      const trimFB = new THREE.Mesh(new THREE.BoxGeometry(lbW + 0.016, 0.042, lbD + 0.016), lbGreen);
+      trimFB.position.set(0, yPos, 0);
+      lunchGroup.add(trimFB);
+    });
+    rArm.add(lunchGroup);
+  } else if (id === "capitao_patria") {
+    // Pão Francês crocante com mortadela dobrada (casquinha dourada, pestana clara e fatias rosadas com pontinhos brancos!)
+    rArm.rotation.x = -0.5;
+    const crustMat = new THREE.MeshStandardMaterial({ color: 0xd48b2f, roughness: 0.72 });
+    const toastMat = new THREE.MeshStandardMaterial({ color: 0xb06618, roughness: 0.76 });
+    const crumbMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.88 });
+    const mortMat1 = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.52 });
+    const mortMat2 = new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.52 });
+    const fatMat = new THREE.MeshBasicMaterial({ color: 0xfff7ed });
+
+    const sandGroup = new THREE.Group();
+    sandGroup.position.set(0, -0.78, 0.14);
+    sandGroup.rotation.y = 0.25;
+
+    // Metade inferior ovalada do pão francês
+    const botHalf = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), crustMat);
+    botHalf.scale.set(0.82, 0.42, 1.48);
+    botHalf.position.y = -0.015;
+    // Miolo claro visível no corte lateral
+    const crumb = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.026, 0.26), crumbMat);
+    crumb.position.y = 0.018;
+
+    // 3 fatias dobradas de mortadela saindo pelas bordas do pão francês
+    [
+      { x: 0.018, y: 0.036, z: -0.04, rz: 0.08, mat: mortMat1 },
+      { x: -0.015, y: 0.052, z: 0.02, rz: -0.07, mat: mortMat2 },
+      { x: 0.022, y: 0.068, z: 0.055, rz: 0.05, mat: mortMat1 },
+    ].forEach((m) => {
+      const slice = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.016, 12), m.mat);
+      slice.scale.set(1.02, 1.0, 1.18);
+      slice.position.set(m.x, m.y, m.z);
+      slice.rotation.z = m.rz;
+      sandGroup.add(slice);
+      // Pontinho branco clássico da mortadela
+      const speck = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.018), fatMat);
+      speck.position.set(m.x + 0.078, m.y, m.z + 0.02);
+      sandGroup.add(speck);
+    });
+
+    // Metade superior arredondada do pão francês + pestana/corte característico em cima!
+    const topHalf = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), crustMat);
+    topHalf.scale.set(0.84, 0.52, 1.5);
+    topHalf.position.y = 0.095;
+    topHalf.rotation.z = -0.08;
+    const pestana = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.018, 0.22), crumbMat);
+    pestana.position.set(0.0, 0.146, 0);
+    const crestRidge = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.02, 0.23), toastMat);
+    crestRidge.position.set(0.022, 0.149, 0);
+
+    sandGroup.add(botHalf, crumb, topHalf, pestana, crestRidge);
+    rArm.add(sandGroup);
+
+    // Na outra mão (esquerda), Capitão Pátria segura uma lancheira preta bem feita pela alça!
+    lArm.rotation.x = -0.22;
+    const pLunch = new THREE.Group();
+    pLunch.position.set(0, -0.82, 0.04);
+    const pLbMat = new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.48, metalness: 0.1 });
+    const pZipMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.25 });
+    const pHandleTop = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.035, 0.2), pLbMat);
+    pHandleTop.position.set(0, 0.02, 0);
+    const pPostF = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.095, 0.034), pLbMat);
+    pPostF.position.set(0, -0.038, 0.088);
+    const pPostB = pPostF.clone();
+    pPostB.position.z = -0.088;
+    const pLbBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.38), pLbMat);
+    pLbBody.position.set(0, -0.24, 0);
+    pLbBody.castShadow = true;
+    const pPocket = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.26), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55 }));
+    pPocket.position.set(-0.125, -0.28, 0);
+    const pZip = new THREE.Mesh(new THREE.BoxGeometry(0.252, 0.018, 0.39), pZipMat);
+    pZip.position.set(0, -0.14, 0);
+    pLunch.add(pHandleTop, pPostF, pPostB, pLbBody, pPocket, pZip);
+    lArm.add(pLunch);
+  } else if (id === "milton") {
+    // Presidente Milton segurando o calhamaço "IT" do Stephen King com capa detalhada!
+    rArm.rotation.x = -0.46;
+    const itCanvas = document.createElement("canvas");
+    itCanvas.width = 192;
+    itCanvas.height = 256;
+    const ic = itCanvas.getContext("2d");
+    ic.fillStyle = "#f8fafc";
+    ic.fillRect(0, 0, 192, 256);
+    ic.strokeStyle = "#dc2626";
+    ic.lineWidth = 8;
+    ic.strokeRect(8, 8, 176, 240);
+    // Balão vermelho clássico
+    ic.fillStyle = "#dc2626";
+    ic.beginPath();
+    ic.ellipse(96, 165, 28, 34, 0, 0, Math.PI * 2);
+    ic.fill();
+    ic.strokeStyle = "#1e293b";
+    ic.lineWidth = 2;
+    ic.beginPath();
+    ic.moveTo(96, 199);
+    ic.quadraticCurveTo(88, 218, 102, 234);
+    ic.stroke();
+    // Título IT + Stephen King
+    ic.fillStyle = "#111827";
+    ic.font = "bold 18px Georgia, serif";
+    ic.textAlign = "center";
+    ic.fillText("STEPHEN KING", 96, 42);
+    ic.fillStyle = "#b91c1c";
+    ic.font = "bold 76px Georgia, serif";
+    ic.fillText("IT", 96, 118);
+    const itCoverTex = new THREE.CanvasTexture(itCanvas);
+
+    const bookGrp = new THREE.Group();
+    bookGrp.position.set(0, -0.78, 0.14);
+    bookGrp.rotation.x = 0.25;
+    const pages = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.33, 0.082), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.9 }));
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.344, 0.094), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55 }));
+    spine.position.x = -0.125;
+    const frontCover = new THREE.Mesh(new THREE.BoxGeometry(0.255, 0.344, 0.01), new THREE.MeshBasicMaterial({ map: itCoverTex }));
+    frontCover.position.z = 0.046;
+    const backCover = new THREE.Mesh(new THREE.BoxGeometry(0.255, 0.344, 0.01), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 }));
+    backCover.position.z = -0.046;
+    bookGrp.add(pages, spine, frontCover, backCover);
+    rArm.add(bookGrp);
+  } else if (id === "muzzonline") {
+    // Mão direita: Xiaomi verde com tela quebrada detalhada!
+    rArm.rotation.x = -0.52;
+    const scrC = document.createElement("canvas");
+    scrC.width = 128;
+    scrC.height = 256;
+    const sc = scrC.getContext("2d");
+    const sGrad = sc.createLinearGradient(0, 0, 128, 256);
+    sGrad.addColorStop(0, "#0f172a");
+    sGrad.addColorStop(0.5, "#1e293b");
+    sGrad.addColorStop(1, "#020617");
+    sc.fillStyle = sGrad;
+    sc.fillRect(0, 0, 128, 256);
+    // Ícones coloridos borrados no fundo da tela ligada
+    sc.fillStyle = "rgba(56,189,248,0.45)";
+    sc.fillRect(16, 40, 32, 32);
+    sc.fillStyle = "rgba(244,63,94,0.45)";
+    sc.fillRect(56, 40, 32, 32);
+    sc.fillStyle = "rgba(34,197,94,0.45)";
+    sc.fillRect(16, 86, 32, 32);
+    // Ponto de impacto + teia de rachaduras brancas da tela quebrada!
+    const ix = 76, iy = 112;
+    sc.strokeStyle = "rgba(255,255,255,0.92)";
+    sc.lineWidth = 2.4;
+    [
+      [0, 10], [32, 0], [128, 24], [128, 95], [128, 190], [108, 256], [42, 256], [0, 215], [0, 120],
+    ].forEach(([tx, ty]) => {
+      sc.beginPath();
+      sc.moveTo(ix, iy);
+      sc.lineTo((ix + tx) * 0.5 + (ty > iy ? 6 : -6), (iy + ty) * 0.5);
+      sc.lineTo(tx, ty);
+      sc.stroke();
+    });
+    sc.lineWidth = 1.4;
+    [22, 46, 74].forEach((rad) => {
+      sc.beginPath();
+      sc.arc(ix, iy, rad, 0.2, Math.PI * 1.85);
+      sc.stroke();
+    });
+    const brokenScreenTex = new THREE.CanvasTexture(scrC);
+
+    const xPhone = new THREE.Group();
+    xPhone.position.set(0, -0.78, 0.14);
+    xPhone.rotation.x = 0.35;
+    const xGreenMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, metalness: 0.32, roughness: 0.28 });
+    const xBody = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.22, 0.018), xGreenMat);
+    const xScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.104, 0.204), new THREE.MeshBasicMaterial({ map: brokenScreenTex }));
+    xScreen.position.z = 0.0105;
+    // Módulo de câmera tripla traseiro característico da Xiaomi
+    const xCamBump = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.068, 0.008), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.3 }));
+    xCamBump.position.set(-0.024, 0.056, -0.012);
+    [-0.016, 0.016].forEach((cy) => {
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.006, 10), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.1 }));
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(-0.024, 0.056 + cy, -0.017);
+      xPhone.add(lens);
+    });
+    xPhone.add(xBody, xScreen, xCamBump);
+    rArm.add(xPhone);
+
+    // Mão esquerda: Caneca da ETECAMP com "Eu sou Etecamp" bem grande e visível nos dois lados!
+    lArm.rotation.x = -0.52;
+    const mugC = document.createElement("canvas");
+    mugC.width = 512;
+    mugC.height = 192;
+    const mc = mugC.getContext("2d");
+    mc.fillStyle = "#ffffff";
+    mc.fillRect(0, 0, 512, 192);
+    mc.fillStyle = "#b91c1c";
+    mc.fillRect(0, 0, 512, 24);
+    mc.fillRect(0, 168, 512, 24);
+    // Desenha "Eu sou Etecamp" grande nos dois lados da caneca (frente e verso) para ficar sempre visível!
+    [128, 384].forEach((cxText) => {
+      mc.fillStyle = "#111827";
+      mc.font = "900 32px Inter, Arial, sans-serif";
+      mc.textAlign = "center";
+      mc.fillText("Eu sou", cxText, 82);
+      mc.fillStyle = "#b91c1c";
+      mc.font = "900 36px Inter, Arial, sans-serif";
+      mc.fillText("Etecamp", cxText, 124);
+      mc.fillStyle = "#334155";
+      mc.font = "bold 16px Inter, Arial, sans-serif";
+      mc.fillText("CPS • ETEC", cxText, 152);
+    });
+    const mugTex = new THREE.CanvasTexture(mugC);
+
+    const mugGrp = new THREE.Group();
+    mugGrp.position.set(0, -0.78, 0.15);
+    const mugBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.075, 0.17, 18, 1, false),
+      [
+        new THREE.MeshBasicMaterial({ map: mugTex }),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 }),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 }),
+      ]
+    );
+    mugBody.rotation.y = Math.PI * 0.5;
+    const mugCoffee = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.058, 0.058, 0.012, 14),
+      new THREE.MeshStandardMaterial({ color: 0x3b1c0b, roughness: 0.2 })
+    );
+    mugCoffee.position.y = 0.068;
+    const mugHandle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.042, 0.012, 8, 14, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 })
+    );
+    mugHandle.rotation.z = -Math.PI / 2;
+    mugHandle.position.set(0.066, 0, 0);
+    mugGrp.add(mugBody, mugCoffee, mugHandle);
+    lArm.add(mugGrp);
   }
 
   // ===================== PERNAS (C/ BOLSOS CARGO OPCIONAIS) & TÊNIS COM SOLADO =====================
@@ -2395,6 +2731,26 @@ function createNpcModel({
       shoeColor === 0x111111 ? new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 }) : soleMat
     );
     shoeSole.position.set(0, -0.835, 0.05);
+    if (pumaShoes) {
+      const pumaStripeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+      const pumaGoldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.3 });
+      [-1, 1].forEach((sideS) => {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.042, 0.24), pumaStripeMat);
+        stripe.position.set(sideS * (legW * 0.5 + 0.018), -0.76, 0.04);
+        stripe.rotation.x = 0.14;
+        lg.add(stripe);
+      });
+      const heelLogo = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.03, 0.015), pumaGoldMat);
+      heelLogo.position.set(0, -0.75, -0.132);
+      lg.add(heelLogo);
+    }
+    if (redBlackShoes) {
+      const rbRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 });
+      shoeSole.material = rbRedMat;
+      const toeCap = new THREE.Mesh(new THREE.BoxGeometry(legW + 0.036, 0.08, 0.13), rbRedMat);
+      toeCap.position.set(0, -0.77, 0.175);
+      lg.add(toeCap);
+    }
     lg.add(leg, cuff, shoeUpper, shoeSole);
     if (cargoPants && cargoPocketMat) {
       // Bolsos laterais da calça cargo + aba!
@@ -2411,5 +2767,6 @@ function createNpcModel({
   npc.add(lLeg, rLeg);
 
   npc.userData = { headGroup, lArm, rArm, lLeg, rLeg, shirtMat, skinMat };
+  if (heightScale !== 1.0) npc.scale.setScalar(heightScale);
   return npc;
 }

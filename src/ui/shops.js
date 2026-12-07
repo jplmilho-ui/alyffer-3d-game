@@ -891,6 +891,7 @@ function renderShopModal() {
     { type: "cow", emoji: "🐄", title: "Vaca", sub: `Leite (${formatBRL(CROPS.leite_fresco.basePrice)})`, cost: ANIMAL_TYPES.cow.cost },
     { type: "sheep", emoji: "🐑", title: "Ovelha", sub: `Lã (${formatBRL(CROPS.la_ovelha.basePrice)})`, cost: ANIMAL_TYPES.sheep.cost },
     { type: "pig", emoji: "🐷", title: "Porco", sub: `Trufa (${formatBRL(CROPS.trufa_porco.basePrice)})`, cost: ANIMAL_TYPES.pig.cost },
+    { type: "bull", emoji: "🐂", title: "Boi de Corte", sub: `Carne de Boi (${formatBRL(CROPS.carne_vaca.basePrice)} • McDonald's paga R$ 275!)`, cost: ANIMAL_TYPES.bull.cost },
   ];
 
   animalList.forEach((an) => {
@@ -933,6 +934,43 @@ function renderShopModal() {
     );
     shopItemsList.appendChild(row);
   });
+
+  // Opção rápida: Açougue da Roça (trocar 1 Vaca ou Boi do pasto por 3x Carne de Boi para o McDonald's!)
+  const cattleList = state.animals.filter((a) => a.alive && (a.type === "cow" || a.type === "bull"));
+  const butcherRow = document.createElement("div");
+  butcherRow.className = "row-card";
+  butcherRow.innerHTML = `
+    <div class="row-info">
+      <span class="row-emoji">🥩</span>
+      <div>
+        <div class="row-title">Açougue da Roça (3x Carne de Boi)</div>
+        <div class="row-sub">Converte 1 Vaca ou Boi do pasto em 3x Carne de Boi p/ vender no McDonald's • Gado: ${cattleList.length}x</div>
+      </div>
+    </div>
+  `;
+  const butcherBtn = document.createElement("button");
+  butcherBtn.className = "btn small primary";
+  butcherBtn.textContent = cattleList.length > 0 ? "Obter 3x 🥩" : "Sem Gado";
+  butcherBtn.disabled = cattleList.length <= 0;
+  butcherBtn.addEventListener("click", () => {
+    const target = state.animals.find((a) => a.alive && a.type === "bull") || state.animals.find((a) => a.alive && a.type === "cow");
+    if (!target) return;
+    if (!canAddItemToInventory("carne_vaca", 3)) {
+      showToast("🎒", "MOCHILA LOTADA!", "Libere 1 slot no Inventário (I) antes de receber a Carne de Boi!");
+      return;
+    }
+    target.alive = false;
+    state.animals = state.animals.filter((a) => a.alive);
+    addItemToInventory("carne_vaca", 3);
+    rebuildLivestockMeshes();
+    sfx.play("sell");
+    showToast("🥩", "CARNE DE BOI PRONTA!", "+3x Carne de Boi (Vaca) na mochila! Leve ao McDonald's da Vila Arens!");
+    updateHUD();
+    renderShopModal();
+    saveGame();
+  });
+  butcherRow.appendChild(butcherBtn);
+  shopItemsList.appendChild(butcherRow);
 
   // 3. MELHORIAS DO SÍTIO (enxuto e direto!)
   addHeader("💧 MELHORIAS");

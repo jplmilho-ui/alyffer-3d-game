@@ -20,6 +20,9 @@ function getPhoneSignalLabel() {
   if (state.location === "etec" || state.location === "etec_inside") return "📶 ETECAMP Wi-Fi";
   if (state.location === "terminal") return "📶 Terminal CLP 5G";
   if (state.location === "room") return "📶 Sítio_2.4G";
+  if (state.location === "monark_house") return "📶 Casa_Monark_5G";
+  if (state.location === "jundiai") return "📶 Jundiai_Estacao_5G";
+  if (state.location === "mcdonalds_inside") return "📶 McDonalds_Free_WiFi";
   return "📶 Pau Arcado 4G";
 }
 
@@ -276,6 +279,52 @@ function getDynamicZapChats() {
   };
 
   return [
+    {
+      id: "caps",
+      avatar: "🐱",
+      name: "Caps",
+      status: "Presidente Milton, Muzzonline, Pão, PDF, Kaio, Você",
+      preview: "Presidente Milton: Muzzonline para de mandar bosta no grupo!",
+      messages: appendExtra("caps", [
+        {
+          sender: "Presidente Milton",
+          text: "🐱 O gatinho Bartolomeu informa:\n\nProgramação Web -> entrega do protótipo e apresentação\nBanco de Dados -> 1 lista prática\nHistória -> seminário em grupo\nInglês -> apresentação de slides\n\nVestibulares:\nENEM -> simulado de redação\nFATEC -> conferir local da prova\nUNESP -> revisão geral",
+        },
+        {
+          sender: "Muzzonline",
+          text: "kkkkkkkk olha esse vídeo de um pombo andando de skate no Terminal CLP 💀🔥",
+        },
+        {
+          sender: "Presidente Milton",
+          text: "Muzzonline, para de mandar bosta no Caps!! Tô mantendo a ordem dos Atômicos aqui e o povo precisa ler os avisos das atividades! 😤",
+        },
+        {
+          sender: "Pão",
+          text: "Saudades da borboleta que mandava as atividades no 2º AI 🦋 mas o gatinho Bartolomeu tá representando demais!",
+        },
+        {
+          sender: "PDF",
+          text: "Fechou Presidente Milton, já anotei tudo aqui do lado do Pão 💪",
+        },
+      ]),
+      replies: [
+        {
+          text: "Valeu Presidente Milton! Ordem dos Atômicos em dia 🫡",
+          bot: "Presidente Milton",
+          reply: "É isso aí! Se todo mundo olhasse as atividades do gatinho Bartolomeu igual você, o Caps vivia em paz!",
+        },
+        {
+          text: "Muzzonline nunca aprende kkkkk 😂",
+          bot: "Muzzonline",
+          reply: "Calma gente, era só um pombo radical em 144 FPS 🕶️",
+        },
+        {
+          text: "Saudades da borboleta do 2º AI 🦋",
+          bot: "Presidente Milton",
+          reply: "A borboleta se aposentou com honra no 2º AI, agora o gatinho Bartolomeu comanda o 3º AI! 🐱",
+        },
+      ],
+    },
     {
       id: "etecamp",
       avatar: "🏫",

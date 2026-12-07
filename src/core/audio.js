@@ -163,7 +163,7 @@ class SoundFX {
     if (!this.ctx || !this.rainGain || !this.ambGain) return;
     const now = this.ctx.currentTime;
     const canPlay = active && this.ambientEnabled && !this.muted && this.volume > 0 && !document.hidden;
-    const isIndoor = location === "room" || location === "basement" || location === "etec_inside";
+    const isIndoor = location === "room" || location === "basement" || location === "etec_inside" || location === "monark_house" || location === "mcdonalds_inside";
 
     const targetRain = canPlay && isRainy ? (isIndoor ? 0.018 : 0.065) : 0;
     this.rainGain.gain.setTargetAtTime(targetRain, now, 0.25);

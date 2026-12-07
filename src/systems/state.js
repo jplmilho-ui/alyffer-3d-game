@@ -163,6 +163,7 @@ const state = {
     alface_dourado: 0,
     milho: 0,
     trigo: 0,
+      batata: 0,
     ovo_caipira: 0,
     leite_fresco: 0,
     la_ovelha: 0,
@@ -352,7 +353,7 @@ function rollDailyMarket() {
   CROP_KEYS.forEach((id) => {
     state.dailyMult[id] = 0.92 + Math.random() * 0.28;
   });
-  const pool = ["alface_crespa", "alface_americana", "alface_roxa", "tomate", "cenoura", "morango", "milho", "trigo"];
+  const pool = ["alface_crespa", "alface_americana", "alface_roxa", "tomate", "cenoura", "morango", "milho", "trigo", "batata"];
   state.hotCropId = pool[Math.floor(Math.random() * pool.length)];
   state.dailyMult[state.hotCropId] = 1.4;
   updateSeedHotbarUI();
@@ -366,7 +367,7 @@ function generateCityOrders() {
     "Mercadinho de Pau Arcado",
     "Restaurante Av. Alfried Krupp",
   ];
-  const orderPool = ["alface_crespa", "alface_americana", "alface_roxa", "tomate", "cenoura", "morango", "milho", "trigo"];
+  const orderPool = ["alface_crespa", "alface_americana", "alface_roxa", "tomate", "cenoura", "morango", "milho", "trigo", "batata"];
   const orders = [];
   for (let i = 0; i < 3; i++) {
     const cropId = i === 0 ? "alface_crespa" : orderPool[Math.floor(Math.random() * orderPool.length)];
@@ -775,6 +776,15 @@ function setActiveSceneVisibility() {
   etecInsideGroup.visible = state.location === "etec_inside";
   if (typeof pvpArenaGroup !== "undefined" && pvpArenaGroup) {
     pvpArenaGroup.visible = state.location === "pvp_arena";
+  }
+  if (typeof monarkHouseGroup !== "undefined" && monarkHouseGroup) {
+    monarkHouseGroup.visible = state.location === "monark_house";
+  }
+  if (typeof jundiaiGroup !== "undefined" && jundiaiGroup) {
+    jundiaiGroup.visible = state.location === "jundiai";
+  }
+  if (typeof mcdonaldsInsideGroup !== "undefined" && mcdonaldsInsideGroup) {
+    mcdonaldsInsideGroup.visible = state.location === "mcdonalds_inside";
   }
   syncHeldToolVisibility();
   if (sprinklerGroup) {

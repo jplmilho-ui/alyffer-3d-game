@@ -290,6 +290,39 @@ function buildItemCatalog() {
       foodEffect: { hp: 100, energy: 95, insanityDelta: -40, msg: "Bolo de cenoura recheado c/ chocolate! -40% Insanidade (+Muita Sanidade)!" },
       desc: "Merenda de Sexta-feira! O melhor dia do Refeitório. Segure e aperte E (+Muita Sanidade: -40% Insanidade!).",
     },
+    {
+      id: "pdf_bolo_pote",
+      name: "Bolo de Pote do PDF",
+      shortName: "Bolo de Pote",
+      emoji: "🍰",
+      iconHtml: '<svg viewBox="0 0 36 36" width="28" height="28" style="display:inline-block;vertical-align:middle;"><rect x="7" y="9" width="22" height="21" rx="3" fill="#e2e8f0" fill-opacity="0.35" stroke="#cbd5e1" stroke-width="1.6"/><rect x="9" y="23" width="18" height="5" rx="1" fill="#4a2511"/><rect x="9" y="18" width="18" height="5" fill="#fef3c7"/><rect x="9" y="13" width="18" height="5" fill="#3b1a0a"/><rect x="9" y="10" width="18" height="3.5" rx="1" fill="#7c3f1d"/><circle cx="18" cy="8.5" r="2.8" fill="#ef4444"/><rect x="6" y="7" width="24" height="3" rx="1.5" fill="#f8fafc" fill-opacity="0.7" stroke="#94a3b8" stroke-width="1"/></svg>',
+      color: 0x7c3f1d,
+      accentColor: 0xfde68a,
+      foodEffect: { hp: 0, energy: 0, insanityDelta: -26, msg: "Bolo de pote caprichado do PDF! -26% Insanidade (nem precisou encarar a merenda!)." },
+      desc: "Vendido pelo PDF na Sala 3AI (R$ 9,50). Serve só para aumentar a sanidade (-26% Insanidade) e evitar a comida da escola.",
+    },
+    {
+      id: "pdf_pao_mel",
+      name: "Pão de Mel do PDF",
+      shortName: "Pão de Mel",
+      emoji: "🍯",
+      iconHtml: '<svg viewBox="0 0 36 36" width="28" height="28" style="display:inline-block;vertical-align:middle;"><ellipse cx="18" cy="27" rx="13" ry="3.5" fill="#fef3c7" stroke="#d97706" stroke-width="1"/><path d="M7 22 C7 11 29 11 29 22 L28 26 C28 28 8 28 8 26 Z" fill="#3b1c0b" stroke="#241005" stroke-width="1.4"/><path d="M10 17 Q18 13 26 17" fill="none" stroke="#fde68a" stroke-width="1.8" stroke-linecap="round"/><path d="M9 21 Q18 17 27 21" fill="none" stroke="#fde68a" stroke-width="1.8" stroke-linecap="round"/></svg>',
+      color: 0x5c2d12,
+      accentColor: 0xd97706,
+      foodEffect: { hp: 0, energy: 0, insanityDelta: -20, msg: "Pão de mel do PDF! -20% Insanidade (+Sanidade sem comer a merenda!)." },
+      desc: "Vendido pelo PDF na Sala 3AI (R$ 8,00). Serve só para aumentar a sanidade (-20% Insanidade) e evitar a comida da escola.",
+    },
+    {
+      id: "pdf_brigadeiro",
+      name: "Brigadeiro do PDF",
+      shortName: "Brigadeiro",
+      emoji: "🍫",
+      iconHtml: '<svg viewBox="0 0 36 36" width="28" height="28" style="display:inline-block;vertical-align:middle;"><polygon points="9,21 27,21 24,30 12,30" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/><line x1="14" y1="21" x2="15" y2="30" stroke="#cbd5e1" stroke-width="1"/><line x1="18" y1="21" x2="18" y2="30" stroke="#cbd5e1" stroke-width="1"/><line x1="22" y1="21" x2="21" y2="30" stroke="#cbd5e1" stroke-width="1"/><circle cx="18" cy="16" r="8.5" fill="#2b1307" stroke="#1a0b04" stroke-width="1.2"/><rect x="13" y="11" width="3" height="1.4" rx="0.6" transform="rotate(-25 13 11)" fill="#7c3f1d"/><rect x="19" y="10" width="3" height="1.4" rx="0.6" transform="rotate(20 19 10)" fill="#92400e"/><rect x="15" y="16" width="3.2" height="1.4" rx="0.6" transform="rotate(15 15 16)" fill="#7c3f1d"/><rect x="21" y="15" width="3" height="1.4" rx="0.6" transform="rotate(-35 21 15)" fill="#5c2d12"/><rect x="12" y="17" width="2.8" height="1.4" rx="0.6" transform="rotate(40 12 17)" fill="#92400e"/></svg>',
+      color: 0x3b1c0b,
+      accentColor: 0x92400e,
+      foodEffect: { hp: 0, energy: 0, insanityDelta: -14, msg: "Brigadeiro do PDF! -14% Insanidade (+Sanidade na hora!)." },
+      desc: "Vendido pelo PDF na Sala 3AI (R$ 6,00). Serve só para aumentar a sanidade (-14% Insanidade) e evitar a comida da escola.",
+    },
   ];
   merendaDefs.forEach((m) => {
     ITEM_CATALOG[m.id] = {
@@ -737,7 +770,7 @@ function renderHotbarUI() {
       btn.innerHTML = `
         <span class="mc-slot-num">${i + 1}</span>
         ${hotBadge}
-        <span class="mc-slot-icon">${def.emoji}${subBadge}</span>
+        <span class="mc-slot-icon">${def.iconHtml || def.emoji}${subBadge}</span>
         ${badgeText ? `<span class="mc-slot-qty ${isWater ? "water-qty" : ""}">${badgeText}</span>` : ""}
       `;
     }
@@ -781,7 +814,7 @@ function updateInvCursorVisual(clientX, clientY) {
   }
   invCursor.classList.remove("hidden");
   invCursor.innerHTML = `
-    <span class="mc-slot-icon">${def.emoji}${def.subEmoji ? `<span class="mc-slot-subemoji">${def.subEmoji}</span>` : ""}</span>
+    <span class="mc-slot-icon">${def.iconHtml || def.emoji}${def.subEmoji ? `<span class="mc-slot-subemoji">${def.subEmoji}</span>` : ""}</span>
     ${def.stackable ? `<span class="mc-slot-qty">${formatStackQty(invCursorItem.qty)}</span>` : ""}
   `;
   if (typeof clientX === "number" && typeof clientY === "number") {
@@ -1133,7 +1166,7 @@ function renderMcInventoryGrid() {
     const canQuickEquipArmor = !invCursorItem && !!inspectDef.armorSlot && invSelectedInspectSlot >= 0 && !!state.slots[invSelectedInspectSlot];
     const canQuickMove = !invCursorItem && invSelectedInspectSlot >= 0 && !!state.slots[invSelectedInspectSlot];
     inspector.innerHTML = `
-      <div class="inv-insp-icon">${inspectDef.emoji}${inspectDef.subEmoji ? `<span class="mc-slot-subemoji">${inspectDef.subEmoji}</span>` : ""}</div>
+      <div class="inv-insp-icon">${inspectDef.iconHtml || inspectDef.emoji}${inspectDef.subEmoji ? `<span class="mc-slot-subemoji">${inspectDef.subEmoji}</span>` : ""}</div>
       <div class="inv-insp-meta">
         <div class="inv-insp-title">${inspectDef.name} <span class="inv-cat-pill">${catLabels[inspectDef.category] || "Item"}</span></div>
         <div class="inv-insp-sub">${qtyInfo}${priceExtra} — ${inspectDef.desc}</div>
@@ -1197,7 +1230,7 @@ function renderMcInventoryGrid() {
       if (itemDef) {
         cell.title = `${itemDef.name} (+${itemDef.hpBonus} HP) — Clique para retirar ou trocar`;
         cell.innerHTML = `
-          <span class="mc-slot-icon">${itemDef.emoji}${itemDef.subEmoji ? `<span class="mc-slot-subemoji">${itemDef.subEmoji}</span>` : ""}</span>
+          <span class="mc-slot-icon">${itemDef.iconHtml || itemDef.emoji}${itemDef.subEmoji ? `<span class="mc-slot-subemoji">${itemDef.subEmoji}</span>` : ""}</span>
           <span class="mc-slot-qty armor-hp-tag">+${itemDef.hpBonus}</span>
         `;
       } else {
@@ -1281,7 +1314,7 @@ function renderMcInventoryGrid() {
       cell.title = `${def.name}${def.stackable ? ` (${sl.qty}x)` : ""}\n${def.desc}`;
       cell.innerHTML = `
         ${isHotbar ? `<span class="mc-slot-num">${slotIdx + 1}</span>` : ""}
-        <span class="mc-slot-icon">${def.emoji}${def.subEmoji ? `<span class="mc-slot-subemoji">${def.subEmoji}</span>` : ""}</span>
+        <span class="mc-slot-icon">${def.iconHtml || def.emoji}${def.subEmoji ? `<span class="mc-slot-subemoji">${def.subEmoji}</span>` : ""}</span>
         ${badge ? `<span class="mc-slot-qty ${isWater ? "water-qty" : ""}">${badge}</span>` : ""}
       `;
     } else {
@@ -1602,7 +1635,7 @@ function renderChestModal() {
       cell.title = `${def.name}${def.stackable ? ` (${sl.qty}x)` : ""}\n${def.desc}`;
       cell.innerHTML = `
         ${isHotbar ? `<span class="mc-slot-num">${slotIdx + 1}</span>` : ""}
-        <span class="mc-slot-icon">${def.emoji}${def.subEmoji ? `<span class="mc-slot-subemoji">${def.subEmoji}</span>` : ""}</span>
+        <span class="mc-slot-icon">${def.iconHtml || def.emoji}${def.subEmoji ? `<span class="mc-slot-subemoji">${def.subEmoji}</span>` : ""}</span>
         ${badge ? `<span class="mc-slot-qty ${isWater ? "water-qty" : ""}">${badge}</span>` : ""}
       `;
       cell.draggable = true;

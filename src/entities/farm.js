@@ -222,6 +222,48 @@ function createLivestockMesh(animal) {
       [-0.32, 0.76, -0.58],
       [0.32, 0.76, -0.58],
     ].forEach(([lx, ly, lz]) => addPivotedAnimalLeg(lx, ly, lz, 0.2, 0.76, 0.2, spotMat));
+  } else if (type === "bull") {
+    const coatMat = new THREE.MeshStandardMaterial({ color: 0x7c3f1d, roughness: 0.8 });
+    const darkCoatMat = new THREE.MeshStandardMaterial({ color: 0x451f0d, roughness: 0.84 });
+    const snoutMat = new THREE.MeshStandardMaterial({ color: 0x573b2c, roughness: 0.72 });
+    const hornMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.55 });
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.7 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4 });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.94, 1.76), coatMat);
+    body.position.y = 1.08;
+    body.castShadow = true;
+    g.add(body);
+    // Cupim (Nelore/Boi forte)
+    const hump = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.56), darkCoatMat);
+    hump.position.set(0, 1.62, 0.38);
+    hump.castShadow = true;
+    g.add(hump);
+
+    const head = new THREE.Group();
+    head.position.set(0, 1.4, 1.08);
+    const skull = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.62, 0.68), darkCoatMat);
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.28, 0.24), snoutMat);
+    snout.position.set(0, -0.14, 0.38);
+    const noseRing = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.02, 6, 12), ringMat);
+    noseRing.position.set(0, -0.22, 0.51);
+    head.add(skull, snout, noseRing);
+    [-0.28, 0.28].forEach((hx) => {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.38, 7), hornMat);
+      horn.position.set(hx, 0.42, -0.05);
+      horn.rotation.z = hx < 0 ? 0.52 : -0.52;
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.05), eyeMat);
+      eye.position.set(hx * 0.68, 0.08, 0.35);
+      head.add(horn, eye);
+    });
+    g.add(head);
+    headRef = head;
+    [
+      [-0.34, 0.76, 0.62],
+      [0.34, 0.76, 0.62],
+      [-0.34, 0.76, -0.62],
+      [0.34, 0.76, -0.62],
+    ].forEach(([lx, ly, lz]) => addPivotedAnimalLeg(lx, ly, lz, 0.22, 0.76, 0.22, darkCoatMat));
   } else if (type === "sheep") {
     const woolMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.95 });
     const shavedMat = new THREE.MeshStandardMaterial({ color: 0xebb3a4, roughness: 0.88 });
@@ -522,6 +564,27 @@ function buildCropVisual(plot) {
         reed.rotation.z = (idx - 1) * 0.12;
         plant.add(reed);
       });
+    } else if (crop.style === "potato") {
+      const isFull = stageLevel === 3;
+      const scale = isFull ? 1.0 : 0.65;
+      const bush = new THREE.Mesh(isFull ? SHARED_GEOS.bush3 : SHARED_GEOS.bush2, getCachedMat(crop.leafColor, 0.82));
+      bush.position.y = 0.22 * scale;
+      bush.scale.set(1.15, 0.75, 1.15);
+      bush.castShadow = true;
+      plant.add(bush);
+      if (isFull) {
+        const potMat = getCachedMat(crop.color, 0.78);
+        [
+          [0.14, 0.07, 0.12],
+          [-0.14, 0.07, 0.1],
+          [0.02, 0.07, -0.14],
+        ].forEach(([px, py, pz]) => {
+          const tuber = new THREE.Mesh(SHARED_GEOS.berry, potMat);
+          tuber.position.set(px, py, pz);
+          tuber.scale.set(1.35, 0.9, 1.05);
+          plant.add(tuber);
+        });
+      }
     }
 
     plot.cropGroup.add(plant);

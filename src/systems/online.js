@@ -19,7 +19,7 @@ const PVP_STREAK_BONUS = 50;
 const PVP_EXIT_DELAY_SEC = 5;
 const MAX_SERVER_PLAYERS = 20;
 const CLOUD_SAVE_DEBOUNCE_MS = 20000;
-const SHARED_ONLINE_LOCS = new Set(["etec", "etec_inside", "terminal", "pvp_arena"]);
+const SHARED_ONLINE_LOCS = new Set(["etec", "etec_inside", "terminal", "pvp_arena", "jundiai"]);
 
 let sbClient = null;
 const onlineState = {
@@ -855,7 +855,9 @@ function createRemoteChatSprite(text) {
 function createRemoteMountRig() {
   const mountRoot = new THREE.Group();
   const jag = new THREE.Group();
-  const jagMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.72 });
+  const jagMat = (typeof window !== "undefined" && window._jaguarFurTexture)
+    ? new THREE.MeshStandardMaterial({ color: 0xffffff, map: window._jaguarFurTexture, roughness: 0.76 })
+    : new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.72 });
   const jagBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.52, 1.35), jagMat);
   jagBody.position.set(0, 0.58, 0);
   const jagHead = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.4, 0.48), jagMat);

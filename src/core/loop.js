@@ -44,12 +44,14 @@ function updateSkyAndTime(dt) {
     state.isRainy &&
     state.location !== "room" &&
     state.location !== "etec_inside" &&
-    state.location !== "basement";
+    state.location !== "basement" &&
+    state.location !== "monark_house" &&
+    state.location !== "mcdonalds_inside";
   if (rainGroup.visible) {
     rainGroup.position.set(player.pos.x, 0, player.pos.z);
   }
 
-  if (state.location === "room" || state.location === "etec_inside" || state.location === "basement") {
+  if (state.location === "room" || state.location === "etec_inside" || state.location === "basement" || state.location === "monark_house" || state.location === "mcdonalds_inside") {
     scene.background = indoorBgColor;
     scene.fog.color.copy(indoorBgColor);
     sunLight.intensity = state.location === "basement" ? 0.35 : 0.68;
@@ -243,7 +245,7 @@ function updateGame(dt) {
 
     const activeHoeData = HOES[state.activeHoe] || HOES.comum;
     const hoeSpeed = state.equippedTool === "hoe" ? (activeHoeData.speedBoost || 1.0) : 1.0;
-    const baseSpeed = state.location === "room" ? 5.2 : 7.6;
+    const baseSpeed = state.location === "room" || state.location === "monark_house" || state.location === "mcdonalds_inside" ? 5.2 : 7.6;
     const vaselinaBoost = state.vaselinaTimer > 0 ? 1.65 : 1.0;
     const activeHorseEnt = state.ridingHorse && state.activeHorseId && typeof horseEntities !== "undefined" ? horseEntities[state.activeHorseId] : null;
     const rideBoost = state.ridingJaguar ? 1.58 : state.ridingAlligator ? 1.48 : activeHorseEnt ? activeHorseEnt.def.speedBoost : 1.0;
@@ -295,6 +297,24 @@ function updateGame(dt) {
       minZ = typeof PVP_ARENA_BOUNDS !== "undefined" ? PVP_ARENA_BOUNDS.minZ : -21.2;
       maxZ = typeof PVP_ARENA_BOUNDS !== "undefined" ? PVP_ARENA_BOUNDS.maxZ : 21.2;
       activeObstacles = typeof pvpArenaObstacles !== "undefined" ? pvpArenaObstacles : [];
+    } else if (state.location === "monark_house") {
+      minX = typeof MONARK_HOUSE_BOUNDS !== "undefined" ? MONARK_HOUSE_BOUNDS.minX : -5.85;
+      maxX = typeof MONARK_HOUSE_BOUNDS !== "undefined" ? MONARK_HOUSE_BOUNDS.maxX : 5.85;
+      minZ = typeof MONARK_HOUSE_BOUNDS !== "undefined" ? MONARK_HOUSE_BOUNDS.minZ : -4.25;
+      maxZ = typeof MONARK_HOUSE_BOUNDS !== "undefined" ? MONARK_HOUSE_BOUNDS.maxZ : 4.35;
+      activeObstacles = typeof monarkHouseObstacles !== "undefined" ? monarkHouseObstacles : [];
+    } else if (state.location === "jundiai") {
+      minX = typeof JUNDIAI_BOUNDS !== "undefined" ? JUNDIAI_BOUNDS.minX : -66.0;
+      maxX = typeof JUNDIAI_BOUNDS !== "undefined" ? JUNDIAI_BOUNDS.maxX : 30.0;
+      minZ = typeof JUNDIAI_BOUNDS !== "undefined" ? JUNDIAI_BOUNDS.minZ : -42.0;
+      maxZ = typeof JUNDIAI_BOUNDS !== "undefined" ? JUNDIAI_BOUNDS.maxZ : 42.0;
+      activeObstacles = typeof jundiaiObstacles !== "undefined" ? jundiaiObstacles : [];
+    } else if (state.location === "mcdonalds_inside") {
+      minX = typeof MCDONALDS_INSIDE_BOUNDS !== "undefined" ? MCDONALDS_INSIDE_BOUNDS.minX : -7.35;
+      maxX = typeof MCDONALDS_INSIDE_BOUNDS !== "undefined" ? MCDONALDS_INSIDE_BOUNDS.maxX : 7.35;
+      minZ = typeof MCDONALDS_INSIDE_BOUNDS !== "undefined" ? MCDONALDS_INSIDE_BOUNDS.minZ : -2.9;
+      maxZ = typeof MCDONALDS_INSIDE_BOUNDS !== "undefined" ? MCDONALDS_INSIDE_BOUNDS.maxZ : 6.35;
+      activeObstacles = typeof mcdonaldsInsideObstacles !== "undefined" ? mcdonaldsInsideObstacles : [];
     }
 
     const totalMoveX = worldMove.x * walkSpeed * dt;
@@ -316,7 +336,8 @@ function updateGame(dt) {
           if (typeof obs.minY === "number" && prevWorldY + 1.65 < obs.minY) continue;
           if (typeof obs.maxY === "number" && prevWorldY >= obs.maxY) continue;
           if (obs.jumpable && canClearFence) continue;
-          if (typeof obs.standableTopY === "number" && prevWorldY >= obs.standableTopY - 0.5) continue;
+          const standTol = (typeof obs.minY === "number" && obs.minY > 2.5) ? 0.16 : 0.5;
+          if (typeof obs.standableTopY === "number" && prevWorldY >= obs.standableTopY - standTol) continue;
           if (state.flyMode) {
             const flyClearH =
               typeof obs.hitHeight === "number"
@@ -367,11 +388,11 @@ function updateGame(dt) {
   // Empurrão aéreo no jogador ao levar explosão de Bomba Caseira!
   if (player.blastTimer > 0) {
     player.blastTimer = Math.max(0, player.blastTimer - dt);
-    const bMinX = state.location === "room" ? -9.4 : state.location === "basement" ? -10.4 : state.location === "etec_inside" ? -19.4 : state.location === "pvp_arena" ? -36.2 : state.location === "terminal" ? -38.0 : state.location === "etec" ? -46.5 : -66.0;
-    const bMaxX = state.location === "room" ? 9.4 : state.location === "basement" ? 10.4 : state.location === "etec_inside" ? 19.4 : state.location === "pvp_arena" ? 36.2 : state.location === "terminal" ? 21.2 : state.location === "etec" ? 94.2 : 76.0;
-    const bMinZ = state.location === "room" ? -7.4 : state.location === "basement" ? -8.4 : state.location === "etec_inside" ? -35.3 : state.location === "pvp_arena" ? -36.2 : state.location === "terminal" ? -26.6 : state.location === "etec" ? -28.2 : -36.0;
-    const bMaxZ = state.location === "room" ? 7.4 : state.location === "basement" ? 8.4 : state.location === "etec_inside" ? 65.3 : state.location === "pvp_arena" ? 36.2 : state.location === "terminal" ? 24.0 : state.location === "etec" ? 76.6 : 64.0;
-    const bObs = state.location === "room" ? interiorObstacles : state.location === "basement" ? basementObstacles : state.location === "etec_inside" ? etecInsideObstacles : state.location === "pvp_arena" ? (typeof pvpArenaObstacles !== "undefined" ? pvpArenaObstacles : []) : state.location === "terminal" ? terminalObstacles : state.location === "etec" ? etecObstacles : obstacles;
+    const bMinX = state.location === "room" ? -9.4 : state.location === "monark_house" ? -5.85 : state.location === "basement" ? -10.4 : state.location === "etec_inside" ? -19.4 : state.location === "pvp_arena" ? -36.2 : state.location === "terminal" ? -38.0 : state.location === "etec" ? -46.5 : -66.0;
+    const bMaxX = state.location === "room" ? 9.4 : state.location === "monark_house" ? 5.85 : state.location === "basement" ? 10.4 : state.location === "etec_inside" ? 19.4 : state.location === "pvp_arena" ? 36.2 : state.location === "terminal" ? 21.2 : state.location === "etec" ? 94.2 : 76.0;
+    const bMinZ = state.location === "room" ? -7.4 : state.location === "monark_house" ? -4.25 : state.location === "basement" ? -8.4 : state.location === "etec_inside" ? -35.3 : state.location === "pvp_arena" ? -36.2 : state.location === "terminal" ? -26.6 : state.location === "etec" ? -28.2 : -36.0;
+    const bMaxZ = state.location === "room" ? 7.4 : state.location === "monark_house" ? 4.35 : state.location === "basement" ? 8.4 : state.location === "etec_inside" ? 65.3 : state.location === "pvp_arena" ? 36.2 : state.location === "terminal" ? 24.0 : state.location === "etec" ? 76.6 : 64.0;
+    const bObs = state.location === "room" ? interiorObstacles : state.location === "monark_house" ? (typeof monarkHouseObstacles !== "undefined" ? monarkHouseObstacles : []) : state.location === "basement" ? basementObstacles : state.location === "etec_inside" ? etecInsideObstacles : state.location === "pvp_arena" ? (typeof pvpArenaObstacles !== "undefined" ? pvpArenaObstacles : []) : state.location === "terminal" ? terminalObstacles : state.location === "etec" ? etecObstacles : obstacles;
     player.pos.x = THREE.MathUtils.clamp(player.pos.x + player.blastVx * dt, bMinX, bMaxX);
     player.pos.z = THREE.MathUtils.clamp(player.pos.z + player.blastVz * dt, bMinZ, bMaxZ);
     resolveEntityObstacles(player.pos, player.radius, bObs, null, player.pos.y);
@@ -400,7 +421,7 @@ function updateGame(dt) {
       (typeof touchFlyDownHeld !== "undefined" && touchFlyDownHeld)
     );
     const flyVertSpd = 10.5;
-    const isIndoorFly = state.location === "room" || state.location === "basement" || state.location === "etec_inside";
+    const isIndoorFly = state.location === "room" || state.location === "basement" || state.location === "etec_inside" || state.location === "monark_house" || state.location === "mcdonalds_inside";
     const maxFlyOff = isIndoorFly ? 2.15 : 42.0;
     player.vy = 0;
     if (flyUp) player.jumpOffset = Math.min(maxFlyOff, player.jumpOffset + flyVertSpd * dt);
@@ -416,7 +437,37 @@ function updateGame(dt) {
       player.vy = 0;
     }
   }
-  player.pos.y = curFloorNow + player.jumpOffset;
+  // Colisão vertical de teto (impede atravessar tetos/coberturas por baixo ao pular ou voar!)
+  const prevFootY = player.pos.y;
+  let desiredFootY = curFloorNow + player.jumpOffset;
+  const ceilObsList =
+    state.location === "etec"
+      ? etecObstacles
+      : state.location === "terminal"
+        ? terminalObstacles
+        : state.location === "jundiai"
+          ? (typeof jundiaiObstacles !== "undefined" ? jundiaiObstacles : [])
+          : null;
+  if (ceilObsList && desiredFootY > prevFootY) {
+    const playerH = 1.72;
+    for (let ci = 0; ci < ceilObsList.length; ci++) {
+      const o = ceilObsList[ci];
+      if (typeof o.minY !== "number" || o.minY <= 2.5 || typeof o.maxY !== "number") continue;
+      if (
+        player.pos.x + player.radius > o.minX &&
+        player.pos.x - player.radius < o.maxX &&
+        player.pos.z + player.radius > o.minZ &&
+        player.pos.z - player.radius < o.maxZ
+      ) {
+        if (prevFootY + playerH <= o.minY + 0.14 && desiredFootY + playerH > o.minY) {
+          desiredFootY = Math.max(curFloorNow, o.minY - playerH);
+          player.jumpOffset = Math.max(0, desiredFootY - curFloorNow);
+          if (player.vy > 0) player.vy = 0;
+        }
+      }
+    }
+  }
+  player.pos.y = desiredFootY;
   player.grounded = player.jumpOffset <= 0.05;
 
   // Animate Macho Character & Title Skins
@@ -2392,6 +2443,9 @@ function updateAmbient(dt) {
     if (c.mesh.position.x > 85) c.mesh.position.x = -85;
   });
 
+  if (typeof updateMonarkHouseAmbient === "function" && state.location === "monark_house") {
+    updateMonarkHouseAmbient(state.animTime || 0);
+  }
   if (ceilingFanMesh && state.location === "room") {
     ceilingFanMesh.rotation.y += 3.2 * dt;
   }
@@ -3672,19 +3726,104 @@ function updateAmbient(dt) {
 
   if (jessyEntity && state.location === "yard") {
     const t = state.animTime;
-    if (jessyEntity.lArm) jessyEntity.lArm.rotation.x = -0.35 + Math.sin(t * 2.6) * 0.25;
-    if (jessyEntity.rArm) jessyEntity.rArm.rotation.x = -0.45 + Math.cos(t * 3.1) * 0.3;
-    if (jessyEntity.headGroup) {
-      jessyEntity.headGroup.rotation.y = Math.sin(t * 0.55) * 0.12;
-      jessyEntity.headGroup.rotation.x = 0;
+    // Ciclo natural de banho em 3 fases (9s): 0-3s esfrega cabeça/shampoo, 3-6s ensaboa ombros/braços, 6-9s joga água/enxágua!
+    const bathCycle = t % 9.0;
+    if (jessyEntity.bodyRoot) {
+      jessyEntity.bodyRoot.position.y = Math.sin(t * 2.4) * 0.055;
+      jessyEntity.bodyRoot.rotation.z = Math.sin(t * 1.8) * 0.04;
     }
+    if (bathCycle < 3.0) {
+      // Fase 1: Ensaboando o cabelo/cabeça vigorosamente
+      if (jessyEntity.lArm) {
+        jessyEntity.lArm.rotation.x = -2.35 + Math.sin(t * 10.5) * 0.22;
+        jessyEntity.lArm.rotation.z = -0.32 + Math.cos(t * 9.0) * 0.1;
+      }
+      if (jessyEntity.rArm) {
+        jessyEntity.rArm.rotation.x = -2.35 + Math.cos(t * 10.5) * 0.22;
+        jessyEntity.rArm.rotation.z = 0.32 - Math.sin(t * 9.0) * 0.1;
+      }
+      if (jessyEntity.headGroup) {
+        jessyEntity.headGroup.rotation.y = Math.sin(t * 4.5) * 0.14;
+        jessyEntity.headGroup.rotation.x = 0.14 + Math.sin(t * 7.0) * 0.06;
+      }
+    } else if (bathCycle < 6.0) {
+      // Fase 2: Passando sabonete nos braços e peito
+      if (jessyEntity.lArm) {
+        jessyEntity.lArm.rotation.x = -0.95 + Math.sin(t * 7.5) * 0.35;
+        jessyEntity.lArm.rotation.z = -0.45 + Math.sin(t * 5.0) * 0.18;
+      }
+      if (jessyEntity.rArm) {
+        jessyEntity.rArm.rotation.x = -1.05 + Math.cos(t * 7.5) * 0.35;
+        jessyEntity.rArm.rotation.z = 0.48 + Math.cos(t * 5.0) * 0.18;
+      }
+      if (jessyEntity.headGroup) {
+        jessyEntity.headGroup.rotation.y = Math.sin(t * 1.6) * 0.24;
+        jessyEntity.headGroup.rotation.x = 0.18;
+      }
+    } else {
+      // Fase 3: Pegando água do lago e jogando no rosto/cabeça para enxaguar
+      const scoop = Math.sin((bathCycle - 6.0) * Math.PI * 1.33);
+      if (jessyEntity.lArm) {
+        jessyEntity.lArm.rotation.x = -0.85 - Math.max(0, scoop) * 1.25;
+        jessyEntity.lArm.rotation.z = -0.2;
+      }
+      if (jessyEntity.rArm) {
+        jessyEntity.rArm.rotation.x = -0.85 - Math.max(0, scoop) * 1.25;
+        jessyEntity.rArm.rotation.z = 0.2;
+      }
+      if (jessyEntity.headGroup) {
+        jessyEntity.headGroup.rotation.y = Math.sin(t * 1.2) * 0.1;
+        jessyEntity.headGroup.rotation.x = -0.18 * Math.max(0, scoop);
+      }
+    }
+
+    // Bolhas de sabão subindo em espiral
+    if (jessyEntity.bubbles) {
+      for (let i = 0; i < jessyEntity.bubbles.length; i++) {
+        const b = jessyEntity.bubbles[i];
+        const p = (t * 0.45 + b.userData.phase) % 1;
+        const ang = b.userData.ang + t * 0.8;
+        b.position.set(
+          Math.cos(ang) * (b.userData.dist + p * 0.18),
+          b.userData.baseY + p * 1.15,
+          Math.sin(ang) * (b.userData.dist + p * 0.18)
+        );
+        const sc = Math.sin(p * Math.PI);
+        b.scale.setScalar(Math.max(0.01, sc));
+      }
+    }
+
+    // Gotinhas de água respingando do banho
+    if (jessyEntity.splashes) {
+      const wY = jessyEntity.waterLocalY || 1.6;
+      for (let i = 0; i < jessyEntity.splashes.length; i++) {
+        const sp = jessyEntity.splashes[i];
+        const p = (t * 1.15 + sp.userData.phase) % 1;
+        const r = 0.25 + p * 0.82;
+        sp.position.set(
+          Math.cos(sp.userData.ang) * r,
+          wY + 0.08 + Math.sin(p * Math.PI) * 0.52,
+          Math.sin(sp.userData.ang) * r
+        );
+        sp.scale.setScalar(Math.max(0.01, 1 - p * 0.7));
+      }
+    }
+
+    // Patinho de borracha boiando ao lado
+    if (jessyEntity.duck) {
+      const wY = jessyEntity.waterLocalY || 1.6;
+      jessyEntity.duck.position.y = wY + 0.06 + Math.sin(t * 3.2) * 0.04;
+      jessyEntity.duck.rotation.y = Math.sin(t * 0.9) * 0.55 - 0.6;
+      jessyEntity.duck.rotation.z = Math.cos(t * 2.8) * 0.12;
+    }
+
     if (jessyEntity.ripple1 && jessyEntity.ripple2) {
-      const r1 = 0.85 + ((t * 0.55) % 1) * 0.75;
-      const r2 = 0.85 + (((t * 0.55) + 0.5) % 1) * 0.75;
+      const r1 = 0.85 + ((t * 0.65) % 1) * 0.85;
+      const r2 = 0.85 + (((t * 0.65) + 0.5) % 1) * 0.85;
       jessyEntity.ripple1.scale.setScalar(r1);
-      jessyEntity.ripple1.material.opacity = Math.max(0, 0.72 * (1 - ((t * 0.55) % 1)));
+      jessyEntity.ripple1.material.opacity = Math.max(0, 0.76 * (1 - ((t * 0.65) % 1)));
       jessyEntity.ripple2.scale.setScalar(r2);
-      jessyEntity.ripple2.material.opacity = Math.max(0, 0.62 * (1 - (((t * 0.55) + 0.5) % 1)));
+      jessyEntity.ripple2.material.opacity = Math.max(0, 0.66 * (1 - (((t * 0.65) + 0.5) % 1)));
     }
   }
 
@@ -3699,8 +3838,8 @@ function updateAmbient(dt) {
         player.pos.y >= 3.4 &&
         player.pos.x >= 15.8 &&
         player.pos.x <= 38.0 &&
-        player.pos.z >= -18.0 &&
-        player.pos.z <= -12.0;
+        player.pos.z >= 13.0 &&
+        player.pos.z <= 16.8;
       termOverpassRoofGroup.visible = !onOverpass;
     }
   }
@@ -3823,19 +3962,34 @@ function updateAmbient(dt) {
           break;
         }
 
-        // 4) Acertou o Menino Maluquinho (voa longe no ragdoll!)
-        if (state.location === "terminal" && state.maluquinho.active && maluquinhoEntity && distXZ(pp, maluquinhoEntity.mesh.position) < 1.0 && pp.y < 2.6) {
+        // 4) Acertou o Menino Maluquinho (TODOS os tiros e chumbos empurram ele longe, inclusive na passarela!)
+        if (
+          state.location === "terminal" &&
+          state.maluquinho.active &&
+          maluquinhoEntity &&
+          distXZ(pp, maluquinhoEntity.mesh.position) < 1.2 &&
+          Math.abs(pp.y - (maluquinhoEntity.mesh.position.y + 1.15)) < 1.6
+        ) {
           hit = true;
+          const dx = maluquinhoEntity.mesh.position.x - player.pos.x;
+          const dz = maluquinhoEntity.mesh.position.z - player.pos.z;
+          const d = Math.hypot(dx, dz) || 1;
+          const dirX = dx / d;
+          const dirZ = dz / d;
           if (!maluquinhoEntity.ragdoll) {
-            const dx = maluquinhoEntity.mesh.position.x - player.pos.x;
-            const dz = maluquinhoEntity.mesh.position.z - player.pos.z;
-            const d = Math.hypot(dx, dz) || 1;
-            maluquinhoEntity.vel.set((dx / d) * 18.0, 9.5, (dz / d) * 18.0);
+            maluquinhoEntity.vel.set(dirX * 20.0, 9.5, dirZ * 20.0);
             maluquinhoEntity.angVel.set(11, 10, -10);
             maluquinhoEntity.ragdoll = true;
             maluquinhoEntity.ragdollTimer = 2.8;
             state.maluquinho.tormentCd = 6.0;
             sfx.play("maluquinho");
+            spawnFloatingText(maluquinhoEntity.mesh.position.clone().add(new THREE.Vector3(0, 2.2, 0)), "🔫💥 EMPURRADO!", "#38bdf8");
+          } else {
+            maluquinhoEntity.vel.x = THREE.MathUtils.clamp(maluquinhoEntity.vel.x + dirX * 5.8, -28, 28);
+            maluquinhoEntity.vel.z = THREE.MathUtils.clamp(maluquinhoEntity.vel.z + dirZ * 5.8, -28, 28);
+            maluquinhoEntity.vel.y = Math.max(maluquinhoEntity.vel.y, 5.2);
+            maluquinhoEntity.ragdollTimer = Math.max(maluquinhoEntity.ragdollTimer, 2.0);
+            state.maluquinho.tormentCd = Math.max(state.maluquinho.tormentCd, 5.5);
           }
           spawnParticles(pp.clone(), 0x38bdf8, 8);
           break;
@@ -4043,9 +4197,15 @@ function updateAmbient(dt) {
               ? etecObstacles
               : state.location === "etec_inside"
                 ? etecInsideObstacles
-                : state.location === "pvp_arena"
-                  ? (typeof pvpArenaObstacles !== "undefined" ? pvpArenaObstacles : [])
-                  : obstacles;
+                : state.location === "monark_house"
+                  ? (typeof monarkHouseObstacles !== "undefined" ? monarkHouseObstacles : [])
+                  : state.location === "mcdonalds_inside"
+                    ? (typeof mcdonaldsInsideObstacles !== "undefined" ? mcdonaldsInsideObstacles : [])
+                    : state.location === "jundiai"
+                      ? (typeof jundiaiObstacles !== "undefined" ? jundiaiObstacles : [])
+                      : state.location === "pvp_arena"
+                        ? (typeof pvpArenaObstacles !== "undefined" ? pvpArenaObstacles : [])
+                        : obstacles;
 
     const bombR = 0.28;
     const bBounds =
@@ -4053,13 +4213,19 @@ function updateAmbient(dt) {
         ? { minX: -9.55, maxX: 9.55, minZ: -7.55, maxZ: 7.55, ceilY: 4.1 }
         : state.location === "basement"
           ? { minX: -10.55, maxX: 10.55, minZ: -8.55, maxZ: 8.55, ceilY: 4.3 }
-          : state.location === "etec_inside"
-            ? { minX: -19.55, maxX: 19.55, minZ: -35.55, maxZ: 65.55, ceilY: 4.65 }
-            : state.location === "terminal"
-              ? { minX: -39.0, maxX: 22.0, minZ: -27.5, maxZ: 25.0, ceilY: 99 }
-              : state.location === "etec"
-                ? { minX: -48.0, maxX: 95.5, minZ: -29.5, maxZ: 77.5, ceilY: 99 }
-                : { minX: -67.0, maxX: 77.0, minZ: -37.0, maxZ: 65.0, ceilY: 99 };
+          : state.location === "monark_house"
+            ? { minX: -5.8, maxX: 5.8, minZ: -4.2, maxZ: 4.3, ceilY: 3.6 }
+            : state.location === "mcdonalds_inside"
+              ? { minX: -7.6, maxX: 7.6, minZ: -6.2, maxZ: 7.8, ceilY: 3.8 }
+              : state.location === "jundiai"
+                ? { minX: -65.5, maxX: 29.5, minZ: -41.5, maxZ: 41.5, ceilY: 99 }
+                : state.location === "etec_inside"
+                  ? { minX: -19.55, maxX: 19.55, minZ: -35.55, maxZ: 65.55, ceilY: 4.65 }
+                  : state.location === "terminal"
+                    ? { minX: -39.0, maxX: 42.5, minZ: -27.5, maxZ: 25.0, ceilY: 99 }
+                    : state.location === "etec"
+                      ? { minX: -48.0, maxX: 95.5, minZ: -29.5, maxZ: 77.5, ceilY: 99 }
+                      : { minX: -67.0, maxX: 77.0, minZ: -37.0, maxZ: 65.0, ceilY: 99 };
 
     for (let i = thrownBombs.length - 1; i >= 0; i--) {
       const bm = thrownBombs[i];
@@ -4199,6 +4365,12 @@ function updateAmbient(dt) {
           if (dogOrelha && distXZ(bp, dogOrelha.mesh.position) < 1.15 && Math.abs(bp.y - (dogOrelha.mesh.position.y + 0.6)) < 0.95) {
             boom = true; break;
           }
+          if (typeof jessyEntity !== "undefined" && jessyEntity && jessyEntity.worldPos && distXZ(bp, jessyEntity.worldPos) < 1.25 && Math.abs(bp.y - (jessyEntity.worldPos.y + 1.4)) < 1.6) {
+            boom = true; break;
+          }
+          if (typeof marceloYardEntity !== "undefined" && marceloYardEntity && marceloYardEntity.mesh && marceloYardEntity.mesh.visible && distXZ(bp, marceloYardEntity.mesh.position) < 1.05 && Math.abs(bp.y - (marceloYardEntity.mesh.position.y + 1.2)) < 1.4) {
+            boom = true; break;
+          }
           if (typeof livestockEntities !== "undefined") {
             for (let li = 0; li < livestockEntities.length; li++) {
               const le = livestockEntities[li];
@@ -4224,18 +4396,41 @@ function updateAmbient(dt) {
           if (pdfFightEntity && pdfFightEntity.active && distXZ(bp, pdfFightEntity.mesh.position) < 1.35 && Math.abs(bp.y - (pdfFightEntity.mesh.position.y + 1.3)) < 1.55) {
             boom = true; break;
           }
+          if (typeof silvioEntity !== "undefined" && silvioEntity && silvioEntity.mesh && silvioEntity.mesh.visible && distXZ(bp, silvioEntity.mesh.position) < 1.1 && Math.abs(bp.y - (silvioEntity.mesh.position.y + 1.2)) < 1.4) {
+            boom = true; break;
+          }
+          if (typeof francelinoEntity !== "undefined" && francelinoEntity && francelinoEntity.mesh && francelinoEntity.mesh.visible && distXZ(bp, francelinoEntity.mesh.position) < 1.1 && Math.abs(bp.y - (francelinoEntity.mesh.position.y + 1.2)) < 1.4) {
+            boom = true; break;
+          }
         } else if (state.location === "terminal") {
           if (state.maluquinho.active && maluquinhoEntity && distXZ(bp, maluquinhoEntity.mesh.position) < 1.25 && Math.abs(bp.y - (maluquinhoEntity.mesh.position.y + 1.1)) < 1.35) {
             boom = true; break;
           }
-        } else if (state.location === "etec_inside" && Array.isArray(etecNpcs)) {
-          for (let ni = 0; ni < etecNpcs.length; ni++) {
-            const npc = etecNpcs[ni];
-            if (npc && npc.mesh && npc.mesh.visible && distXZ(bp, npc.mesh.position) < 1.05 && Math.abs(bp.y - (npc.mesh.position.y + 1.3)) < 1.45) {
+        } else if (state.location === "etec_inside") {
+          if (Array.isArray(etecNpcs)) {
+            for (let ni = 0; ni < etecNpcs.length; ni++) {
+              const npc = etecNpcs[ni];
+              if (npc && npc.mesh && npc.mesh.visible && distXZ(bp, npc.mesh.position) < 1.05 && Math.abs(bp.y - (npc.mesh.position.y + 1.3)) < 1.45) {
+                boom = true; break;
+              }
+            }
+          }
+          if (!boom && typeof luciaEntity !== "undefined" && luciaEntity && luciaEntity.mesh && luciaEntity.mesh.visible && distXZ(bp, luciaEntity.mesh.position) < 1.05 && Math.abs(bp.y - (luciaEntity.mesh.position.y + 1.2)) < 1.4) {
+            boom = true;
+          }
+          if (boom) break;
+        } else if (state.location === "monark_house" && typeof monarkHouseNpcs !== "undefined") {
+          for (let ni = 0; ni < monarkHouseNpcs.length; ni++) {
+            const npc = monarkHouseNpcs[ni];
+            if (npc && npc.mesh && npc.mesh.visible && distXZ(bp, npc.mesh.position) < 1.05 && Math.abs(bp.y - (npc.mesh.position.y + 1.1)) < 1.35) {
               boom = true; break;
             }
           }
           if (boom) break;
+        } else if (state.location === "mcdonalds_inside" && typeof mcdonaldsCrewEntity !== "undefined" && mcdonaldsCrewEntity && mcdonaldsCrewEntity.mesh) {
+          if (distXZ(bp, mcdonaldsCrewEntity.mesh.position) < 1.15 && Math.abs(bp.y - (mcdonaldsCrewEntity.mesh.position.y + 1.2)) < 1.4) {
+            boom = true; break;
+          }
         }
       }
 
@@ -4247,6 +4442,107 @@ function updateAmbient(dt) {
           detonateHomemadeBomb(boomPos, state.location);
         }
       }
+    }
+  }
+
+  // Física de explosão universal para TODOS os NPCs (Jessy, Marcelo, Silvio, Francelino, Lucia, Monark, Mauhe, Filho de Vó)
+  {
+    const stepUniversalNpcBlast = (ent, bounds, homePos, baseYaw, defaultY = 0, returnHome = true) => {
+      if (!ent || !ent.mesh) return;
+      if (ent.blastTimer > 0 && ent.blastVel) {
+        ent.blastTimer -= dt;
+        ent.blastVel.y -= 23.0 * dt;
+        ent.mesh.position.x = THREE.MathUtils.clamp(ent.mesh.position.x + ent.blastVel.x * dt, bounds.minX, bounds.maxX);
+        ent.mesh.position.z = THREE.MathUtils.clamp(ent.mesh.position.z + ent.blastVel.z * dt, bounds.minZ, bounds.maxZ);
+        ent.mesh.position.y = Math.min(bounds.ceilY || 18, ent.mesh.position.y + ent.blastVel.y * dt);
+        ent.mesh.rotation.x += (ent.blastSpinX || 9) * dt;
+        ent.mesh.rotation.z += (ent.blastSpinZ || -9) * dt;
+        const floorY = Math.max(defaultY, getFloorYAt(ent.mesh.position.x, ent.mesh.position.z, ent.mesh.position.y));
+        const minY = floorY + getRagdollGroundOffset(ent.mesh.rotation.x, ent.mesh.rotation.z, 0.95, 0.34);
+        if (ent.mesh.position.y <= minY) {
+          ent.mesh.position.y = minY;
+          if (Math.abs(ent.blastVel.y) > 2.2) {
+            ent.blastVel.y = Math.abs(ent.blastVel.y) * 0.42;
+            sfx.play("dig");
+          } else {
+            ent.blastVel.y = 0;
+          }
+          ent.blastVel.x *= Math.pow(0.06, dt);
+          ent.blastVel.z *= Math.pow(0.06, dt);
+          ent.blastSpinX = (ent.blastSpinX || 0) * Math.pow(0.05, dt);
+          ent.blastSpinZ = (ent.blastSpinZ || 0) * Math.pow(0.05, dt);
+        }
+        if (ent.blastTimer <= 0 && ent.mesh.position.y <= minY + 0.1) {
+          ent.blastTimer = 0;
+          ent.blastVel.set(0, 0, 0);
+          ent.mesh.rotation.x = 0;
+          ent.mesh.rotation.z = 0;
+        }
+      } else if (returnHome && homePos) {
+        const dxH = homePos.x - ent.mesh.position.x;
+        const dzH = homePos.z - ent.mesh.position.z;
+        const dyH = defaultY - ent.mesh.position.y;
+        if (Math.abs(dxH) > 0.01 || Math.abs(dzH) > 0.01 || Math.abs(dyH) > 0.01 || Math.abs(ent.mesh.rotation.x) > 0.01 || Math.abs(ent.mesh.rotation.z) > 0.01) {
+          ent.mesh.position.x = THREE.MathUtils.lerp(ent.mesh.position.x, homePos.x, Math.min(1, 3.6 * dt));
+          ent.mesh.position.z = THREE.MathUtils.lerp(ent.mesh.position.z, homePos.z, Math.min(1, 3.6 * dt));
+          ent.mesh.position.y = THREE.MathUtils.lerp(ent.mesh.position.y, defaultY, Math.min(1, 6.0 * dt));
+          ent.mesh.rotation.x = THREE.MathUtils.lerp(ent.mesh.rotation.x, 0, Math.min(1, 10 * dt));
+          ent.mesh.rotation.z = THREE.MathUtils.lerp(ent.mesh.rotation.z, 0, Math.min(1, 10 * dt));
+          if (typeof baseYaw === "number") {
+            let yDiff = baseYaw - ent.mesh.rotation.y;
+            while (yDiff > Math.PI) yDiff -= Math.PI * 2;
+            while (yDiff < -Math.PI) yDiff += Math.PI * 2;
+            ent.mesh.rotation.y += yDiff * Math.min(1, 6 * dt);
+          }
+        }
+      } else if (ent.mesh.rotation.x !== 0 || ent.mesh.rotation.z !== 0) {
+        ent.mesh.rotation.x = THREE.MathUtils.lerp(ent.mesh.rotation.x, 0, Math.min(1, 10 * dt));
+        ent.mesh.rotation.z = THREE.MathUtils.lerp(ent.mesh.rotation.z, 0, Math.min(1, 10 * dt));
+      }
+    };
+
+    if (state.location === "yard") {
+      const yB = { minX: -66, maxX: 76, minZ: -36, maxZ: 64, ceilY: 30 };
+      if (typeof jessyEntity !== "undefined" && jessyEntity) {
+        if (!jessyEntity._homePos && jessyEntity.mesh) jessyEntity._homePos = jessyEntity.mesh.position.clone();
+        const jB = { minX: -14, maxX: 14, minZ: -14, maxZ: 14, ceilY: 20 };
+        stepUniversalNpcBlast(jessyEntity, jB, jessyEntity._homePos, jessyEntity.baseYaw, jessyEntity._homePos ? jessyEntity._homePos.y : -1.2, true);
+      }
+      if (typeof marceloYardEntity !== "undefined" && marceloYardEntity && state.marceloHired) {
+        stepUniversalNpcBlast(marceloYardEntity, yB, null, null, 0, false);
+      }
+      if (typeof tamedJaguarEntity !== "undefined" && tamedJaguarEntity && !state.ridingJaguar) {
+        stepUniversalNpcBlast(tamedJaguarEntity, yB, null, null, 0, false);
+      }
+      if (typeof tamedAlligatorEntity !== "undefined" && tamedAlligatorEntity && !state.ridingAlligator) {
+        stepUniversalNpcBlast(tamedAlligatorEntity, yB, null, null, 0, false);
+      }
+    } else if (state.location === "etec") {
+      const eB = { minX: -47, maxX: 94, minZ: -29, maxZ: 76, ceilY: 30 };
+      if (typeof silvioEntity !== "undefined" && silvioEntity) {
+        stepUniversalNpcBlast(silvioEntity, eB, silvioEntity.pos, silvioEntity.baseYaw, 0, true);
+      }
+      if (typeof francelinoEntity !== "undefined" && francelinoEntity) {
+        if (!francelinoEntity._homePos && francelinoEntity.mesh) francelinoEntity._homePos = francelinoEntity.mesh.position.clone();
+        stepUniversalNpcBlast(francelinoEntity, eB, francelinoEntity._homePos, francelinoEntity.baseYaw, francelinoEntity._homePos ? francelinoEntity._homePos.y : 0, true);
+      }
+      if (typeof marceloFightEntity !== "undefined" && marceloFightEntity && marceloFightEntity.mesh && marceloFightEntity.mesh.visible) {
+        stepUniversalNpcBlast(marceloFightEntity, eB, null, null, 0, false);
+      }
+    } else if (state.location === "etec_inside") {
+      const eiB = { minX: -19, maxX: 19, minZ: -35, maxZ: 64.5, ceilY: 3.6 };
+      if (typeof luciaEntity !== "undefined" && luciaEntity && luciaEntity.mesh && luciaEntity.mesh.visible) {
+        stepUniversalNpcBlast(luciaEntity, eiB, null, null, 0, false);
+      }
+    } else if (state.location === "monark_house" && typeof monarkHouseNpcs !== "undefined") {
+      const mhB = { minX: -5.4, maxX: 5.4, minZ: -3.8, maxZ: 3.9, ceilY: 3.1 };
+      for (let i = 0; i < monarkHouseNpcs.length; i++) {
+        const npc = monarkHouseNpcs[i];
+        stepUniversalNpcBlast(npc, mhB, npc.home, npc.baseYaw, 0, true);
+      }
+    } else if (state.location === "mcdonalds_inside" && typeof mcdonaldsCrewEntity !== "undefined" && mcdonaldsCrewEntity) {
+      const mcB = { minX: -7.1, maxX: 7.1, minZ: -5.8, maxZ: 7.2, ceilY: 3.3 };
+      stepUniversalNpcBlast(mcdonaldsCrewEntity, mcB, mcdonaldsCrewEntity.home, mcdonaldsCrewEntity.baseYaw, 0, true);
     }
   }
 
@@ -4641,13 +4937,17 @@ function updateCamera(dt, immediate = false) {
   const dirZ = Math.cos(state.camYaw) * Math.cos(pitch);
 
   // Spring-arm anti-parede em interiores (Casa, Porão, ETECAMP) para a câmera nunca atravessar paredes!
-  if (state.mode !== "start" && (state.location === "room" || state.location === "basement" || state.location === "etec_inside")) {
+  if (state.mode !== "start" && (state.location === "room" || state.location === "basement" || state.location === "etec_inside" || state.location === "monark_house" || state.location === "mcdonalds_inside")) {
     const camBounds =
       state.location === "room"
         ? { minX: -9.8, maxX: 9.8, minZ: -7.8, maxZ: 7.8, maxY: 4.1 }
-        : state.location === "basement"
-          ? { minX: -10.5, maxX: 10.5, minZ: -8.5, maxZ: 8.5, maxY: 4.1 }
-          : { minX: -19.6, maxX: 19.6, minZ: -35.6, maxZ: 65.6, maxY: 4.45 };
+        : state.location === "mcdonalds_inside"
+          ? { minX: -7.65, maxX: 7.65, minZ: -6.65, maxZ: 6.65, maxY: 4.0 }
+          : state.location === "monark_house"
+            ? { minX: -6.15, maxX: 6.15, minZ: -4.65, maxZ: 4.65, maxY: 3.9 }
+          : state.location === "basement"
+            ? { minX: -10.5, maxX: 10.5, minZ: -8.5, maxZ: 8.5, maxY: 4.1 }
+            : { minX: -19.6, maxX: 19.6, minZ: -35.6, maxZ: 65.6, maxY: 4.45 };
 
     let maxSafeT = dist;
     if (dirX > 0.001) maxSafeT = Math.min(maxSafeT, (camBounds.maxX - target.x) / dirX);
@@ -4659,9 +4959,13 @@ function updateCamera(dt, immediate = false) {
     const wallObs =
       state.location === "room"
         ? interiorObstacles
-        : state.location === "basement"
-          ? basementObstacles
-          : etecInsideObstacles;
+        : state.location === "mcdonalds_inside"
+          ? (typeof mcdonaldsInsideObstacles !== "undefined" ? mcdonaldsInsideObstacles : [])
+          : state.location === "monark_house"
+            ? (typeof monarkHouseObstacles !== "undefined" ? monarkHouseObstacles : [])
+          : state.location === "basement"
+            ? basementObstacles
+            : etecInsideObstacles;
     for (let i = 0; i < wallObs.length; i++) {
       const o = wallObs[i];
       const w = o.maxX - o.minX;

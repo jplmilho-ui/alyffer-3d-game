@@ -1551,19 +1551,58 @@ function renderNpcModal() {
       : PDF_LINES[Math.floor(Math.random() * PDF_LINES.length)];
 
     if (kaioShopBox) {
+      const pdfSweets = [
+        { id: "pdf_bolo_pote", emoji: "🍰", name: "Bolo de Pote", price: 9.5, san: "-26% Insanidade" },
+        { id: "pdf_pao_mel", emoji: "🍯", name: "Pão de Mel", price: 8.0, san: "-20% Insanidade" },
+        { id: "pdf_brigadeiro", emoji: "🍫", name: "Brigadeiro", price: 6.0, san: "-14% Insanidade" },
+      ];
       kaioShopBox.classList.remove("hidden");
       kaioShopBox.innerHTML = `
-        <div class="kaio-shop-header">⚔️ Treinamento do PDF • Vitórias: ${wins}/5 • Seu Caixa: ${formatBRL(state.money)}</div>
+        <div class="kaio-shop-header">🎒 Lancheira do PDF (Doces p/ Sanidade) • Caixa: ${formatBRL(state.money)}</div>
+        ${pdfSweets
+          .map(
+            (sw) => `
+          <div class="row-card">
+            <div class="row-info">
+              <span class="row-emoji">${(ITEM_CATALOG[sw.id] && ITEM_CATALOG[sw.id].iconHtml) || sw.emoji}</span>
+              <div>
+                <div class="row-title">${sw.name} <span style="opacity:.75;">(Mochila: ${getItemCount(sw.id)})</span></div>
+                <div class="row-sub">${sw.san} • Salva você da comida da escola • <strong>${formatBRL(sw.price)}</strong></div>
+              </div>
+            </div>
+            <button class="btn small primary pdf-buy-sweet" data-id="${sw.id}" data-price="${sw.price}" data-name="${sw.name}" ${state.money < sw.price ? "disabled" : ""}>Comprar</button>
+          </div>`
+          )
+          .join("")}
+        <div class="kaio-shop-header" style="margin-top:8px;">⚔️ Treinamento do PDF • Vitórias: ${wins}/5</div>
         <div class="row-card">
           <div class="row-info">
             <span class="row-emoji">💥</span>
             <div>
               <div class="row-title">PDF Ultimate ${state.hasPdfUltimate ? "✓ (Desbloqueada — Tecla U)" : `(Vença 5 lutas: ${wins}/5)`}</div>
-              <div class="row-sub">Habilidade do macho opressor e pode ser usado contra certas mulheres...<br/><strong>Taxa da Luta ${targetRound}/5: ${formatBRL(fightCost)}</strong> (começa em R$ 250 e dobra a cada nível!)</div>
+              <div class="row-sub">Habilidade do macho opressor e pode ser usado contra certas mulheres...<br/><strong>Taxa da Luta ${targetRound}/5: ${formatBRL(fightCost)}</strong></div>
             </div>
           </div>
         </div>
       `;
+      kaioShopBox.querySelectorAll(".pdf-buy-sweet").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.id;
+          const price = Number(btn.dataset.price);
+          const nm = btn.dataset.name;
+          if (state.money < price) return;
+          if (!addItemToInventory(id, 1)) {
+            showToast("🎒", "MOCHILA CHEIA", "Libere um slot na mochila antes de comprar o doce do PDF.");
+            return;
+          }
+          state.money = Math.round((state.money - price) * 100) / 100;
+          sfx.play("buy");
+          showToast("🍫", "DOCE DO PDF!", `Comprou ${nm} por ${formatBRL(price)}. Coma na hotbar (E) para aumentar a sanidade!`);
+          updateHUD();
+          saveGame();
+          renderNpcModal();
+        });
+      });
     }
 
     if (state.hasPdfUltimate) {
@@ -1587,6 +1626,339 @@ function renderNpcModal() {
         if (typeof startPdfFight === "function") startPdfFight(targetRound);
       };
     }
+  } else if (currentNpcId === "mcdonalds_crew") {
+    const isAirfryerMode = state.activeTitle === "Airfryer";
+    npcTag.textContent = "McDONALD'S VILA ARENS • FUNCIONÁRIO DO MÊS • ADM ONLY RESENHA";
+    npcName.textContent = "Filho de Vó (Menino de Vó)";
+    const filhoDeVoLines = [
+      'Filho de Vó: "Tô vivendo no modo sobrevivência, mano: de manhã TCC, de tarde tempo com a vovó e de noite virando hambúrguer aqui na Vila Arens... mas olha o quadro na parede, pai é Funcionário do Mês!"',
+      'Filho de Vó: "A sala inteira me cobra os bolinhos de chuva até hoje... eu já falei, os verdadeiros bolinhos de chuva são os amigos que fizemos no caminho!"',
+      'Filho de Vó: "Quando sobra 5 minutos no turno eu abro o mapa pra ficar vendo rota de ônibus, SIT Jundiaí e os trens da Linha 7-Rubi... sei até os horários do 402 de cabeça!"',
+      'Filho de Vó: "Como adm do Only Resenha eu tento manter a postura, mas confesso que a Vó Rosinha do Muzzonline ainda mexe comigo... fala baixo pra ele não surtar lá na ETEC!"',
+      'Filho de Vó: "Até hoje desconfio que o Mauhe sumiu com o meu Vó-Drive só porque apresentei o trabalho sobre gostar do frio... pelo menos aqui na chapa de batata é bem quentinho!"',
+      'Filho de Vó: "Touca capilar no capricho pra não cair cabelo no lanche! Escolhe sua McOferta aí — e milagre: a máquina de McFlurry tá funcionando hoje!"',
+    ];
+    const fvQuote = isAirfryerMode
+      ? 'Filho de Vó: "Opa... você tá no MODO AIRFRYER?! Mano, a fritadeira tá lotada hoje — se você quiser, eu frito uma batatinha crocante direto em você agora!"'
+      : pickNonRepeatingLine(filhoDeVoLines, "_lastFilhoDeVoLine");
+    npcDialogue.textContent = state.isCrazy
+      ? `${fvQuote}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
+      : fvQuote;
+
+    if (kaioShopBox) {
+      const mcMenu = [
+        { id: "bigmac", emoji: "🍔", name: "Big Mac Combo", price: 28, hp: 100, en: 140, san: -32, desc: "Vida cheia + 140s Energia + -32% Insanidade" },
+        { id: "cheddar", emoji: "🧀", name: "Cheddar McMelt", price: 22, hp: 80, en: 100, san: -24, desc: "+80 HP + 100s Energia + -24% Insanidade" },
+        { id: "batata", emoji: "🍟", name: "Batata Frita Grande", price: 11, hp: 30, en: 70, san: -15, desc: "+30 HP + 70s Energia + -15% Insanidade" },
+        { id: "mcflurry", emoji: "🍦", name: "McFlurry Ovomaltine", price: 13, hp: 20, en: 40, san: -28, desc: "-28% Insanidade (Máquina funcionando!)" },
+      ];
+      const mcSupplyDefs = [
+        { id: "pao", emoji: "🍞", name: "Pão Caseiro", price: 250, use: "Pão de hambúrguer" },
+        { id: "carne_vaca", emoji: "🥩", name: "Carne de Boi (Vaca)", price: 275, use: "Hambúrguer na chapa" },
+        { id: "alface_crespa", emoji: "🥬", name: "Alface Crespa", price: 22, use: "Salada do Big Mac" },
+        { id: "alface_americana", emoji: "🥗", name: "Alface Americana", price: 40, use: "Salada crocante" },
+        { id: "alface_roxa", emoji: "🟣", name: "Alface Roxa", price: 68, use: "Linha Signature" },
+        { id: "alface_guloso", emoji: "😋", name: "Alface Guloso", price: 235, use: "Edição Especial" },
+        { id: "alface_dourado", emoji: "✨", name: "Alface Dourado", price: 540, use: "Big Mac Dourado" },
+        { id: "batata", emoji: "🥔", name: "Batata", price: 56, use: "McFritas na fritadeira" },
+        { id: "tomate", emoji: "🍅", name: "Tomate Cereja", price: 88, use: "Molho & salada" },
+      ];
+      const mcSupplyRows = mcSupplyDefs.map((it) => ({ ...it, qty: getItemCount(it.id) }));
+      const totalSupplyQty = mcSupplyRows.reduce((acc, it) => acc + it.qty, 0);
+      const totalSupplyVal = mcSupplyRows.reduce((acc, it) => acc + it.qty * it.price, 0);
+
+      kaioShopBox.classList.remove("hidden");
+      kaioShopBox.innerHTML = `
+        <div class="kaio-shop-header">🚚 Fornecer Ingredientes p/ Hambúrguer & Fritas • Caixa: ${formatBRL(state.money)}</div>
+        <div class="row-card" style="background:rgba(250,204,21,0.12);border-color:rgba(250,204,21,0.35);">
+          <div class="row-info">
+            <span class="row-emoji">💰</span>
+            <div>
+              <div class="row-title">Vender Todos os Ingredientes (${totalSupplyQty}x)</div>
+              <div class="row-sub">Pão, Carne de Boi, Alfaces, Batata e Tomate para a chapa do McDonald's!</div>
+            </div>
+          </div>
+          <button class="btn small primary mc-sell-all-btn" ${totalSupplyQty <= 0 ? "disabled" : ""}>${totalSupplyQty > 0 ? "Vender (" + formatBRL(totalSupplyVal) + ")" : "Sem itens"}</button>
+        </div>
+        ${mcSupplyRows
+          .filter((it) => it.qty > 0 || ["pao", "carne_vaca", "alface_crespa", "batata", "tomate"].includes(it.id))
+          .map(
+            (it) => `
+          <div class="row-card">
+            <div class="row-info">
+              <span class="row-emoji">${it.emoji}</span>
+              <div>
+                <div class="row-title">${it.name} <span style="opacity:0.8">(${it.qty}x)</span></div>
+                <div class="row-sub">${it.use} • Paga <strong>${formatBRL(it.price)}/un</strong></div>
+              </div>
+            </div>
+            <button class="btn small primary mc-sell-one-btn" data-id="${it.id}" ${it.qty <= 0 ? "disabled" : ""}>${it.qty > 0 ? "Vender (" + formatBRL(it.qty * it.price) + ")" : "0x"}</button>
+          </div>`
+          )
+          .join("")}
+        <div class="kaio-shop-header" style="margin-top:10px;">🍔 Cardápio McDonald's Vila Arens</div>
+        ${mcMenu
+          .map(
+            (m) => `
+          <div class="row-card">
+            <div class="row-info">
+              <span class="row-emoji">${m.emoji}</span>
+              <div>
+                <div class="row-title">${m.name}</div>
+                <div class="row-sub">${m.desc} • <strong>${formatBRL(m.price)}</strong></div>
+              </div>
+            </div>
+            <button class="btn small primary mc-order-btn" data-id="${m.id}" ${state.money < m.price ? "disabled" : ""}>Pedir</button>
+          </div>`
+          )
+          .join("")}
+      `;
+      const sellAllBtn = kaioShopBox.querySelector(".mc-sell-all-btn");
+      if (sellAllBtn) {
+        sellAllBtn.addEventListener("click", () => {
+          let earned = 0;
+          let count = 0;
+          mcSupplyDefs.forEach((it) => {
+            const q = getItemCount(it.id);
+            if (q > 0) {
+              removeItemFromInventory(it.id, q, false);
+              earned += q * it.price;
+              count += q;
+            }
+          });
+          if (count <= 0) return;
+          state.money = Math.round((state.money + earned) * 100) / 100;
+          state.totalEarned = Math.round(((state.totalEarned || 0) + earned) * 100) / 100;
+          sfx.play("sell");
+          spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0xfacc15, 20);
+          spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), `+${formatBRL(earned)} 🍔`, "#4ade80");
+          showToast("🍔", "FORNECEDOR DO McDONALD'S!", `Filho de Vó comprou ${count} ingrediente(s) por ${formatBRL(earned)}! "Valeu mano, vai sair Big Mac fresco na chapa!"`);
+          updateHUD();
+          saveGame();
+          renderNpcModal();
+        });
+      }
+      kaioShopBox.querySelectorAll(".mc-sell-one-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const def = mcSupplyDefs.find((x) => x.id === btn.dataset.id);
+          if (!def) return;
+          const q = getItemCount(def.id);
+          if (q <= 0) return;
+          removeItemFromInventory(def.id, q, false);
+          const earned = Math.round(q * def.price * 100) / 100;
+          state.money = Math.round((state.money + earned) * 100) / 100;
+          state.totalEarned = Math.round(((state.totalEarned || 0) + earned) * 100) / 100;
+          sfx.play("sell");
+          spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.1, 0)), `+${formatBRL(earned)} ${def.emoji}`, "#4ade80");
+          showToast(def.emoji, "VENDA NO McDONALD'S!", `Vendeu ${q}x ${def.name} para o Filho de Vó por ${formatBRL(earned)}!`);
+          updateHUD();
+          saveGame();
+          renderNpcModal();
+        });
+      });
+      kaioShopBox.querySelectorAll(".mc-order-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = mcMenu.find((x) => x.id === btn.dataset.id);
+          if (!item || state.money < item.price) return;
+          state.money = Math.round((state.money - item.price) * 100) / 100;
+          state.playerHp = Math.min(state.maxHp, state.playerHp + item.hp);
+          state.energyTimer = Math.max(state.energyTimer, item.en);
+          state.insanity = THREE.MathUtils.clamp(state.insanity + item.san, 0, 100);
+          if (state.insanity < 100) state.isCrazy = false;
+          sfx.play("buy");
+          showToast(item.emoji, `${item.name.toUpperCase()}!`, `${item.desc}!`);
+          updateHUD();
+          saveGame();
+          renderNpcModal();
+        });
+      });
+    }
+
+    if (isAirfryerMode) {
+      npcActionBtn.textContent = '🍟 "Frita uma batatinha em mim?" (Modo Airfryer!)';
+      npcActionBtn.disabled = false;
+      npcActionBtn.onclick = () => {
+        state.playerHp = Math.min(state.maxHp, state.playerHp + 45);
+        state.energyTimer = Math.max(state.energyTimer, 90);
+        state.insanity = THREE.MathUtils.clamp(state.insanity - 20, 0, 100);
+        if (state.insanity < 100) state.isCrazy = false;
+        state.money = Math.round((state.money + 15) * 100) / 100;
+        sfx.play("buy");
+        spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xfacc15, 22);
+        spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.6, 0)), 0xf8fafc, 12);
+        spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), "🍟 BATATINHA FRITA NA AIRFRYER! +R$ 15", "#facc15");
+        showToast("🍟", "FILHO DE VÓ FRITOU EM VOCÊ!", 'Filho de Vó: "Ficou crocante demais na Airfryer!! Toma R$ 15 de gorjeta +45 HP + -20% Insanidade!"');
+        updateHUD();
+        saveGame();
+        closeNpcModal();
+      };
+    } else {
+      npcActionBtn.textContent = "Puxar outro papo";
+      npcActionBtn.disabled = false;
+      npcActionBtn.onclick = () => {
+        sfx.play("chuckle");
+        renderNpcModal();
+      };
+    }
+  } else if (currentNpcId === "capitao_patria") {
+    const milkQty = getItemCount("leite_fresco");
+    const milkPrice = 225; // Preço equilibrado (+15% sobre base de R$ 195)
+    npcTag.textContent = "SALA 3AI • BILIONÁRIO DA FORBES • COMPRA LEITE";
+    npcName.textContent = "Capitão Pátria";
+    const patriaLines = [
+      'Capitão Pátria: "Sou mais rico que todos vocês! Trouxe meu pão com mortadela de todo dia só pra manter o foco e economizar depois daquele leilão da Linha 7-Rubi."',
+      'Capitão Pátria: "Fiquei pobre por 1 hora inteira quando perdi a Linha 7-Rubi... eu odeio ser pobre, eu não sou como todos vocês, eu sou melhor [censurado pelo bem maior]."',
+      'Capitão Pátria: "Dono da CPTM, da Tic Tac, mansões em Dubai, jatos particulares e lista da Forbes... mas o pão com mortadela no intervalo da ETEC continua sagrado."',
+      'Capitão Pátria: "Se você tiver Leite Fresco da sua fazenda aí na mochila, eu compro agora por R$ 225,00 o balde. Pra mim isso é troco!"',
+    ];
+    const pQuote = pickNonRepeatingLine(patriaLines, "_lastPatriaLine");
+    npcDialogue.textContent = state.isCrazy
+      ? `${pQuote}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
+      : pQuote;
+
+    if (kaioShopBox) {
+      kaioShopBox.classList.remove("hidden");
+      kaioShopBox.innerHTML = `
+        <div class="kaio-shop-header">🥛 Negócio do Capitão Pátria • Leite na Mochila: ${milkQty}x</div>
+        <div class="row-card">
+          <div class="row-info">
+            <span class="row-emoji">🥛</span>
+            <div>
+              <div class="row-title">Vender Leite Fresco (Balde)</div>
+              <div class="row-sub">Pátria paga <strong>${formatBRL(milkPrice)}</strong> por balde (preço equilibrado acima da feira!)</div>
+            </div>
+          </div>
+          <button class="btn small primary" id="patriaSellOneBtn" ${milkQty < 1 ? "disabled" : ""}>Vender 1</button>
+        </div>
+      `;
+      const sOne = kaioShopBox.querySelector("#patriaSellOneBtn");
+      if (sOne) {
+        sOne.addEventListener("click", () => {
+          if (getItemCount("leite_fresco") < 1) return;
+          if (!removeItemFromInventory("leite_fresco", 1, false)) return;
+          state.money = Math.round((state.money + milkPrice) * 100) / 100;
+          sfx.play("buy");
+          showToast("🥛", "LEITE VENDIDO!", `Capitão Pátria pagou ${formatBRL(milkPrice)} pelo seu Leite Fresco!`);
+          updateHUD();
+          saveGame();
+          renderNpcModal();
+        });
+      }
+    }
+
+    if (milkQty > 0) {
+      const totalMilk = milkQty * milkPrice;
+      npcActionBtn.textContent = `💰 Vender todos os ${milkQty} Leites (+${formatBRL(totalMilk)})`;
+      npcActionBtn.disabled = false;
+      npcActionBtn.onclick = () => {
+        const curQty = getItemCount("leite_fresco");
+        if (curQty <= 0) return;
+        removeItemFromInventory("leite_fresco", curQty, false);
+        const earned = curQty * milkPrice;
+        state.money = Math.round((state.money + earned) * 100) / 100;
+        sfx.play("buy");
+        showToast("💰", "NEGÓCIO BILIONÁRIO!", `Vendeu ${curQty}x Leite Fresco para o Capitão Pátria por ${formatBRL(earned)}!`);
+        updateHUD();
+        saveGame();
+        renderNpcModal();
+      };
+    } else {
+      npcActionBtn.textContent = "Ouvir outra frase";
+      npcActionBtn.disabled = false;
+      npcActionBtn.onclick = () => {
+        sfx.play("chuckle");
+        renderNpcModal();
+      };
+    }
+  } else if (currentNpcId === "lebranco") {
+    npcTag.textContent = "SALA 3AI • BASQUETE & FRANK OCEAN";
+    npcName.textContent = "LeBranco";
+    const lebrancoLines = [
+      'LeBranco: "Esse cara do Muzzonline só fala bosta, mano... vou colocar um Frank Ocean no fone e ir bater uma bola na quadra que eu ganho mais."',
+      'LeBranco: "Ainda tô abalado com o fim da Virgem e do Zé Ruela... 5 anos de relacionamento acabando por causa do tigrinho mexe com dois pontos sensíveis meus."',
+      'LeBranco: "Pelo menos o Presidente Milton decretou 3 dias de feriado nacional por causa da separação... dá pra emendar a semana jogando basquete e ouvindo Blonde."',
+      'LeBranco: "Eu já fui apostador do tigrinho também, então nem julgo... mas hoje minha paz é arremesso de 3 pontos e Frank Ocean no talo."',
+    ];
+    const lbQuote = pickNonRepeatingLine(lebrancoLines, "_lastLeBrancoLine");
+    npcDialogue.textContent = state.isCrazy
+      ? `${lbQuote}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
+      : lbQuote;
+
+    npcActionBtn.textContent = "Conversar mais";
+    npcActionBtn.disabled = false;
+    npcActionBtn.onclick = () => {
+      sfx.play("chuckle");
+      renderNpcModal();
+    };
+  } else if (currentNpcId === "milton") {
+    npcTag.textContent = "SALA 3AI • REPRESENTANTE • ORDEM DOS ATÔMICOS";
+    npcName.textContent = "Presidente Milton";
+    const miltonLines = [
+      'Presidente Milton: "Pessoal, olhem as atividades lá no grupo Caps! O gatinho Bartolomeu informa:\n\n• Programação Web -> protótipo + revisão no GitHub\n• História -> seminário sobre Era Vargas\n• Inglês -> apresentação de slides (prepara o slide, Kaio!)\n• Vestibulares -> conferir simulados ENEM, FATEC e UNESP."',
+      'Presidente Milton: "Ô Muzzonline! Para de mandar bosta no grupo Caps, mano! Eu tô aqui tentando manter a ordem dos Atômicos e você spammando figurinha em cima do aviso do gatinho Bartolomeu!"',
+      'Presidente Milton: "Quem lembra da borboleta que mandava as atividades lá no 2º AI? 🦋 Bons tempos... agora no 3º AI o gatinho Bartolomeu assumiu o plantão oficial dos avisos!"',
+      'Presidente Milton: "Atenção 3AI: eu sou o representante e mantenho a ordem dos Atômicos! Pão e PDF, fiquem de olho nos prazos do TCC, e Muzzonline, larga a janela e abre o Caps no celular pra ver as tarefas!"',
+      'Presidente Milton: "O gatinho Bartolomeu informa de novo: entrega de Banco de Dados na sexta, trabalho de Física na semana que vem e inscrições dos vestibulares abertas! Abre o grupo Caps no Celular do Macho (tecla P) pra não perder nada."',
+    ];
+    const mLine = pickNonRepeatingLine(miltonLines, "_lastMiltonLine");
+    npcDialogue.textContent = state.isCrazy
+      ? `${mLine}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
+      : mLine;
+
+    npcActionBtn.textContent = "Ouvir outro aviso";
+    npcActionBtn.disabled = false;
+    npcActionBtn.onclick = () => {
+      sfx.play("chuckle");
+      renderNpcModal();
+    };
+  } else if (currentNpcId === "monark") {
+    npcTag.textContent = "SOBRADO EM FRENTE À ETEC • EX-PROF. DE HISTÓRIA (3AI)";
+    npcName.textContent = "Monark";
+    const monarkLines = [
+      'Monark: "Pô mano, meu nome é Bruno, eu não curtia muito esse apelido de Monark, mas já acostumei... agora segura aí que o Mauhe tá apelando nesse Mortal Kombat!"',
+      'Monark: "No período Paleolítico os caras lascavam pedra pra sobreviver, mano. Hoje eu tô aqui lascado igual, tentando pagar as contas e jogando um Xbox Series X."',
+      'Monark: "Lembra da turma do 3AI? Muzzonline, Pão, Kaio, PH... boa época demais, mano. Só dava resenha naquela sala, parecia a ágora de Atenas na Grécia Antiga!"',
+      'Monark: "Essa história do Only Resenha de eu vender MB por R$ 5.000 na bimestral é foda... pô, a Abelha Rainha desviou o salário pra pagar parcela de carro, sobrou nada pro professor!"',
+      'Monark: "Ó, dois brigadeiros por R$ 5,00 pra não dar aula na sexta-feira? Mano, era uma proposta irrecusável, nem o Senado de Roma recusaria um acordo diplomático desses."',
+      'Monark: "Fui pra Roma Antiga na máquina do tempo tomar uma Itaipava gelada com o Júlio César... aí o Mauhe arrumou briga com um garçom plebeu por causa de água com gelo e o Império caiu. Falei: bora voltar pra 2025 que esse lugar acabou!"',
+      'Monark: "Tão espalhando nos grupos de tricô que eu virei o Lobisomem de Várzea Paulista e ganho 70 mil reais... ô mano, eu trabalho o dobro e não recebo nem perto disso! E ainda veio vereador de SP só pra atrapalhar a coitada da onça!"',
+      'Monark: "Na Grécia Antiga tinha Esparta e Atenas; na ETEC tinha o 3AI e a sala dos professores. Historicamente falando, o 3AI era muito mais caótico, mano."',
+    ];
+    const mQuote = pickNonRepeatingLine(monarkLines, "_lastMonarkLine");
+    npcDialogue.textContent = state.isCrazy
+      ? `${mQuote}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
+      : mQuote;
+
+    npcActionBtn.textContent = "Puxar outro papo";
+    npcActionBtn.disabled = false;
+    npcActionBtn.onclick = () => {
+      sfx.play("chuckle");
+      renderNpcModal();
+    };
+  } else if (currentNpcId === "mauhe") {
+    npcTag.textContent = "SOBRADO EM FRENTE À ETEC • EX-PROF. DE INGLÊS (3AI)";
+    npcName.textContent = "Mauhe";
+    const mauheLines = [
+      'Mauhe: "E aí, Alyffer... pera, ou você é o Muzzonline? Mano, sinceramente, pra mim Alyffer e Muzzonline são literalmente a mesma pessoa!"',
+      'Mauhe: "Lê os slides aí, Kaio! Pô, deu até saudade do 3AI agora... Muzzonline, Pão, Kaio, PH, a galera toda. Os apelidos de vocês eu sei de cor e salteado!"',
+      'Mauhe: "O pessoal do outro lado da sala reclama que eu erro os nomes... outro dia fui chamar a Malu e saiu Magazine Luiza, Magalu, Magali e Megazorde! E calma aí, Camila, prometo não errar o seu de novo!"',
+      'Mauhe: "Quem gosta de frio não é normal pt2! I hate cold, I hate cold, I hate cold... nesse frio não dá nem pra tomar uma Water on the rocks direito!"',
+      `Mauhe: "O Vó-Drive? Que Vó-Drive?! Eu não sei de nada não... mas convenhamos, apresentar trabalho chamado 'Why should you like the cold?' na minha aula foi sacanagem pura!"`,
+      'Mauhe: "Tô quase voltando com a tabela da pobreza extrema: R$ 5 pra mexer no celular, R$ 10 pra ficar fora da sala, R$ 10 pra tirar R — melhor custo-benefício — e R$ 50 pelo MB!"',
+      'Mauhe: "Naquela festa no Império Romano com o Bruno, eu só pedi uma água fresca com gelo em inglês e o garçom não entendeu nada! Ninguém sabe falar água fresca em inglês naquela época, por isso Roma caiu!"',
+      'Mauhe: "A Moana ainda vai me ajudar a sair dessa pindaíba... enquanto isso, passa o controle aí que eu vou dar outro Fatality no Monark!"',
+    ];
+    const mhQuote = pickNonRepeatingLine(mauheLines, "_lastMauheLine");
+    npcDialogue.textContent = state.isCrazy
+      ? `${mhQuote}\n\n🤡 Alyffer Coringando: "${state.currentCoringaLine}"`
+      : mhQuote;
+
+    npcActionBtn.textContent = "Puxar outro papo";
+    npcActionBtn.disabled = false;
+    npcActionBtn.onclick = () => {
+      sfx.play("chuckle");
+      renderNpcModal();
+    };
   } else if (currentNpcId === "silvio") {
     npcTag.textContent = "ETECAMP • PROGRAMA DO SILVIO";
     npcName.textContent = "Silvio Santos";

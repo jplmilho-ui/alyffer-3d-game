@@ -140,19 +140,38 @@ function getFloorYAt(x, z, refY = null) {
     return 0;
   }
   if (state.location === "terminal") {
+    if (state.maluquinho.active && maluquinhoEntity) {
+      const mDist = distXZ(player.pos, maluquinhoEntity.mesh.position);
+      const mDy = Math.abs(player.pos.y - maluquinhoEntity.mesh.position.y);
+      const hTerm = typeof getHeldItem === "function" ? getHeldItem() : null;
+      if (hTerm && hTerm.id === "escopeta" && mDist < 16.0) {
+        return { type: "fight_maluquinho", key: "E / Clique", text: "🔫 Atirar e empurrar Menino Maluquinho!" };
+      }
+      if (hTerm && hTerm.id === "bomba_caseira" && mDist < 14.0) {
+        return { type: "fight_maluquinho", key: "E / Clique", text: "💣 Jogar Bomba no Menino Maluquinho!" };
+      }
+      if (state.equippedTool === "hoe" && mDist < 4.3 && mDy < 2.4) {
+        return { type: "fight_maluquinho", key: "E", text: "⛏️ Dar Enxadada no Menino Maluquinho (Empurrar)!" };
+      }
+    }
     const effY = refY !== null ? refY : (typeof player !== "undefined" && player ? player.pos.y : 0);
-    // 1. Passarela Elevada (x = 16.4..37.4, z = -17.5..-14.3, topo = 5.45)
-    if (x >= 16.3 && x <= 37.5 && z >= -17.5 && z <= -14.3 && effY >= 3.2) {
+    // 0. Telhados das plataformas e passarela com hitbox subível (somente se os pés já estiverem no topo!)
+    if (effY >= 7.6) {
+      const roofTop = getStandableObstacleTop(x, z, terminalObstacles);
+      if (roofTop > 6.8 && effY >= roofTop - 0.18) return roofTop;
+    }
+    // 1. Passarela Elevada no lado Sul (x = 16.4..37.4, z = 13.2..16.4, topo = 5.45)
+    if (x >= 16.3 && x <= 37.5 && z >= 13.2 && z <= 16.4 && effY >= 3.2) {
       return 5.45;
     }
-    // 2. Escada Plataforma 1 (x = 16.4..19.6, z = -6.4 -> -14.4: sobe de 0.95 p/ 5.45!)
-    if (x >= 16.35 && x <= 19.65 && z >= -14.45 && z <= -6.35) {
-      const t = THREE.MathUtils.clamp((-6.4 - z) / 8.0, 0, 1);
+    // 2. Escada Plataforma 1 no lado Sul (x = 16.4..19.6, z = 5.3 -> 13.3: sobe de 0.95 p/ 5.45!)
+    if (x >= 16.35 && x <= 19.65 && z >= 5.25 && z <= 13.35) {
+      const t = THREE.MathUtils.clamp((z - 5.3) / 8.0, 0, 1);
       return 0.95 + t * 4.5;
     }
-    // 3. Escada Plataforma 2 (x = 34.2..37.4, z = -6.4 -> -14.4: sobe de 0.95 p/ 5.45!)
-    if (x >= 34.15 && x <= 37.45 && z >= -14.45 && z <= -6.35) {
-      const t = THREE.MathUtils.clamp((-6.4 - z) / 8.0, 0, 1);
+    // 3. Escada Plataforma 2 no lado Sul (x = 34.2..37.4, z = 5.3 -> 13.3: sobe de 0.95 p/ 5.45!)
+    if (x >= 34.15 && x <= 37.45 && z >= 5.25 && z <= 13.35) {
+      const t = THREE.MathUtils.clamp((z - 5.3) / 8.0, 0, 1);
       return 0.95 + t * 4.5;
     }
     // 4. Plataforma 2 (Leste — Sentido Várzea Paulista / Jundiaí)
@@ -169,26 +188,30 @@ function getFloorYAt(x, z, refY = null) {
   if (state.location === "etec") {
     // 0. Piso interno elevado da Sala de Automação (y = 0.22 — pés nunca afundam!)
     if (x >= -32.4 && x <= -16.6 && z >= -26.9 && z <= -14.6) return 0.22;
-    // 1. Passarela Elevada ("pontezinha" sobre os trilhos) & patamares superiores (y = 8.40)
-    if (x >= 6.5 && x <= 10.2 && z >= 52.3 && z <= 76.5) return 8.4;
-    // 2. Escada Norte da Passarela (x = 18.2 -> 10.2, z = 52.3..55.6): sobe de 4.20 p/ 8.40
-    if (x > 10.2 && x <= 18.2 && z >= 52.3 && z <= 55.6) {
-      return 4.2 + ((18.2 - x) / 8.0) * 4.2;
+    const effY = refY !== null ? refY : (typeof player !== "undefined" && player ? player.pos.y : 0);
+    // 0.5. Telhados da Estação Botujuru com hitbox subível (somente se os pés já estiverem no topo — zero teleporte por baixo!)
+    if (effY >= 8.05 && z >= 51.5 && z <= 73.5) {
+      const botRoofTop = getStandableObstacleTop(x, z, etecObstacles);
+      if (botRoofTop > 7.5 && effY >= botRoofTop - 0.18) return botRoofTop;
     }
-    // 3. Escada Sul da Passarela (x = 10.2 -> 18.2, z = 73.2..76.5): desce de 8.40 p/ 4.20
-    if (x > 10.2 && x <= 18.2 && z >= 73.2 && z <= 76.5) {
-      return 4.2 + ((18.2 - x) / 8.0) * 4.2;
+    // 1. Passarela Elevada no lado Leste recuada (x = 39.2..43.2, z = 55.6..73.2, y = 8.40)
+    if (x >= 39.2 && x <= 43.2 && z >= 55.6 && z <= 73.2 && effY >= 6.2) return 8.4;
+    // 2. Escada Norte na Plataforma 1 (x = 31.4 -> 39.4, z = 55.8..59.0): sobe de 4.20 p/ 8.40
+    if (x >= 31.4 && x <= 39.4 && z >= 55.8 && z <= 59.0 && effY >= 3.2) {
+      return 4.2 + ((x - 31.4) / 8.0) * 4.2;
+    }
+    // 3. Escada Sul na Plataforma 2 (x = 31.4 -> 39.4, z = 69.8..73.0): sobe de 4.20 p/ 8.40
+    if (x >= 31.4 && x <= 39.4 && z >= 69.8 && z <= 73.0 && effY >= 3.2) {
+      return 4.2 + ((x - 31.4) / 8.0) * 4.2;
     }
     // 3.8. Buraco / Toca do Francelino EMBAIXO da Estação Botujuru (x = 26.25..34.45, z = 51.7..60.3, y = 0.12 quando no térreo!)
-    const effY = refY !== null ? refY : (typeof player !== "undefined" && player ? player.pos.y : 0);
     if (x >= 26.25 && x <= 34.45 && z >= 51.7 && z <= 60.3 && effY < 2.8) {
       return 0.12;
     }
-    // 4. Saguão de Entrada, Plataforma 1 (Morato/Barra Funda), Plataforma 2 (Campo Limpo/Jundiaí) e Patamar Sul (y = 4.20)
+    // 4. Saguão de Entrada, Plataforma 1 e Plataforma 2 (estendidas até x=39.6, y = 4.20)
     if (x >= 18.2 && x <= 34.4 && z >= 51.8 && z <= 55.6) return 4.2;
-    if (x >= 10.2 && x <= 34.4 && z >= 55.6 && z <= 60.5) return 4.2;
-    if (x >= 10.2 && x <= 34.4 && z >= 68.3 && z <= 73.2) return 4.2;
-    if (x >= 18.2 && x <= 21.6 && z >= 73.2 && z <= 76.5) return 4.2;
+    if (x >= 10.2 && x <= 39.6 && z >= 55.6 && z <= 60.5) return 4.2;
+    if (x >= 10.2 && x <= 39.6 && z >= 68.3 && z <= 73.2) return 4.2;
     // 5. Escadaria de Concreto + Rampa de Cadeirante (x = 26.2..32.8, z = 32.0..51.8): sobe de 0.14 p/ 4.20!
     if (x >= 26.2 && x <= 32.8 && z >= 32.0 && z <= 51.8) {
       return 0.14 + ((z - 32.0) / 19.8) * 4.06;
@@ -266,6 +289,9 @@ function getFloorYAt(x, z, refY = null) {
     const insideTop = getStandableObstacleTop(x, z, etecInsideObstacles);
     if (insideTop > 0) return insideTop;
     return 0;
+  }
+  if (state.location === "jundiai" && typeof getJundiaiFloorY === "function") {
+    return getJundiaiFloorY(x, z, refY);
   }
   if (state.location === "pvp_arena" && typeof getPvpArenaFloorY === "function") {
     return getPvpArenaFloorY(x, z);
@@ -542,6 +568,46 @@ function kickMaluquinho() {
   sfx.play("hit");
   sfx.play("maluquinho");
   spawnParticles(maluquinhoEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)), 0x38bdf8, 16);
+  return true;
+}
+
+function attackMaluquinhoWithHoe() {
+  if (state.location !== "terminal" || !state.maluquinho.active || !maluquinhoEntity) return false;
+  if (state.equippedTool !== "hoe") return false;
+  const dist = distXZ(player.pos, maluquinhoEntity.mesh.position);
+  const dy = Math.abs(player.pos.y - maluquinhoEntity.mesh.position.y);
+  if (dist > 4.4 || dy > 2.5) return false;
+
+  const dx = maluquinhoEntity.mesh.position.x - player.pos.x;
+  const dz = maluquinhoEntity.mesh.position.z - player.pos.z;
+  const d = Math.hypot(dx, dz);
+  const dirX = d > 0.1 ? dx / d : Math.sin(player.facingYaw);
+  const dirZ = d > 0.1 ? dz / d : Math.cos(player.facingYaw);
+
+  const hoeDef = typeof HOES !== "undefined" && HOES[state.equippedHoe] ? HOES[state.equippedHoe] : null;
+  const hoeBonus = hoeDef && hoeDef.damage ? Math.min(8, hoeDef.damage * 0.15) : 0;
+  const power = 17.5 + hoeBonus + Math.random() * 2.5;
+
+  if (maluquinhoEntity.ragdoll) {
+    maluquinhoEntity.vel.x = THREE.MathUtils.clamp(maluquinhoEntity.vel.x * 0.45 + dirX * power, -28, 28);
+    maluquinhoEntity.vel.z = THREE.MathUtils.clamp(maluquinhoEntity.vel.z * 0.45 + dirZ * power, -28, 28);
+    maluquinhoEntity.vel.y = Math.max(maluquinhoEntity.vel.y, 7.8);
+  } else {
+    maluquinhoEntity.vel.set(dirX * power, 8.8 + Math.random() * 1.8, dirZ * power);
+  }
+  maluquinhoEntity.angVel.set(
+    (Math.random() > 0.5 ? 1 : -1) * 10.5,
+    (Math.random() - 0.5) * 13,
+    (Math.random() > 0.5 ? 1 : -1) * 9.5
+  );
+  maluquinhoEntity.ragdoll = true;
+  maluquinhoEntity.ragdollTimer = 2.6;
+  state.maluquinho.tormentCd = 6.0;
+  state.swingTimer = 0.28;
+  sfx.play("hit");
+  sfx.play("maluquinho");
+  spawnParticles(maluquinhoEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 0x38bdf8, 18);
+  spawnFloatingText(maluquinhoEntity.mesh.position.clone().add(new THREE.Vector3(0, 2.2, 0)), "⛏️💥 ENXADADA!", "#38bdf8");
   return true;
 }
 
@@ -1842,7 +1908,16 @@ function takeTrainToEtec() {
 
 function takeTrainToTerminal() {
   switchLocation("terminal", 17.6, 0, -Math.PI / 2, 0.2, 0.24, 15.0);
-  
+}
+
+function takeTrainToJundiai() {
+  switchLocation("jundiai", 14.5, 0, -Math.PI / 2, 0.25, 0.36, 15.0);
+  showToast("🚆", "ESTAÇÃO JUNDIAÍ • LINHA 7-RUBI", "Bem-vindo a Jundiaí (Terra da Uva)! Fim da Linha 7-Rubi.");
+}
+
+function takeTrainFromJundiaiToTerminal() {
+  switchLocation("terminal", 36.2, 0, Math.PI / 2, -0.25, 0.36, 15.0);
+  showToast("🚆", "CAMPO LIMPO PAULISTA", "Você desembarcou na Plataforma 2 do Terminal Campo Limpo Paulista!");
 }
 
 
@@ -2433,6 +2508,54 @@ function findCurrentContext() {
     return null;
   }
 
+  if (state.location === "mcdonalds_inside") {
+    if (typeof MCDONALDS_EXIT_POS !== "undefined" && distXZ(player.pos, MCDONALDS_EXIT_POS) < 2.2) {
+      return { type: "exit_mcdonalds", key: "E", text: "Sair para a Praça da Vila Arens (Jundiaí) 🚪" };
+    }
+    if (typeof MCDONALDS_COUNTER_POS !== "undefined" && distXZ(player.pos, MCDONALDS_COUNTER_POS) < 3.4) {
+      return { type: "open_mcdonalds_menu", key: "E", text: "Falar / Pedir com Filho de Vó no Balcão 🍔" };
+    }
+    if (typeof MCDONALDS_KIOSK_POS !== "undefined" && distXZ(player.pos, MCDONALDS_KIOSK_POS) < 2.8) {
+      return { type: "open_mcdonalds_menu", key: "E", text: "Usar Totem de Autoatendimento McDonald's 📱" };
+    }
+    if (typeof MCDONALDS_ICECREAM_POS !== "undefined" && distXZ(player.pos, MCDONALDS_ICECREAM_POS) < 2.6) {
+      return { type: "open_mcdonalds_menu", key: "E", text: "Pedir McFlurry na Máquina de Sorvete (Funcionando!) 🍦" };
+    }
+    return null;
+  }
+
+  if (state.location === "jundiai") {
+    if (typeof JUNDIAI_TRAIN_BACK_POS !== "undefined" && distXZ(player.pos, JUNDIAI_TRAIN_BACK_POS) < 4.5 && player.pos.x >= 12.0) {
+      return { type: "train_jundiai_to_term", key: "E", text: "Embarcar no Trem 7-Rubi (Voltar p/ Campo Limpo Pta) 🚆" };
+    }
+    if (typeof JUNDIAI_GRAPE_STALL_POS !== "undefined" && distXZ(player.pos, JUNDIAI_GRAPE_STALL_POS) < 3.5) {
+      return { type: "jundiai_grape_juice", key: "E", text: "Tomar Suco de Uva Niagara de Jundiaí (R$ 10 • +Sanidade & Energia) 🍇" };
+    }
+    if (typeof JUNDIAI_MCDONALDS_POS !== "undefined" && distXZ(player.pos, JUNDIAI_MCDONALDS_POS) < 4.2) {
+      return { type: "enter_mcdonalds", key: "E", text: "Entrar no McDonald's da Vila Arens 🍔" };
+    }
+    if (typeof JUNDIAI_CAFE_POS !== "undefined" && distXZ(player.pos, JUNDIAI_CAFE_POS) < 3.5) {
+      return { type: "jundiai_cafe", key: "E", text: "Café Expresso + Pão de Queijo da Estação (R$ 8 • +HP & Sanidade) ☕" };
+    }
+    return null;
+  }
+
+  if (state.location === "monark_house") {
+    if (typeof MONARK_HOUSE_EXIT_POS !== "undefined" && distXZ(player.pos, MONARK_HOUSE_EXIT_POS) < 2.0) {
+      return { type: "exit_monark_house", key: "E", text: "Sair para a Rua da ETECAMP 🚪" };
+    }
+    if (typeof MONARK_POS !== "undefined" && distXZ(player.pos, MONARK_POS) < 2.65) {
+      return { type: "talk_monark", key: "E", text: "Conversar com Monark 🎮" };
+    }
+    if (typeof MAUHE_POS !== "undefined" && distXZ(player.pos, MAUHE_POS) < 2.65) {
+      return { type: "talk_mauhe", key: "E", text: "Conversar com Mauhe 🎮" };
+    }
+    if (typeof MONARK_TV_POS !== "undefined" && distXZ(player.pos, MONARK_TV_POS) < 2.6) {
+      return { type: "watch_mk_xbox", key: "E", text: "Olhar Mortal Kombat no Xbox Series X 🎮" };
+    }
+    return null;
+  }
+
   if (state.location === "room") {
     if (distXZ(player.pos, EXIT_POS) < 1.8) {
       return { type: "exit_room", key: "E", text: "Sair para o Quintal (Pau Arcado)" };
@@ -2615,6 +2738,9 @@ function findCurrentContext() {
       const kicks = filipeEntity.kickCount || 0;
       const rageTag = kicks > 0 ? ` (${kicks}/50 😡)` : "";
       return { type: "talk_filipe", key: "E / X", text: `Conversar com Filipe${rageTag} • 🦵 X: Chutar!` };
+    }
+    if (typeof MONARK_HOUSE_GATE_POS !== "undefined" && distXZ(player.pos, MONARK_HOUSE_GATE_POS) < 2.75) {
+      return { type: "enter_monark_house", key: "E", text: "Entrar no Sobrado (Casa do Monark & Mauhe) 🏠" };
     }
     if (typeof silvioEntity !== "undefined" && silvioEntity && distXZ(player.pos, silvioEntity.pos) < 3.4) {
       return { type: "talk_silvio", key: "E", text: "Conversar com Silvio Santos" };
@@ -3958,6 +4084,21 @@ function detonateHomemadeBomb(pos, loc) {
         }
       });
     }
+    // Jessy no lago e Professor Marcelo segurança no sítio!
+    if (typeof jessyEntity !== "undefined" && jessyEntity && jessyEntity.mesh && jessyEntity.worldPos && distXZ(pos, jessyEntity.worldPos) <= blastR) {
+      launchMobFromBlast(jessyEntity, jessyEntity.worldPos, pos, 17.5, 9.8, 1.85);
+      spawnFloatingText(jessyEntity.worldPos.clone().add(new THREE.Vector3(0, 2.2, 0)), "💣🌊 AI MEU BANHO!!", "#38bdf8");
+    }
+    if (typeof marceloYardEntity !== "undefined" && marceloYardEntity && marceloYardEntity.mesh && marceloYardEntity.mesh.visible && distXZ(pos, marceloYardEntity.mesh.position) <= blastR) {
+      launchMobFromBlast(marceloYardEntity, marceloYardEntity.mesh.position, pos, 18.5, 9.5, 1.75);
+      spawnFloatingText(marceloYardEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.9, 0)), "💣👨‍🏫 Ô PESSOAL!!", "#facc15");
+    }
+    if (typeof tamedJaguarEntity !== "undefined" && tamedJaguarEntity && tamedJaguarEntity.mesh && tamedJaguarEntity.mesh.visible && !state.ridingJaguar && distXZ(pos, tamedJaguarEntity.mesh.position) <= blastR) {
+      launchMobFromBlast(tamedJaguarEntity, tamedJaguarEntity.mesh.position, pos, 18.0, 9.0, 1.45);
+    }
+    if (typeof tamedAlligatorEntity !== "undefined" && tamedAlligatorEntity && tamedAlligatorEntity.mesh && tamedAlligatorEntity.mesh.visible && !state.ridingAlligator && distXZ(pos, tamedAlligatorEntity.mesh.position) <= blastR) {
+      launchMobFromBlast(tamedAlligatorEntity, tamedAlligatorEntity.mesh.position, pos, 16.5, 8.5, 1.45);
+    }
   } else if (loc === "terminal") {
     if (state.maluquinho.active && maluquinhoEntity && distXZ(pos, maluquinhoEntity.mesh.position) <= blastR) {
       const dx = maluquinhoEntity.mesh.position.x - pos.x;
@@ -4012,12 +4153,43 @@ function detonateHomemadeBomb(pos, loc) {
       etecBall.vz = (bdz / bd) * 22.0;
       etecBall.vy = 11.5;
     }
-  } else if (loc === "etec_inside" && Array.isArray(etecNpcs)) {
-    etecNpcs.forEach((npc) => {
+    if (typeof silvioEntity !== "undefined" && silvioEntity && silvioEntity.mesh && silvioEntity.mesh.visible && distXZ(pos, silvioEntity.mesh.position) <= blastR) {
+      launchMobFromBlast(silvioEntity, silvioEntity.mesh.position, pos, 17.5, 9.4, 1.75);
+      spawnFloatingText(silvioEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.9, 0)), "💣🎤 MA ÔE!!", "#facc15");
+    }
+    if (typeof francelinoEntity !== "undefined" && francelinoEntity && francelinoEntity.mesh && francelinoEntity.mesh.visible && distXZ(pos, francelinoEntity.mesh.position) <= blastR) {
+      launchMobFromBlast(francelinoEntity, francelinoEntity.mesh.position, pos, 17.5, 9.4, 1.75);
+      spawnFloatingText(francelinoEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.9, 0)), "💣📊 MEUS SLIDES!!", "#facc15");
+    }
+    if (typeof marceloFightEntity !== "undefined" && marceloFightEntity && marceloFightEntity.mesh && marceloFightEntity.mesh.visible && distXZ(pos, marceloFightEntity.mesh.position) <= blastR) {
+      launchMobFromBlast(marceloFightEntity, marceloFightEntity.mesh.position, pos, 17.5, 9.2, 1.55);
+    }
+  } else if (loc === "etec_inside") {
+    if (Array.isArray(etecNpcs)) {
+      etecNpcs.forEach((npc) => {
+        if (npc && npc.mesh && npc.mesh.visible && distXZ(pos, npc.mesh.position) <= blastR) {
+          launchMobFromBlast(npc, npc.mesh.position, pos, 17.5, 8.6, 1.65);
+          spawnFloatingText(npc.mesh.position.clone().add(new THREE.Vector3(0, 1.9, 0)), "💣💥", "#f97316");
+        }
+      });
+    }
+    if (typeof luciaEntity !== "undefined" && luciaEntity && luciaEntity.mesh && luciaEntity.mesh.visible && distXZ(pos, luciaEntity.mesh.position) <= blastR) {
+      launchMobFromBlast(luciaEntity, luciaEntity.mesh.position, pos, 17.5, 8.8, 1.75);
+      spawnFloatingText(luciaEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.9, 0)), "💣💳 MEU CARTÃO!!", "#facc15");
+    }
+  } else if (loc === "monark_house" && typeof monarkHouseNpcs !== "undefined" && Array.isArray(monarkHouseNpcs)) {
+    monarkHouseNpcs.forEach((npc) => {
       if (npc && npc.mesh && npc.mesh.visible && distXZ(pos, npc.mesh.position) <= blastR) {
-        launchMobFromBlast(npc, npc.mesh.position, pos, 16.5, 8.2, 1.45);
+        launchMobFromBlast(npc, npc.mesh.position, pos, 15.0, 8.2, 1.85);
+        const msg = npc.id === "monark" ? "💣🎮 MEU MORTAL KOMBAT!!" : "💣🍺 DERRUBOU A ITAIPAVA!!";
+        spawnFloatingText(npc.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), msg, "#facc15");
       }
     });
+  } else if (loc === "mcdonalds_inside" && typeof mcdonaldsCrewEntity !== "undefined" && mcdonaldsCrewEntity && mcdonaldsCrewEntity.mesh) {
+    if (distXZ(pos, mcdonaldsCrewEntity.mesh.position) <= blastR) {
+      launchMobFromBlast(mcdonaldsCrewEntity, mcdonaldsCrewEntity.mesh.position, pos, 15.5, 8.5, 1.85);
+      spawnFloatingText(mcdonaldsCrewEntity.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0)), "💣🍔 MEU BIG MAC!!", "#facc15");
+    }
   }
   updateHUD();
 }
@@ -4269,6 +4441,8 @@ function triggerContextAction() {
       attackPdfWithHoe();
     } else if (state.location === "etec" && filipeEntity && filipeEntity.bossMode) {
       attackFilipeBossWithHoe();
+    } else if (state.location === "terminal" && state.maluquinho.active && state.equippedTool === "hoe" && attackMaluquinhoWithHoe()) {
+      return;
     } else if (useHeldConsumable()) {
       return;
     } else if (state.equippedTool === "hoe") {
@@ -4324,6 +4498,13 @@ function triggerContextAction() {
     if (hFil && hFil.id === "escopeta") fireShotgun();
     else if (hFil && hFil.id === "bomba_caseira") throwHomemadeBomb();
     else attackFilipeBossWithHoe();
+    return;
+  }
+  if (ctx.type === "fight_maluquinho") {
+    const hMal = typeof getHeldItem === "function" ? getHeldItem() : null;
+    if (hMal && hMal.id === "escopeta") fireShotgun();
+    else if (hMal && hMal.id === "bomba_caseira") throwHomemadeBomb();
+    else attackMaluquinhoWithHoe();
     return;
   }
   if (ctx.type === "well") {
@@ -4438,14 +4619,75 @@ function triggerContextAction() {
   } else if (ctx.type === "train_to_etec") {
     takeTrainToEtec();
   } else if (ctx.type === "train_to_jundiai") {
-    sfx.play("phone_tap");
-    showToast("🚆", "Sentido Várzea Paulista / Jundiaí", "Plataforma 2 leva para Várzea Paulista e Jundiaí (em breve). Para ir à ETEC Botujuru, use a Plataforma 1.", 4500);
+    takeTrainToJundiai();
+  } else if (ctx.type === "train_jundiai_to_term") {
+    takeTrainFromJundiaiToTerminal();
+  } else if (ctx.type === "jundiai_grape_juice") {
+    if (state.money < 10) {
+      showToast("💸", "SEM DINHEIRO", "O Suco de Uva Niagara de Jundiaí custa R$ 10,00.");
+      return;
+    }
+    state.money = Math.round((state.money - 10) * 100) / 100;
+    state.energyTimer = Math.max(state.energyTimer, 95);
+    state.insanity = THREE.MathUtils.clamp(state.insanity - 25, 0, 100);
+    if (state.insanity < 100) state.isCrazy = false;
+    sfx.play("buy");
+    showToast("🍇", "SUCO DE UVA NIAGARA!", "Direto da Terra da Uva! -25% Insanidade + 95s Energia!");
+    updateHUD();
+    saveGame();
+  } else if (ctx.type === "enter_mcdonalds") {
+    switchLocation("mcdonalds_inside", 0, 5.2, Math.PI, 0, 0.36, 9.5);
+    showToast("🍔", "McDONALD'S VILA ARENS", "Bem-vindo! Use os Totens ou o Balcão (E) para fazer seu pedido.");
+  } else if (ctx.type === "exit_mcdonalds") {
+    switchLocation("jundiai", -38.0, -1.5, Math.PI / 2, -0.2, 0.42, 15.0);
+  } else if (ctx.type === "open_mcdonalds_menu") {
+    openNpcModal("mcdonalds_crew");
+  } else if (ctx.type === "jundiai_mcdonalds") {
+    if (state.money < 28) {
+      showToast("💸", "SEM DINHEIRO", "O Big Mac Combo no McDonald's da Vila Arens custa R$ 28,00.");
+      return;
+    }
+    state.money = Math.round((state.money - 28) * 100) / 100;
+    state.playerHp = state.maxHp;
+    state.energyTimer = Math.max(state.energyTimer, 140);
+    state.insanity = THREE.MathUtils.clamp(state.insanity - 32, 0, 100);
+    if (state.insanity < 100) state.isCrazy = false;
+    sfx.play("buy");
+    showToast("🍔", "McDONALD'S VILA ARENS!", "Big Mac + Batata + Refri! Vida cheia + 140s Energia + -32% Insanidade!");
+    updateHUD();
+    saveGame();
+  } else if (ctx.type === "jundiai_cafe") {
+    if (state.money < 8) {
+      showToast("💸", "SEM DINHEIRO", "O Café + Pão de Queijo da Estação Jundiaí custa R$ 8,00.");
+      return;
+    }
+    state.money = Math.round((state.money - 8) * 100) / 100;
+    state.playerHp = Math.min(state.maxHp, state.playerHp + 60);
+    state.energyTimer = Math.max(state.energyTimer, 80);
+    state.insanity = THREE.MathUtils.clamp(state.insanity - 18, 0, 100);
+    if (state.insanity < 100) state.isCrazy = false;
+    sfx.play("buy");
+    showToast("☕", "CAFÉ HISTÓRICO DE JUNDIAÍ!", "+60 HP + 80s Energia + -18% Insanidade!");
+    updateHUD();
+    saveGame();
   } else if (ctx.type === "train_to_term") {
     takeTrainToTerminal();
   } else if (ctx.type === "talk_filipe") {
     openNpcModal("filipe");
   } else if (ctx.type === "talk_silvio") {
     openNpcModal("silvio");
+  } else if (ctx.type === "enter_monark_house") {
+    switchLocation("monark_house", 0, 3.6, Math.PI, 0, 0.38, 8.8);
+    showToast("🎮", "CASA DO SOBRADO", "Monark e Mauhe estão no sofá jogando Mortal Kombat no Xbox Series X!");
+  } else if (ctx.type === "exit_monark_house") {
+    switchLocation("etec", -4.02, 33.1, Math.PI, 0, 0.46, 15.0);
+  } else if (ctx.type === "talk_monark") {
+    openNpcModal("monark");
+  } else if (ctx.type === "talk_mauhe") {
+    openNpcModal("mauhe");
+  } else if (ctx.type === "watch_mk_xbox") {
+    sfx.play("phone_tap");
+    showToast("🥊", "MORTAL KOMBAT • XBOX SERIES X", "Mauhe tá spamando combo na Kitana e o Monark tá reclamando que o controle tá puxando pro lado!");
   } else if (ctx.type === "talk_francelino") {
     openNpcModal("francelino");
   } else if (ctx.type === "train_to_morato") {
