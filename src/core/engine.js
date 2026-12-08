@@ -863,6 +863,7 @@ let luciaEntity = null;
 let luciaFlyingCard = null;
 let silvioEntity = null;
 let gordaoEntity = null;
+let muriloEntity = null;
 const silvioMoneyBills = [];
 const extinguisherFoamPuffs = [];
 

@@ -2,10 +2,10 @@
 function buildCountrysideEnvironment() {
   // Terreno principal com recorte circular real para a bacia funda do Lago de Pau Arcado!
   const groundShape = new THREE.Shape();
-  groundShape.moveTo(-140, -140);
-  groundShape.lineTo(140, -140);
-  groundShape.lineTo(140, 140);
-  groundShape.lineTo(-140, 140);
+  groundShape.moveTo(-510, -195);
+  groundShape.lineTo(235, -195);
+  groundShape.lineTo(235, 195);
+  groundShape.lineTo(-510, 195);
   groundShape.closePath();
   const lakeHolePath = new THREE.Path();
   // Após rotation.x = -PI/2, shape(x, y) -> world(x, 0, -y), logo worldZ = -10 => shapeY = +10!
@@ -121,7 +121,8 @@ function buildCountrysideEnvironment() {
   };
 
   // === ESTRADAS EXTERNAS (Estrada do Garcia & Saída Sul — sem trilha cortando o lago!) ===
-  addRoadRect(-70.5, 94.5, 44.0, 50.0);    // Estrada do Garcia (Leste–Oeste)
+  addRoadRect(-106.0, 94.5, 44.0, 50.0);   // Estrada do Garcia até o desfiladeiro das montanhas
+  addRoadRect(-146.0, -106.0, 44.8, 49.2); // Trilha estreita escondida entre as montanhas até a Floresta Negra
   addRoadRect(9.5, 15.5, 50.0, 143.0);     // Saída Sul (começa exata em z = 50.0!)
 
   // Calçada / Recuo pavimentado do Ponto 402 ENCOSTADO ao norte da Estrada do Garcia (z = 38.6..44.0, y = 0.044)
@@ -316,19 +317,35 @@ function buildCountrysideEnvironment() {
     map: createGrassTexture("#4b8b3b", "#3d7a30", 8, 5),
     roughness: 0.96,
   });
+  const darkMountainMat = new THREE.MeshStandardMaterial({ color: 0x1a221d, roughness: 0.96 });
   [
-    [-92, -92, 34, 15],
-    [0, -104, 48, 20],
-    [94, -92, 38, 17],
-    [-118, 20, 34, 14],
-    [136, 16, 36, 16],
-    [-82, 98, 34, 13],
-    [84, 102, 34, 14],
-  ].forEach(([x, z, r, h]) => {
-    const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 14), hillMat);
-    hill.position.set(x, h * 0.35, z);
-    hill.scale.set(1.4, 1, 1.1);
+    [-92, -92, 34, 15, false],
+    [0, -104, 48, 20, false],
+    [94, -92, 38, 17, false],
+    [136, 16, 36, 16, false],
+    [130, 122, 38, 16, false],
+    // Cordilheira que ESCONDE a Floresta de Sata e Nás da vista do sítio (deixando o desfiladeiro em z=47 livre!)
+    [-112, 4, 32, 26, false],
+    [-112, 90, 32, 26, false],
+    [-130, 11, 26, 25, true],
+    [-130, 83, 26, 25, true],
+    // Montanhas negras gigantes cercando a Floresta de Sata e Nás EXPANDIDA (x=-332..-140, z=-8..102)
+    [-172, -38, 44, 28, true],
+    [-232, -40, 48, 32, true],
+    [-294, -38, 48, 32, true],
+    [-172, 134, 44, 28, true],
+    [-232, 136, 48, 32, true],
+    [-294, 134, 48, 32, true],
+    [-424, 47, 58, 40, true],
+    [-410, -6, 48, 34, true],
+    [-410, 100, 48, 34, true],
+  ].forEach(([x, z, r, h, isDark]) => {
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 14), isDark ? darkMountainMat : hillMat);
+    hill.position.set(x, h * 0.38, z);
+    hill.scale.set(1.28, 1.05, 1.08);
     exteriorGroup.add(hill);
+    // Hitbox sólida em TODAS as montanhas (não dá mais pra atravessar!)
+    addObstacleBox(x, z, r * 1.48, r * 1.24, obstacles, { hitHeight: h + 6 });
   });
 
   // Horizonte fiel de Campo Limpo Paulista: APENAS 2 prédios pequenos + sombras/silhuetas de casinhas espalhadas!
@@ -3736,3 +3753,1223 @@ function buildCountrysideEnvironment() {
 }
 buildCountrysideEnvironment();
 
+
+
+// ============================================================================
+// FLORESTA NEGRA & OBSCURA (ESCONDIDA ATRÁS DAS MONTANHAS: x = -224..-140, z = 6..88)
+// Acesso pelo desfiladeiro rochoso no final da Estrada do Garcia (x = -104..-142, z = 47)
+// Mobs Demônios Fortes: Cleides (580 HP) & Abelhas Rainhas (720 HP)
+// ============================================================================
+const DARK_FOREST_BOUNDS = { minX: -332, maxX: -140, minZ: -8, maxZ: 102 };
+const wildWestJaguars = [];
+const darkForestMobs = [];
+const darkForestEmbers = [];
+const darkForestProjectiles = [];
+
+function drawDarkForestMobTagCanvas(mob) {
+  if (!mob || !mob.tagCanvas || !mob.tagTex) return;
+  const c = mob.tagCanvas;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.fillStyle = "rgba(12, 4, 14, 0.90)";
+  ctx.fillRect(6, 4, c.width - 12, c.height - 8);
+  const borderCol = mob.kind === "abelha_rainha" ? "#f59e0b" : "#ef4444";
+  ctx.strokeStyle = borderCol;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(6, 4, c.width - 12, c.height - 8);
+  ctx.fillStyle = mob.kind === "abelha_rainha" ? "#fde68a" : "#fca5a5";
+  ctx.font = "900 18px sans-serif";
+  ctx.textAlign = "center";
+  const label = mob.kind === "abelha_rainha" ? "👑🐝 ABELHA RAINHA" : "😈 CLEIDE";
+  ctx.fillText(label, c.width / 2, 26);
+
+  // Barra de vida
+  const bx = 22, by = 36, bw = c.width - 44, bh = 14;
+  ctx.fillStyle = "#1f1024";
+  ctx.fillRect(bx, by, bw, bh);
+  const pct = Math.max(0, Math.min(1, (mob.hp || 0) / (mob.maxHp || 1)));
+  ctx.fillStyle = mob.kind === "abelha_rainha" ? "#f59e0b" : "#dc2626";
+  ctx.fillRect(bx, by, Math.round(bw * pct), bh);
+  ctx.strokeStyle = "rgba(255,255,255,0.28)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(bx, by, bw, bh);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 11px sans-serif";
+  ctx.fillText(`${Math.ceil(mob.hp)} / ${mob.maxHp} HP`, c.width / 2, by + 11);
+  mob.tagTex.needsUpdate = true;
+}
+
+(function buildDarkForest() {
+  const dfGroup = new THREE.Group();
+  exteriorGroup.add(dfGroup);
+
+  const darkSoilMat = new THREE.MeshStandardMaterial({ color: 0x09060e, roughness: 0.98 });
+  const darkPathMat = new THREE.MeshStandardMaterial({ color: 0x15101d, roughness: 0.96 });
+  const barkDarkMat = new THREE.MeshStandardMaterial({ color: 0x110e16, roughness: 0.95 });
+  const canopyBlackMat = new THREE.MeshStandardMaterial({ color: 0x080a0f, roughness: 0.92, flatShading: true });
+  const canopyIndigoMat = new THREE.MeshStandardMaterial({ color: 0x130c22, roughness: 0.92, flatShading: true });
+  // Textura estilizada de paredão de pedra com rachaduras e camadas geológicas
+  function createCliffTexture(baseHex, strataHex, crackHex) {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 22) {
+      ctx.fillStyle = strataHex;
+      ctx.globalAlpha = 0.22 + ((y * 7) % 10) * 0.025;
+      ctx.fillRect(0, y, 256, 8 + (y % 7));
+    }
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = crackHex;
+    ctx.lineWidth = 2.5;
+    for (let k = 0; k < 14; k++) {
+      const sx = (k * 43) % 240;
+      const sy = (k * 67) % 230;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + 18, sy + 24);
+      ctx.lineTo(sx + 8, sy + 48);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 2);
+    return tex;
+  }
+  const cliffOuterMat = new THREE.MeshStandardMaterial({
+    map: createCliffTexture("#464d56", "#2f353d", "#1c2026"),
+    roughness: 0.94,
+    flatShading: true,
+  });
+  const cliffInnerMat = new THREE.MeshStandardMaterial({
+    map: createCliffTexture("#23202e", "#16121f", "#0b0812"),
+    roughness: 0.95,
+    flatShading: true,
+  });
+  const cliffMossMat = new THREE.MeshStandardMaterial({ color: 0x264428, roughness: 0.92, flatShading: true });
+  const cliffDarkMossMat = new THREE.MeshStandardMaterial({ color: 0x16241f, roughness: 0.94, flatShading: true });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x1c1926, roughness: 0.92, flatShading: true });
+  const crimsonGlowMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.5, roughness: 0.28 });
+  const violetGlowMat = new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x9333ea, emissiveIntensity: 1.45, roughness: 0.28 });
+
+  // Desfiladeiro rochoso estilizado (paredões angulares em camadas com musgo e pedras na base — SEM bolonas e SEM placa!)
+  const canyonClusters = [
+    [-104, 38.6, 8.2, false, 0.3], [-114, 39.2, 10.4, false, 1.1], [-125, 39.4, 12.2, true, 2.0], [-135, 38.8, 11.4, true, 2.8],
+    [-104, 55.4, 8.2, false, 0.8], [-114, 54.8, 10.4, false, 1.7], [-125, 54.6, 12.2, true, 2.5], [-135, 55.2, 11.4, true, 3.3],
+  ];
+  canyonClusters.forEach(([cx, cz, ch, isDark, rotSeed], ci) => {
+    const cg = new THREE.Group();
+    cg.position.set(cx, 0, cz);
+    const rockM = isDark ? cliffInnerMat : cliffOuterMat;
+    const mossM = isDark ? cliffDarkMossMat : cliffMossMat;
+    const towardRoad = cz < 47 ? 1 : -1;
+
+    // Pilar principal facetado (penhasco angular em vez de bola)
+    const mainSpire = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 4.4, ch, 6), rockM);
+    mainSpire.position.set(0, ch * 0.5, 0);
+    mainSpire.rotation.y = rotSeed;
+    mainSpire.rotation.z = ((ci % 2) * 2 - 1) * 0.05;
+    mainSpire.castShadow = true;
+    mainSpire.receiveShadow = true;
+    cg.add(mainSpire);
+
+    // Topo inclinado de musgo/grama escura no penhasco
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(2.45, 1.35, 6), mossM);
+    cap.position.set(0, ch + 0.55, 0);
+    cap.rotation.y = rotSeed;
+    cg.add(cap);
+
+    // Contraforte rochoso lateral escalonado (dá silhueta de cânion real!)
+    const ledgeH = ch * 0.58;
+    const ledge = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 3.2, ledgeH, 5), rockM);
+    ledge.position.set(2.3, ledgeH * 0.5, towardRoad * 1.45);
+    ledge.rotation.y = rotSeed + 0.8;
+    ledge.castShadow = true;
+    const ledgeCap = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.65, 0.42, 5), mossM);
+    ledgeCap.position.set(2.3, ledgeH + 0.16, towardRoad * 1.45);
+    ledgeCap.rotation.y = rotSeed + 0.8;
+    cg.add(ledge, ledgeCap);
+
+    // Espigão rochoso traseiro pontudo
+    const spire2H = ch * 0.78;
+    const spire2 = new THREE.Mesh(new THREE.ConeGeometry(2.8, spire2H, 5), rockM);
+    spire2.position.set(-2.2, spire2H * 0.48, -towardRoad * 1.6);
+    spire2.rotation.y = rotSeed + 1.5;
+    cg.add(spire2);
+
+    // Pedras angulares pequenas na base junto à estrada (detail = 0 = facetado!)
+    for (let b = 0; b < 3; b++) {
+      const br = 0.65 + (b % 2) * 0.42;
+      const bld = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 0), rockM);
+      bld.position.set((b - 1) * 2.1, br * 0.55, towardRoad * (2.6 + (b % 2) * 0.6));
+      bld.scale.set(1.25, 0.72, 1.0);
+      bld.rotation.set(b * 0.7, rotSeed + b, b * 0.4);
+      cg.add(bld);
+    }
+
+    // Pinheiro seco/sombrio no alto de alguns penhascos
+    if (ci % 2 === 1) {
+      const pTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 2.2, 5), barkDarkMat);
+      pTrunk.position.set(0.3, ch + 1.2, -towardRoad * 0.4);
+      const pCone1 = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.5, 6), isDark ? canopyBlackMat : mossM);
+      pCone1.position.set(0.3, ch + 2.7, -towardRoad * 0.4);
+      const pCone2 = new THREE.Mesh(new THREE.ConeGeometry(0.82, 2.0, 6), isDark ? canopyIndigoMat : mossM);
+      pCone2.position.set(0.3, ch + 4.0, -towardRoad * 0.4);
+      cg.add(pTrunk, pCone1, pCone2);
+    }
+
+    dfGroup.add(cg);
+    // Hitboxes sólidas cobrindo o pilar principal, o contraforte lateral e o espigão traseiro!
+    addObstacleBox(cx, cz, 8.2, 7.6, obstacles, { hitHeight: ch + 2 });
+    addObstacleBox(cx + 2.3, cz + towardRoad * 1.45, 5.6, 5.4, obstacles, { hitHeight: ledgeH + 2 });
+    addObstacleBox(cx - 2.2, cz - towardRoad * 1.6, 5.2, 5.2, obstacles, { hitHeight: spire2H + 2 });
+  });
+
+  // === MATA OESTE, NORTE & ÁREAS PAGAS BLOQUEADAS (USANDO O MESMO MODELO NATIVO DE ÁRVORES DO SÍTIO!) ===
+  window.lockedWestWildGroup = new THREE.Group();
+  window.lockedEastWildGroup = new THREE.Group();
+  exteriorGroup.add(window.lockedWestWildGroup, window.lockedEastWildGroup);
+
+  (function buildWesternWilderness() {
+    const wwGroup = new THREE.Group();
+    exteriorGroup.add(wwGroup);
+
+    // Mesmos materiais e modelo 100% nativo das árvores, arbustos e pedras do sítio (ZERO árvore com modelo estranho!)
+    const nBarkMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.92 });
+    const nLeafDark = new THREE.MeshStandardMaterial({ color: 0x3b8c47, roughness: 0.85 });
+    const nLeafBright = new THREE.MeshStandardMaterial({ color: 0x6abf69, roughness: 0.84 });
+    const nIpeDeep = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.82 });
+    const nIpeBright = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.8 });
+    const nBushMat1 = new THREE.MeshStandardMaterial({ color: 0x4ead68, roughness: 0.88 });
+    const nBushMat2 = new THREE.MeshStandardMaterial({ color: 0x358c52, roughness: 0.9 });
+    const nRockMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 });
+    const nLogMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.94 });
+
+    // Geometrias compartilhadas (zero alocação duplicada = muito mais FPS!)
+    const gTrunk = new THREE.CylinderGeometry(0.28, 0.46, 2.9, 7);
+    const gCanopyMain = new THREE.DodecahedronGeometry(1.82, 1);
+    const gCanopySide = new THREE.DodecahedronGeometry(1.24, 1);
+    const gCanopyTop = new THREE.DodecahedronGeometry(1.04, 1);
+    const gBush1 = new THREE.DodecahedronGeometry(0.62, 1);
+    const gBush2 = new THREE.DodecahedronGeometry(0.44, 1);
+    const gRock = new THREE.DodecahedronGeometry(0.58, 0);
+
+    function makeNativeTree(x, z, scale = 1.0, isIpe = false) {
+      const tree = new THREE.Group();
+      tree.position.set(x, 0, z);
+      tree.scale.setScalar(scale);
+      const trunk = new THREE.Mesh(gTrunk, nBarkMat);
+      trunk.position.y = 1.45;
+      trunk.castShadow = true;
+      tree.add(trunk);
+
+      const matA = isIpe ? nIpeDeep : nLeafDark;
+      const matB = isIpe ? nIpeBright : nLeafBright;
+      const cMain = new THREE.Mesh(gCanopyMain, matA);
+      cMain.position.set(0, 3.7, 0); cMain.scale.set(1.12, 0.92, 1.08);
+      cMain.castShadow = true;
+      const cSide1 = new THREE.Mesh(gCanopySide, matB);
+      cSide1.position.set(0.95, 4.15, 0.48);
+      const cSide2 = new THREE.Mesh(gCanopySide, matA);
+      cSide2.position.set(-0.92, 3.85, -0.45);
+      const cTop = new THREE.Mesh(gCanopyTop, matB);
+      cTop.position.set(-0.15, 4.82, 0.15);
+      tree.add(cMain, cSide1, cSide2, cTop);
+      return tree;
+    }
+
+    function makeNativeBush(x, z, scale = 1.0, idx = 0) {
+      const bg = new THREE.Group();
+      bg.position.set(x, 0, z);
+      bg.scale.setScalar(scale);
+      const b1 = new THREE.Mesh(gBush1, idx % 2 === 0 ? nBushMat1 : nBushMat2);
+      b1.position.y = 0.36; b1.scale.set(1.22, 0.78, 1.12);
+      const b2 = new THREE.Mesh(gBush2, nBushMat2);
+      b2.position.set(0.42, 0.28, 0.2);
+      bg.add(b1, b2);
+      return bg;
+    }
+
+    function makeNativeRock(x, z, scale = 1.0, rot = 0) {
+      const rk = new THREE.Mesh(gRock, nRockMat);
+      rk.position.set(x, 0.28 * scale, z);
+      rk.scale.set(1.3 * scale, 0.68 * scale, 1.05 * scale);
+      rk.rotation.set(rot * 0.3, rot, rot * 0.2);
+      return rk;
+    }
+
+    let wSeed = 4219;
+    const wRand = () => { wSeed = (wSeed * 16807) % 2147483647; return (wSeed - 1) / 2147483646; };
+
+    // Helper de espaçamento uniforme (evita aglomeração em um canto e vazios em outro!)
+    const placedTrees = [];
+    const placedProps = [];
+    function canPlace(list, x, z, minD) {
+      for (let k = 0; k < list.length; k++) {
+        if (Math.hypot(x - list[k][0], z - list[k][1]) < minD) return false;
+      }
+      return true;
+    }
+    function scatterZone(group, cfg) {
+      const { xMin, xMax, zMin, zMax, trees, bushes, rocks, logs, treeDist, propDist, filterFn, obsOpts } = cfg;
+      let tCount = 0;
+      for (let tries = 0; tries < trees * 18 && tCount < trees; tries++) {
+        const x = xMin + wRand() * (xMax - xMin);
+        const z = zMin + wRand() * (zMax - zMin);
+        if (filterFn && !filterFn(x, z)) continue;
+        if (!canPlace(placedTrees, x, z, treeDist)) continue;
+        placedTrees.push([x, z]);
+        const s = 0.92 + wRand() * 0.45;
+        group.add(makeNativeTree(x, z, s, tCount % 5 === 0));
+        addObstacleBox(x, z, Math.max(0.85, 0.82 * s), Math.max(0.85, 0.82 * s), obstacles, {
+          hitHeight: 3.2 * s,
+          ...(obsOpts || {}),
+        });
+        tCount++;
+      }
+      let bCount = 0;
+      for (let tries = 0; tries < bushes * 14 && bCount < bushes; tries++) {
+        const x = xMin + wRand() * (xMax - xMin);
+        const z = zMin + wRand() * (zMax - zMin);
+        if (filterFn && !filterFn(x, z)) continue;
+        if (!canPlace(placedTrees, x, z, 3.2) || !canPlace(placedProps, x, z, propDist)) continue;
+        placedProps.push([x, z]);
+        group.add(makeNativeBush(x, z, 0.82 + wRand() * 0.42, bCount));
+        bCount++;
+      }
+      let rCount = 0;
+      for (let tries = 0; tries < rocks * 14 && rCount < rocks; tries++) {
+        const x = xMin + wRand() * (xMax - xMin);
+        const z = zMin + wRand() * (zMax - zMin);
+        if (filterFn && !filterFn(x, z)) continue;
+        if (!canPlace(placedTrees, x, z, 3.0) || !canPlace(placedProps, x, z, propDist)) continue;
+        placedProps.push([x, z]);
+        group.add(makeNativeRock(x, z, 0.78 + wRand() * 0.48, wRand() * 6));
+        rCount++;
+      }
+      let lCount = 0;
+      for (let tries = 0; tries < (logs || 0) * 14 && lCount < (logs || 0); tries++) {
+        const x = xMin + wRand() * (xMax - xMin);
+        const z = zMin + wRand() * (zMax - zMin);
+        if (filterFn && !filterFn(x, z)) continue;
+        if (!canPlace(placedTrees, x, z, 4.0) || !canPlace(placedProps, x, z, propDist + 1.5)) continue;
+        placedProps.push([x, z]);
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 2.5, 7), nLogMat);
+        log.rotation.z = Math.PI / 2;
+        log.rotation.y = wRand() * Math.PI;
+        log.position.set(x, 0.22, z);
+        group.add(log);
+        lCount++;
+      }
+    }
+
+    const avoidRoadAndHills = (x, z) => {
+      if (Math.abs(z - 47.0) < 6.5) return false; // Estrada do Garcia livre
+      if (Math.abs(x - 12.5) < 7.5 && z > 46) return false; // Estrada Sul livre
+      if (Math.hypot(x - (-112), z - 4) < 30 || Math.hypot(x - (-112), z - 90) < 30) return false;
+      return true;
+    };
+
+    // 1A) SUDOESTE (Sul da Estrada do Garcia — antes vazio, agora bem distribuído!)
+    scatterZone(wwGroup, {
+      xMin: -96, xMax: -10, zMin: 55, zMax: 92,
+      trees: 20, bushes: 18, rocks: 12, logs: 4,
+      treeDist: 9.2, propDist: 5.2,
+      filterFn: avoidRoadAndHills,
+    });
+
+    // 1B) NOROESTE (entre Pasto Oeste e as montanhas — espaçado sem aglomerar!)
+    scatterZone(wwGroup, {
+      xMin: -96, xMax: -65, zMin: -44, zMax: 39,
+      trees: 14, bushes: 12, rocks: 9, logs: 3,
+      treeDist: 9.2, propDist: 5.2,
+      filterFn: avoidRoadAndHills,
+    });
+
+    // 1C) FAIXA NORTE (atrás do sítio)
+    scatterZone(wwGroup, {
+      xMin: -62, xMax: 72, zMin: -64, zMax: -34,
+      trees: 16, bushes: 14, rocks: 10, logs: 3,
+      treeDist: 9.8, propDist: 5.5,
+      filterFn: avoidRoadAndHills,
+    });
+
+    // 2A) PASTO OESTE (área paga: mato bem distribuído que SOME ao comprar state.landLevel >= 1!)
+    scatterZone(window.lockedWestWildGroup, {
+      xMin: -60, xMax: -36, zMin: -26, zMax: 26,
+      trees: 10, bushes: 12, rocks: 8, logs: 2,
+      treeDist: 8.4, propDist: 4.8,
+      filterFn: (x, z) => Math.hypot(x - (-33.15), z) > 5.5,
+      obsOpts: { isActive: () => (state.landLevel || 0) < 1 },
+    });
+
+    // 2B) FAZENDA LESTE (área paga: mato bem distribuído que SOME ao comprar state.landLevel >= 2!)
+    scatterZone(window.lockedEastWildGroup, {
+      xMin: 36, xMax: 64, zMin: -26, zMax: 26,
+      trees: 9, bushes: 11, rocks: 7, logs: 2,
+      treeDist: 8.4, propDist: 4.8,
+      filterFn: (x, z) => Math.hypot(x - 53.5, z - 0.5) > 17.5 && Math.hypot(x - 33.15, z - 12.1) > 5.2,
+      obsOpts: { isActive: () => (state.landLevel || 0) < 2 },
+    });
+
+    // 2 ONÇAS-PINTADAS SELVAGENS rondando a Mata Oeste (agora são ELAS que têm chance de invadir o sítio!)
+    function createWildWestJaguarMesh() {
+      const g = new THREE.Group();
+      const furMat = new THREE.MeshStandardMaterial({ color: 0xd9942a, roughness: 0.72 });
+      const spotMat = new THREE.MeshStandardMaterial({ color: 0x261508, roughness: 0.85 });
+      const bellyMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.8 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.62, 1.52), furMat);
+      body.position.set(0, 0.78, 0);
+      body.castShadow = true;
+      const belly = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 1.32), bellyMat);
+      belly.position.set(0, 0.48, 0);
+      g.add(body, belly);
+      [[-0.36, 0.82, 0.3], [0.36, 0.84, -0.2], [-0.36, 0.76, -0.45], [0.36, 0.78, 0.42], [0, 1.09, 0.2], [0, 1.09, -0.35]].forEach(([sx, sy, sz]) => {
+        const sp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.14), spotMat);
+        sp.position.set(sx, sy, sz);
+        g.add(sp);
+      });
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.46, 0.56), furMat);
+      head.position.set(0, 0.98, 0.92);
+      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.24), bellyMat);
+      snout.position.set(0, 0.86, 1.24);
+      const lEye = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.04), eyeMat);
+      lEye.position.set(-0.15, 1.04, 1.20);
+      const rEye = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.04), eyeMat);
+      rEye.position.set(0.15, 1.04, 1.20);
+      const lEar = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.16, 4), furMat);
+      lEar.position.set(-0.2, 1.25, 0.85);
+      const rEar = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.16, 4), furMat);
+      rEar.position.set(0.2, 1.25, 0.85);
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.95, 6), furMat);
+      tail.position.set(0, 0.72, -1.05);
+      tail.rotation.x = 0.85;
+      g.add(head, snout, lEye, rEye, lEar, rEar, tail);
+      const legs = [];
+      [[-0.24, 0.52], [0.24, 0.52], [-0.24, -0.52], [0.24, -0.52]].forEach(([lx, lz]) => {
+        const lg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.62, 0.18), furMat);
+        lg.position.set(lx, 0.31, lz);
+        g.add(lg);
+        legs.push(lg);
+      });
+      const tc = document.createElement("canvas");
+      tc.width = 256; tc.height = 56;
+      const tctx = tc.getContext("2d");
+      tctx.fillStyle = "rgba(24,14,4,0.88)"; tctx.fillRect(6, 4, 244, 48);
+      tctx.strokeStyle = "#f59e0b"; tctx.lineWidth = 3; tctx.strokeRect(6, 4, 244, 48);
+      tctx.fillStyle = "#fde68a"; tctx.font = "900 18px sans-serif"; tctx.textAlign = "center";
+      tctx.fillText("🐆 ONÇA SELVAGEM", 128, 34);
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(tc), transparent: true, depthTest: false }));
+      tag.scale.set(2.2, 0.48, 1);
+      tag.position.set(0, 1.85, 0);
+      g.add(tag);
+      return { mesh: g, legs, tail, bodyMat: furMat, tag };
+    }
+
+    [[-78, -14], [-86, 22]].forEach(([jx, jz], idx) => {
+      const jm = createWildWestJaguarMesh();
+      jm.mesh.position.set(jx, 0, jz);
+      wwGroup.add(jm.mesh);
+      wildWestJaguars.push({
+        id: `wild_jag_${idx}`,
+        name: "Onça Selvagem",
+        emoji: "🐆",
+        mesh: jm.mesh,
+        legs: jm.legs,
+        tail: jm.tail,
+        bodyMat: jm.bodyMat,
+        tag: jm.tag,
+        home: new THREE.Vector3(jx, 0, jz),
+        hp: 200,
+        maxHp: 200,
+        reward: 180,
+        alive: true,
+        invading: false,
+        respawnTimer: 0,
+        attackCd: 0,
+        hitFlash: 0,
+        phase: idx * 2.4,
+      });
+    });
+  })();
+
+  // Chão sombrio EXPANDIDO da Floresta de Sata e Nás (194m x 114m até o Santuário do Ritual!)
+  const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(218, 120), darkSoilMat);
+  floorMesh.rotation.x = -Math.PI / 2;
+  floorMesh.position.set(-246, 0.032, 47);
+  floorMesh.receiveShadow = true;
+  dfGroup.add(floorMesh);
+
+  // Trilhas sinuosas e longas até o fundo da floresta (Santuário do Círculo de Davi em x = -305, z = 47)
+  const trail1 = new THREE.Mesh(new THREE.PlaneGeometry(148, 4.2), darkPathMat);
+  trail1.rotation.x = -Math.PI / 2;
+  trail1.position.set(-216, 0.04, 47);
+  const trail2 = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 74), darkPathMat);
+  trail2.rotation.x = -Math.PI / 2;
+  trail2.position.set(-192, 0.04, 47);
+  const trail3 = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 78), darkPathMat);
+  trail3.rotation.x = -Math.PI / 2;
+  trail3.position.set(-248, 0.04, 47);
+  dfGroup.add(trail1, trail2, trail3);
+
+  // === RUÍNAS SOMBRIAS INTERMEDIÁRIAS (x = -246, z = 47) — Aumentando a dificuldade do trajeto! ===
+  [
+    [-238, 39], [-238, 55], [-256, 39], [-256, 55],
+  ].forEach(([rx, rz]) => {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 6.2, 6), stoneMat);
+    col.position.set(rx, 3.1, rz);
+    const fire = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), violetGlowMat);
+    fire.position.set(rx, 6.55, rz);
+    dfGroup.add(col, fire);
+    addObstacleBox(rx, rz, 1.5, 1.5, obstacles, { hitHeight: 6.2 });
+  });
+
+  // === SANTUÁRIO DO FINAL DA FLORESTA: CÍRCULO DE DAVI ENORME (CÍRCULO DE RITUAL) EM x = -305, z = 47! ===
+  (function buildRitualStarOfDavid() {
+    const ritualG = new THREE.Group();
+    ritualG.position.set(-305, 0.06, 47);
+    dfGroup.add(ritualG);
+
+    // Textura brilhante de Círculo de Ritual com Estrela de Davi gigante (6 pontas) + runas místicas
+    const rc = document.createElement("canvas");
+    rc.width = 1024; rc.height = 1024;
+    const ctx = rc.getContext("2d");
+    ctx.clearRect(0, 0, 1024, 1024);
+    const cx = 512, cy = 512;
+
+    // Fundo escuro de obsidiana circular
+    const bgGrad = ctx.createRadialGradient(cx, cy, 40, cx, cy, 490);
+    bgGrad.addColorStop(0, "rgba(127, 29, 29, 0.42)");
+    bgGrad.addColorStop(0.65, "rgba(59, 7, 100, 0.34)");
+    bgGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = bgGrad;
+    ctx.beginPath(); ctx.arc(cx, cy, 490, 0, Math.PI * 2); ctx.fill();
+
+    // Anéis concêntricos externos e internos brilhantes
+    ctx.strokeStyle = "#ef4444";
+    ctx.lineWidth = 14;
+    ctx.beginPath(); ctx.arc(cx, cy, 465, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "#c084fc";
+    ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(cx, cy, 430, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "#f87171";
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(cx, cy, 225, 0, Math.PI * 2); ctx.stroke();
+
+    // ESTRELA DE DAVI ENORME (2 triângulos equiláteros entrelaçados de 6 pontas!)
+    function drawTri(startAng, color, lw) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      for (let i = 0; i <= 3; i++) {
+        const a = startAng + (i * Math.PI * 2) / 3;
+        const px = cx + Math.cos(a) * 426;
+        const py = cy + Math.sin(a) * 426;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+    drawTri(-Math.PI / 2, "#ff1e42", 18);
+    drawTri(Math.PI / 2, "#ff1e42", 18);
+    drawTri(-Math.PI / 2, "#fecaca", 6);
+    drawTri(Math.PI / 2, "#fecaca", 6);
+
+    // Runas ao redor entre os dois anéis externos
+    ctx.fillStyle = "#f0abfc";
+    ctx.font = "900 28px serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const glyphs = "✦❖✧☽⛧☀☥◈";
+    for (let g = 0; g < 24; g++) {
+      const a = (g / 24) * Math.PI * 2;
+      ctx.save();
+      ctx.translate(cx + Math.cos(a) * 447, cy + Math.sin(a) * 447);
+      ctx.rotate(a + Math.PI / 2);
+      ctx.fillText(glyphs[g % glyphs.length], 0, 0);
+      ctx.restore();
+    }
+
+    const rTex = new THREE.CanvasTexture(rc);
+    const rDisc = new THREE.Mesh(
+      new THREE.PlaneGeometry(32, 32),
+      new THREE.MeshBasicMaterial({ map: rTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    rDisc.rotation.x = -Math.PI / 2;
+    ritualG.add(rDisc);
+
+    // 6 Obeliscos de obsidiana em chamas nas 6 pontas da Estrela de Davi!
+    for (let p = 0; p < 6; p++) {
+      const a = (p / 6) * Math.PI * 2;
+      const ox = Math.cos(a) * 16.5;
+      const oz = Math.sin(a) * 16.5;
+      const ob = new THREE.Mesh(new THREE.ConeGeometry(1.15, 7.2, 5), stoneMat);
+      ob.position.set(ox, 3.6, oz);
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), p % 2 === 0 ? crimsonGlowMat : violetGlowMat);
+      orb.position.set(ox, 7.6, oz);
+      ritualG.add(ob, orb);
+      addObstacleBox(-305 + ox, 47 + oz, 2.0, 2.0, obstacles, { hitHeight: 7.2 });
+    }
+
+    // Luz mística vermelha/roxa iluminando o círculo de ritual!
+    const rLight = new THREE.PointLight(0xef4444, 2.8, 36);
+    rLight.position.set(0, 4.5, 0);
+    ritualG.add(rLight);
+  })();
+
+  // Portal sinistro na boca do vale oculto (x = -142.0, z = 47)
+  [43.2, 50.8].forEach((pz) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 5.8, 7), barkDarkMat);
+    post.position.set(-142.0, 2.9, pz);
+    post.castShadow = true;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 1.15), barkDarkMat);
+    arm.position.set(-142.0, 5.1, pz + (pz < 47 ? 0.5 : -0.5));
+    const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), crimsonGlowMat);
+    lantern.position.set(-142.0, 4.72, pz + (pz < 47 ? 0.92 : -0.92));
+    dfGroup.add(post, arm, lantern);
+    addObstacleBox(-142.0, pz, 0.95, 0.95, obstacles, { hitHeight: 5.8 });
+  });
+  const archBeam = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 8.2), barkDarkMat);
+  archBeam.position.set(-142.0, 5.8, 47.0);
+  dfGroup.add(archBeam);
+
+  // Placa "FLORESTA NEGRA"
+  const dfSignC = document.createElement("canvas");
+  dfSignC.width = 512;
+  dfSignC.height = 128;
+  const dfCtx = dfSignC.getContext("2d");
+  dfCtx.fillStyle = "#100614";
+  dfCtx.fillRect(0, 0, 512, 128);
+  dfCtx.strokeStyle = "#dc2626";
+  dfCtx.lineWidth = 8;
+  dfCtx.strokeRect(6, 6, 500, 116);
+  dfCtx.fillStyle = "#fca5a5";
+  dfCtx.font = "900 34px sans-serif";
+  dfCtx.textAlign = "center";
+  dfCtx.fillText("FLORESTA DE SATA E NÁS", 256, 76);
+  const dfSign = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 1.15, 4.8),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(dfSignC) })
+  );
+  dfSign.position.set(-141.7, 6.25, 47.0);
+  dfGroup.add(dfSign);
+
+  // Grupo interno da Floresta de Sata e Nás (ocultado automaticamente quando o jogador está longe no sítio = +FPS!)
+  window.darkForestInnerGroup = new THREE.Group();
+  dfGroup.add(window.darkForestInnerGroup);
+
+  // Árvores negras góticas usando THREE.InstancedMesh (135 árvores em APENAS 3 draw calls!)
+  let dfSeed = 7713;
+  const dfRand = () => {
+    dfSeed = (dfSeed * 16807) % 2147483647;
+    return (dfSeed - 1) / 2147483646;
+  };
+  const dfTreeSpecs = [];
+  for (let i = 0; i < 135; i++) {
+    const tx = -326.0 + dfRand() * 181.0;
+    const tz = -4.0 + dfRand() * 102.0;
+    if (Math.hypot(tx - (-305), tz - 47) < 21.5) continue;
+    if (Math.abs(tz - 47.0) < 4.6 && tx > -295) continue;
+    if (Math.abs(tx - (-192.0)) < 4.4 && tz > 10 && tz < 84) continue;
+    if (Math.abs(tx - (-248.0)) < 4.4 && tz > 8 && tz < 86) continue;
+    const hScale = 1.2 + dfRand() * 1.05;
+    const tiltZ = (dfRand() - 0.5) * 0.16;
+    const rotY = dfRand() * Math.PI * 2;
+    dfTreeSpecs.push({ tx, tz, hScale, tiltZ, rotY, isIndigo: i % 3 === 0 });
+    addObstacleBox(tx, tz, 0.98 * hScale, 0.98 * hScale, obstacles, { hitHeight: 5.8 * hScale });
+  }
+
+  const dfN = dfTreeSpecs.length;
+  const dummy = new THREE.Object3D();
+  const trunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.62, 5.8, 6), barkDarkMat, dfN);
+  const blackSpecs = dfTreeSpecs.filter((s) => !s.isIndigo);
+  const indigoSpecs = dfTreeSpecs.filter((s) => s.isIndigo);
+  const coneGeo = new THREE.ConeGeometry(2.6, 3.4, 6);
+  const blackConeInst = new THREE.InstancedMesh(coneGeo, canopyBlackMat, Math.max(1, blackSpecs.length * 3));
+  const indigoConeInst = new THREE.InstancedMesh(coneGeo, canopyIndigoMat, Math.max(1, indigoSpecs.length * 3));
+
+  dfTreeSpecs.forEach((sp, idx) => {
+    dummy.position.set(sp.tx, 2.9 * sp.hScale, sp.tz);
+    dummy.rotation.set(0, sp.rotY, sp.tiltZ);
+    dummy.scale.set(sp.hScale, sp.hScale, sp.hScale);
+    dummy.updateMatrix();
+    trunkInst.setMatrixAt(idx, dummy.matrix);
+  });
+  trunkInst.instanceMatrix.needsUpdate = true;
+
+  let bi = 0;
+  blackSpecs.forEach((sp) => {
+    const baseY = 5.8 * sp.hScale * 0.72;
+    [[1.08, 1.05, 1.2], [0.83, 0.94, 2.9], [0.52, 0.74, 4.4]].forEach(([sx, sy, dy], ti) => {
+      dummy.position.set(sp.tx, baseY + dy * sp.hScale, sp.tz);
+      dummy.rotation.set(0, sp.rotY + ti * 0.8, 0);
+      dummy.scale.set(sx * sp.hScale, sy * sp.hScale, sx * sp.hScale);
+      dummy.updateMatrix();
+      blackConeInst.setMatrixAt(bi++, dummy.matrix);
+    });
+  });
+  blackConeInst.instanceMatrix.needsUpdate = true;
+
+  let ii = 0;
+  indigoSpecs.forEach((sp) => {
+    const baseY = 5.8 * sp.hScale * 0.72;
+    [[1.08, 1.05, 1.2], [0.83, 0.94, 2.9], [0.52, 0.74, 4.4]].forEach(([sx, sy, dy], ti) => {
+      dummy.position.set(sp.tx, baseY + dy * sp.hScale, sp.tz);
+      dummy.rotation.set(0, sp.rotY + ti * 0.8, 0);
+      dummy.scale.set(sx * sp.hScale, sy * sp.hScale, sx * sp.hScale);
+      dummy.updateMatrix();
+      indigoConeInst.setMatrixAt(ii++, dummy.matrix);
+    });
+  });
+  indigoConeInst.instanceMatrix.needsUpdate = true;
+
+  window.darkForestInnerGroup.add(trunkInst, blackConeInst, indigoConeInst);
+
+  // Monólitos sombrios & brasas flutuantes pela floresta
+  [
+    [-162, 30], [-196, 26], [-164, 68], [-200, 66], [-182, 16], [-212, 47],
+  ].forEach(([sx, sz]) => {
+    const mono = new THREE.Mesh(new THREE.ConeGeometry(1.05, 4.4, 5), stoneMat);
+    mono.position.set(sx, 2.2, sz);
+    const rune = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), violetGlowMat);
+    rune.position.set(sx, 4.6, sz);
+    dfGroup.add(mono, rune);
+    addObstacleBox(sx, sz, 1.6, 1.6, obstacles, { hitHeight: 4.4 });
+  });
+
+  for (let e = 0; e < 58; e++) {
+    const emb = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.12, 0),
+      e % 2 === 0 ? crimsonGlowMat : violetGlowMat
+    );
+    const bx = -325 + dfRand() * 180;
+    const by = 0.8 + dfRand() * 5.5;
+    const bz = -2 + dfRand() * 98;
+    emb.position.set(bx, by, bz);
+    window.darkForestInnerGroup.add(emb);
+    darkForestEmbers.push({ mesh: emb, base: new THREE.Vector3(bx, by, bz), phase: dfRand() * Math.PI * 2 });
+  }
+
+  // Textura de asa demoníaca translúcida com nervuras vermelhas/douradas (para Abelha Rainha)
+  function createDemonWingTexture() {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 128;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, 256, 128);
+    // Silhueta pontiaguda de asa de vespa demoníaca
+    ctx.beginPath();
+    ctx.moveTo(6, 56);
+    ctx.bezierCurveTo(60, 8, 175, 4, 248, 30);
+    ctx.bezierCurveTo(232, 62, 205, 86, 175, 96);
+    ctx.lineTo(155, 84);
+    ctx.lineTo(128, 108);
+    ctx.lineTo(100, 92);
+    ctx.bezierCurveTo(62, 114, 25, 92, 6, 56);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, 20, 248, 100);
+    grad.addColorStop(0, "rgba(220, 38, 38, 0.72)");
+    grad.addColorStop(0.55, "rgba(147, 51, 234, 0.45)");
+    grad.addColorStop(1, "rgba(245, 158, 11, 0.58)");
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(254, 202, 202, 0.88)";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    // Nervuras brilhantes
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
+    ctx.lineWidth = 2.4;
+    [
+      [12, 56, 238, 32],
+      [18, 56, 198, 68],
+      [22, 60, 134, 96],
+      [74, 38, 148, 22],
+      [122, 42, 185, 58],
+      [88, 66, 126, 100],
+    ].forEach(([x1, y1, x2, y2]) => {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    });
+    return new THREE.CanvasTexture(c);
+  }
+  const demonWingTex = createDemonWingTexture();
+
+  // Textura de olho composto hexagonal (Abelha Rainha)
+  function createCompoundEyeTexture() {
+    const c = document.createElement("canvas");
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext("2d");
+    const g = ctx.createRadialGradient(54, 54, 8, 64, 64, 64);
+    g.addColorStop(0, "#fde047");
+    g.addColorStop(0.45, "#ef4444");
+    g.addColorStop(1, "#7f1d1d");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = "rgba(20, 4, 10, 0.52)";
+    ctx.lineWidth = 2;
+    for (let y = 0; y < 128; y += 14) {
+      for (let x = 0; x < 128; x += 14) {
+        ctx.strokeRect(x + ((y / 14) % 2) * 7, y, 12, 12);
+      }
+    }
+    return new THREE.CanvasTexture(c);
+  }
+  const compoundEyeTex = createCompoundEyeTexture();
+
+  // ===================== CONSTRUTOR 3D ALTA QUALIDADE: CLEIDE (DEMÔNIO DAS SOMBRAS) =====================
+  function createCleideDemonMesh() {
+    const g = new THREE.Group();
+    const voidMat = new THREE.MeshStandardMaterial({ color: 0x09030b, roughness: 0.92 });
+    const cloakMat = new THREE.MeshStandardMaterial({ color: 0x1a0714, roughness: 0.85, side: THREE.DoubleSide });
+    const boneMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.55, metalness: 0.1 });
+    const obsidianMat = new THREE.MeshStandardMaterial({ color: 0x181020, roughness: 0.35, metalness: 0.45 });
+    const heartMat = new THREE.MeshStandardMaterial({ color: 0xff1e42, emissive: 0xdc2626, emissiveIntensity: 1.7, roughness: 0.25 });
+    const hornMat = new THREE.MeshStandardMaterial({ color: 0x450a0a, emissive: 0x2a0505, emissiveIntensity: 0.4, roughness: 0.38, metalness: 0.35 });
+    const clawMat = new THREE.MeshStandardMaterial({ color: 0xff2a55, emissive: 0xb91c1c, emissiveIntensity: 1.15, metalness: 0.35, roughness: 0.22 });
+    const haloMat = new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.82 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
+
+    // Anel sombrio flutuante nos pés
+    const auraRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.95, 24), new THREE.MeshBasicMaterial({ color: 0x7e22ce, transparent: true, opacity: 0.42, side: THREE.DoubleSide }));
+    auraRing.rotation.x = -Math.PI / 2;
+    auraRing.position.y = 0.08;
+    g.add(auraRing);
+
+    // Núcleo sombrio inferior + 8 tiras rasgadas de manto que balançam
+    const coreVoid = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.14, 1.35, 10), voidMat);
+    coreVoid.position.y = 0.92;
+    g.add(coreVoid);
+
+    const cloakStrips = [];
+    for (let s = 0; s < 8; s++) {
+      const ang = (s / 8) * Math.PI * 2;
+      const pivot = new THREE.Group();
+      pivot.position.set(Math.cos(ang) * 0.34, 1.52, Math.sin(ang) * 0.34);
+      pivot.rotation.y = -ang + Math.PI / 2;
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 1.25 + (s % 2) * 0.22), cloakMat);
+      strip.position.set(0, -0.62, 0.08);
+      strip.rotation.x = -0.14;
+      pivot.add(strip);
+      g.add(pivot);
+      cloakStrips.push({ pivot, baseAng: ang, idx: s });
+    }
+
+    // Tronco curvado com COSTELAS DE OSSO EXPOSTAS + CORAÇÃO DEMONÍACO PULSANTE
+    const torsoG = new THREE.Group();
+    torsoG.position.set(0, 1.85, 0.04);
+    torsoG.rotation.x = 0.14; // postura predadora curvada para frente
+    const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.96, 8), obsidianMat);
+    spine.position.set(0, 0, -0.16);
+    torsoG.add(spine);
+
+    // 4 pares de costelas curvas envolvendo o peito
+    for (let r = 0; r < 4; r++) {
+      const ry = -0.26 + r * 0.19;
+      const rad = 0.34 + (r === 2 ? 0.06 : r === 3 ? 0.04 : 0);
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.042, 6, 14, Math.PI * 1.45), boneMat);
+      rib.position.set(0, ry, 0.02);
+      rib.rotation.x = Math.PI / 2;
+      rib.rotation.z = -Math.PI * 0.22;
+      torsoG.add(rib);
+    }
+
+    // Coração demoníaco brilhante batendo dentro das costelas
+    const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.19, 1), heartMat);
+    heart.position.set(0, 0.06, 0.06);
+    torsoG.add(heart);
+
+    // Ombreiras pontiagudas de obsidiana com espinhos
+    [-1, 1].forEach((sx) => {
+      const pauldron = new THREE.Mesh(new THREE.DodecahedronGeometry(0.26, 0), obsidianMat);
+      pauldron.position.set(sx * 0.56, 0.36, -0.02);
+      pauldron.scale.set(1.15, 0.78, 0.95);
+      const spk1 = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.48, 5), hornMat);
+      spk1.position.set(sx * 0.68, 0.62, -0.04);
+      spk1.rotation.z = sx * -0.45;
+      const spk2 = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.34, 5), clawMat);
+      spk2.position.set(sx * 0.52, 0.62, -0.14);
+      spk2.rotation.x = -0.35;
+      torsoG.add(pauldron, spk1, spk2);
+    });
+
+    // 4 Tentáculos/Asas Esqueléticas arqueando nas costas
+    const backTendrils = [];
+    [[-1, 0.34, 1.35], [1, 0.34, 1.35], [-1, 0.04, 1.05], [1, 0.04, 1.05]].forEach(([sx, ty, tLen], ti) => {
+      const tg = new THREE.Group();
+      tg.position.set(sx * 0.22, ty, -0.22);
+      const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, tLen * 0.6, 6), obsidianMat);
+      seg1.position.set(sx * 0.34, 0.22, -0.22);
+      seg1.rotation.z = sx * -0.95;
+      seg1.rotation.x = -0.4;
+      const seg2 = new THREE.Mesh(new THREE.ConeGeometry(0.055, tLen * 0.72, 5), clawMat);
+      seg2.position.set(sx * 0.88, 0.48, -0.36);
+      seg2.rotation.z = sx * -1.25;
+      seg2.rotation.x = -0.25;
+      tg.add(seg1, seg2);
+      torsoG.add(tg);
+      backTendrils.push({ group: tg, side: sx, idx: ti });
+    });
+
+    // Cabeça demoníaca esculpida (crânio angular + mandíbula articulada + 6 presas + 3 olhos + chifres curvados + auréola)
+    const headG = new THREE.Group();
+    headG.position.set(0, 0.74, 0.14);
+    const cranium = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 1), boneMat);
+    cranium.scale.set(0.92, 1.08, 1.02);
+    cranium.castShadow = true;
+    headG.add(cranium);
+
+    // Órbitas oculares fundas + 3 olhos vermelhos flamejantes
+    [[-0.12, 0.05, 0.27, 0.22], [0.12, 0.05, 0.27, -0.22]].forEach(([ex, ey, ez, rz]) => {
+      const socket = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.06), voidMat);
+      socket.position.set(ex, ey, ez - 0.01);
+      socket.rotation.z = rz;
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.036, 0.04), eyeMat);
+      eye.position.set(ex, ey, ez + 0.015);
+      eye.rotation.z = rz;
+      headG.add(socket, eye);
+    });
+    // Terceiro olho vertical na testa
+    const thirdSocket = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.12, 0.05), voidMat);
+    thirdSocket.position.set(0, 0.19, 0.27);
+    const thirdEye = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.09, 0.04), eyeMat);
+    thirdEye.position.set(0, 0.19, 0.295);
+    headG.add(thirdSocket, thirdEye);
+
+    // Mandíbula inferior articulada com 6 presas afiadas
+    const jawG = new THREE.Group();
+    jawG.position.set(0, -0.14, 0.06);
+    const jawBone = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.11, 0.26), boneMat);
+    jawBone.position.set(0, -0.05, 0.12);
+    const mouthVoid = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.14), voidMat);
+    mouthVoid.position.set(0, 0.02, 0.16);
+    jawG.add(jawBone, mouthVoid);
+    for (let f = -1; f <= 1; f++) {
+      const lowFang = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.085, 4), boneMat);
+      lowFang.position.set(f * 0.085, 0.04, 0.23);
+      jawG.add(lowFang);
+      const upFang = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.095, 4), boneMat);
+      upFang.position.set(f * 0.085, -0.12, 0.28);
+      upFang.rotation.x = Math.PI;
+      headG.add(upFang);
+    }
+    headG.add(jawG);
+
+    // Chifres demoníacos curvados em 3 segmentos
+    [-1, 1].forEach((sx) => {
+      const h1 = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.095, 0.36, 6), hornMat);
+      h1.position.set(sx * 0.22, 0.32, -0.02);
+      h1.rotation.z = sx * -0.55;
+      h1.rotation.x = -0.22;
+      const h2 = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.065, 0.38, 6), hornMat);
+      h2.position.set(sx * 0.42, 0.56, -0.10);
+      h2.rotation.z = sx * -0.22;
+      h2.rotation.x = -0.32;
+      const h3 = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.34, 6), clawMat);
+      h3.position.set(sx * 0.44, 0.84, -0.18);
+      h3.rotation.z = sx * 0.18;
+      h3.rotation.x = -0.18;
+      headG.add(h1, h2, h3);
+    });
+
+    // Auréola roxa flutuando atrás da cabeça
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.026, 6, 20), haloMat);
+    halo.position.set(0, 0.18, -0.26);
+    headG.add(halo);
+    torsoG.add(headG);
+
+    // Braços demoníacos articulados com 4 garras-foice gigantes brilhantes!
+    const makeCleideArm = (sx) => {
+      const ag = new THREE.Group();
+      ag.position.set(sx * 0.58, 0.28, 0.02);
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.64, 7), obsidianMat);
+      upper.position.set(sx * 0.05, -0.32, 0.04);
+      upper.rotation.x = -0.25;
+      const elbow = new THREE.Mesh(new THREE.DodecahedronGeometry(0.095, 0), boneMat);
+      elbow.position.set(sx * 0.08, -0.64, 0.12);
+      const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.055, 0.68, 7), obsidianMat);
+      fore.position.set(sx * 0.08, -0.94, 0.28);
+      fore.rotation.x = -0.58;
+      ag.add(upper, elbow, fore);
+      for (let c = 0; c < 4; c++) {
+        const cx = (c - 1.5) * 0.055;
+        const claw = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.44, 5), clawMat);
+        claw.position.set(sx * 0.08 + cx, -1.32, 0.52);
+        claw.rotation.x = Math.PI * 0.72;
+        ag.add(claw);
+      }
+      return ag;
+    };
+    const lArm = makeCleideArm(-1);
+    const rArm = makeCleideArm(1);
+    torsoG.add(lArm, rArm);
+    g.add(torsoG);
+
+    const tagCanvas = document.createElement("canvas");
+    tagCanvas.width = 256; tagCanvas.height = 60;
+    const tagTex = new THREE.CanvasTexture(tagCanvas);
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, transparent: true, depthTest: false }));
+    tag.scale.set(2.45, 0.58, 1);
+    tag.position.set(0, 3.65, 0);
+    g.add(tag);
+
+    return {
+      mesh: g, headGroup: headG, jawG, heart, halo, auraRing, cloakStrips, backTendrils,
+      lArm, rArm, bodyMat: heartMat, tag, tagCanvas, tagTex,
+    };
+  }
+
+  // ===================== CONSTRUTOR 3D ALTA QUALIDADE: ABELHA RAINHA (DEMÔNIO RAINHA) =====================
+  function createQueenBeeDemonMesh() {
+    const g = new THREE.Group();
+    const obsidianMat = new THREE.MeshStandardMaterial({ color: 0x0d0b14, roughness: 0.28, metalness: 0.55 });
+    const lavaStripeMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xdc2626, emissiveIntensity: 0.95, roughness: 0.32, metalness: 0.35 });
+    const crimsonArmorMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0x450a0a, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.45 });
+    const goldCrownMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.75, metalness: 0.85, roughness: 0.2 });
+    const stingerMat = new THREE.MeshStandardMaterial({ color: 0xd946ef, emissive: 0xa21caf, emissiveIntensity: 1.5, roughness: 0.2, metalness: 0.3 });
+    const wingMat = new THREE.MeshBasicMaterial({ map: demonWingTex, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
+    const eyeMat = new THREE.MeshBasicMaterial({ map: compoundEyeTex });
+
+    // Abdômen blindado segmentado em 5 placas curvas alternadas (obsidiana + lava demoníaca)
+    const abdGroup = new THREE.Group();
+    abdGroup.position.set(0, -0.02, -0.22);
+    abdGroup.rotation.x = -0.22; // curvado para baixo como uma vespa rainha real!
+    const segs = [
+      { z: -0.18, r: 0.54, mat: obsidianMat },
+      { z: -0.44, r: 0.62, mat: lavaStripeMat },
+      { z: -0.74, r: 0.58, mat: obsidianMat },
+      { z: -1.04, r: 0.46, mat: lavaStripeMat },
+      { z: -1.30, r: 0.31, mat: obsidianMat },
+    ];
+    segs.forEach((s, si) => {
+      const plate = new THREE.Mesh(new THREE.SphereGeometry(s.r, 14, 10), s.mat);
+      plate.scale.set(0.95, 0.88, 0.66);
+      plate.position.set(0, -si * 0.04, s.z);
+      plate.castShadow = true;
+      abdGroup.add(plate);
+      // Cristas dorsais de quitina
+      const ridge = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.24, 4), crimsonArmorMat);
+      ridge.position.set(0, s.r * 0.85 - si * 0.04, s.z);
+      ridge.rotation.x = -0.45;
+      abdGroup.add(ridge);
+    });
+
+    // Ferrão gigantesco serrilhado com gota de veneno brilhante
+    const stingerBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.09, 0.34, 8), obsidianMat);
+    stingerBase.position.set(0, -0.22, -1.56);
+    stingerBase.rotation.x = Math.PI / 2 - 0.14;
+    const stingerBlade = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.92, 6), stingerMat);
+    stingerBlade.position.set(0, -0.34, -2.08);
+    stingerBlade.rotation.x = -Math.PI / 2 - 0.16;
+    const venomOrb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), stingerMat);
+    venomOrb.position.set(0, -0.44, -2.56);
+    abdGroup.add(stingerBase, stingerBlade, venomOrb);
+    g.add(abdGroup);
+
+    // Tórax blindado + colar real dourado + 6 pernas articuladas de inseto
+    const thorax = new THREE.Mesh(new THREE.DodecahedronGeometry(0.54, 1), obsidianMat);
+    thorax.scale.set(0.96, 0.94, 1.12);
+    thorax.position.set(0, 0.10, 0.28);
+    thorax.castShadow = true;
+    const ruff = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.085, 7, 14), goldCrownMat);
+    ruff.position.set(0, 0.12, 0.62);
+    g.add(thorax, ruff);
+
+    const legs = [];
+    [-1, 1].forEach((sx) => {
+      [0.48, 0.26, 0.04].forEach((lz, li) => {
+        const lg = new THREE.Group();
+        lg.position.set(sx * 0.38, -0.14, lz);
+        const femur = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.036, 0.56, 6), obsidianMat);
+        femur.position.set(sx * 0.18, -0.24, 0.04);
+        femur.rotation.z = sx * 0.65;
+        const tibia = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.64, 5), crimsonArmorMat);
+        tibia.position.set(sx * 0.24, -0.74, 0.06);
+        tibia.rotation.x = Math.PI;
+        tibia.rotation.z = sx * -0.18;
+        lg.add(femur, tibia);
+        g.add(lg);
+        legs.push({ group: lg, side: sx, idx: li });
+      });
+    });
+
+    // Cabeça demoníaca de vespa + olhos compostos hexagonais + mandíbulas articuladas + COROA REAL
+    const headG = new THREE.Group();
+    headG.position.set(0, 0.22, 0.90);
+    const skull = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 1), obsidianMat);
+    skull.scale.set(0.95, 1.05, 0.95);
+    headG.add(skull);
+
+    // Olhos compostos gigantes
+    [-1, 1].forEach((sx) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), eyeMat);
+      eye.scale.set(0.72, 1.35, 0.85);
+      eye.position.set(sx * 0.22, 0.05, 0.22);
+      eye.rotation.y = sx * 0.35;
+      headG.add(eye);
+
+      // Antenas segmentadas curvas com ponta brilhante
+      const ant1 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.34, 5), obsidianMat);
+      ant1.position.set(sx * 0.14, 0.34, 0.20);
+      ant1.rotation.x = 0.55;
+      ant1.rotation.z = sx * -0.35;
+      const ant2 = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.36, 5), lavaStripeMat);
+      ant2.position.set(sx * 0.24, 0.44, 0.42);
+      ant2.rotation.x = 1.15;
+      headG.add(ant1, ant2);
+    });
+
+    // Mandíbulas curvadas animadas
+    const mandibles = [];
+    [-1, 1].forEach((sx) => {
+      const mg = new THREE.Group();
+      mg.position.set(sx * 0.14, -0.22, 0.22);
+      const pinch = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.34, 5), obsidianMat);
+      pinch.position.set(sx * -0.04, -0.10, 0.12);
+      pinch.rotation.x = Math.PI * 0.65;
+      pinch.rotation.z = sx * 0.45;
+      mg.add(pinch);
+      headG.add(mg);
+      mandibles.push({ group: mg, side: sx });
+    });
+
+    // Coroa Real Demoníaca de Ouro e Rubi
+    const crownBand = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.23, 0.14, 8), goldCrownMat);
+    crownBand.position.set(0, 0.38, -0.02);
+    headG.add(crownBand);
+    for (let k = 0; k < 6; k++) {
+      const ca = (k / 6) * Math.PI * 2;
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.06, k === 0 ? 0.34 : 0.24, 4), goldCrownMat);
+      spire.position.set(Math.cos(ca) * 0.23, 0.56 + (k === 0 ? 0.04 : 0), Math.sin(ca) * 0.23 - 0.02);
+      headG.add(spire);
+    }
+    const ruby = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), stingerMat);
+    ruby.position.set(0, 0.44, 0.24);
+    headG.add(ruby);
+    g.add(headG);
+
+    // 4 Asas Demoníacas Veiadas Translúcidas (2 dianteiras enormes + 2 traseiras)
+    const wings = [];
+    [
+      [-1, 0.38, 0.34, 1.85, 0.82],
+      [1, 0.38, 0.34, 1.85, 0.82],
+      [-1, 0.30, -0.02, 1.32, 0.60],
+      [1, 0.30, -0.02, 1.32, 0.60],
+    ].forEach(([sx, wy, wz, wl, ww]) => {
+      const wg = new THREE.Group();
+      wg.position.set(sx * 0.34, wy, wz);
+      const blade = new THREE.Mesh(new THREE.PlaneGeometry(wl, ww), wingMat);
+      blade.position.set(sx * (wl * 0.5), 0, -0.14);
+      blade.rotation.x = -Math.PI / 2 + 0.18;
+      if (sx < 0) blade.scale.x = -1;
+      wg.add(blade);
+      g.add(wg);
+      wings.push({ group: wg, side: sx });
+    });
+
+    const tagCanvas = document.createElement("canvas");
+    tagCanvas.width = 256; tagCanvas.height = 60;
+    const tagTex = new THREE.CanvasTexture(tagCanvas);
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, transparent: true, depthTest: false }));
+    tag.scale.set(2.65, 0.60, 1);
+    tag.position.set(0, 1.55, 0);
+    g.add(tag);
+
+    return {
+      mesh: g, headGroup: headG, wings, legs, mandibles, venomOrb,
+      bodyMat: lavaStripeMat, tag, tagCanvas, tagTex,
+    };
+  }
+
+  const cleideSpawns = [
+    [-158, 44], [-178, 26], [-194, 66], [-216, 42], [-236, 20],
+    [-254, 68], [-274, 38], [-286, 58], [-305, 36],
+  ];
+  cleideSpawns.forEach(([cx, cz], idx) => {
+    const m = createCleideDemonMesh();
+    m.mesh.position.set(cx, 0, cz);
+    dfGroup.add(m.mesh);
+    const mob = {
+      id: `cleide_${idx}`,
+      kind: "cleide",
+      name: "Cleide (Demônio)",
+      emoji: "😈",
+      mesh: m.mesh,
+      headGroup: m.headGroup,
+      jawG: m.jawG,
+      heart: m.heart,
+      halo: m.halo,
+      auraRing: m.auraRing,
+      cloakStrips: m.cloakStrips,
+      backTendrils: m.backTendrils,
+      lArm: m.lArm,
+      rArm: m.rArm,
+      bodyMat: m.bodyMat,
+      tag: m.tag,
+      tagCanvas: m.tagCanvas,
+      tagTex: m.tagTex,
+      home: new THREE.Vector3(cx, 0, cz),
+      hp: 580,
+      maxHp: 580,
+      reward: 260,
+      alive: true,
+      respawnTimer: 0,
+      attackCd: 0,
+      specialCd: 2.5 + idx * 0.7,
+      lungePrep: 0,
+      lungeTimer: 0,
+      lungeDir: new THREE.Vector3(),
+      lungeHitDone: false,
+      hitFlash: 0,
+      phase: idx * 1.3,
+      blastVel: null,
+      blastTimer: 0,
+    };
+    drawDarkForestMobTagCanvas(mob);
+    darkForestMobs.push(mob);
+  });
+
+  const beeSpawns = [
+    [-168, 56], [-192, 18], [-222, 68], [-246, 47],
+    [-268, 24], [-288, 62], [-305, 58],
+  ];
+  beeSpawns.forEach(([bx, bz], idx) => {
+    const m = createQueenBeeDemonMesh();
+    m.mesh.position.set(bx, 2.35, bz);
+    dfGroup.add(m.mesh);
+    const mob = {
+      id: `abelha_rainha_${idx}`,
+      kind: "abelha_rainha",
+      name: "Abelha Rainha (Demônio)",
+      emoji: "👑🐝",
+      mesh: m.mesh,
+      headGroup: m.headGroup,
+      wings: m.wings,
+      legs: m.legs,
+      mandibles: m.mandibles,
+      venomOrb: m.venomOrb,
+      bodyMat: m.bodyMat,
+      tag: m.tag,
+      tagCanvas: m.tagCanvas,
+      tagTex: m.tagTex,
+      home: new THREE.Vector3(bx, 2.35, bz),
+      hp: 720,
+      maxHp: 720,
+      reward: 340,
+      alive: true,
+      respawnTimer: 0,
+      attackCd: 0,
+      specialCd: 2.2 + idx * 0.8,
+      hitFlash: 0,
+      phase: idx * 1.7,
+      blastVel: null,
+      blastTimer: 0,
+    };
+    drawDarkForestMobTagCanvas(mob);
+    darkForestMobs.push(mob);
+  });
+})();

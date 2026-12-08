@@ -323,6 +323,17 @@ function buildItemCatalog() {
       foodEffect: { hp: 0, energy: 0, insanityDelta: -14, msg: "Brigadeiro do PDF! -14% Insanidade (+Sanidade na hora!)." },
       desc: "Vendido pelo PDF na Sala 3AI (R$ 6,00). Serve só para aumentar a sanidade (-14% Insanidade) e evitar a comida da escola.",
     },
+    {
+      id: "cachaca_51",
+      name: "Cachaça 51 do PDF",
+      shortName: "Cachaça 51",
+      emoji: "🍾",
+      iconHtml: '<svg viewBox="0 0 36 36" width="28" height="28" style="display:inline-block;vertical-align:middle;"><rect x="14.5" y="2" width="7" height="3.8" rx="1" fill="#dc2626" stroke="#991b1b" stroke-width="0.6"/><rect x="15" y="5.8" width="6" height="2.4" fill="#f59e0b"/><path d="M15.2 8.2 L15.2 12.2 Q11 14.5 11 18.2 L11 32.2 Q11 34 12.8 34 L23.2 34 Q25 34 25 32.2 L25 18.2 Q25 14.5 20.8 12.2 L20.8 8.2 Z" fill="#e0f2fe" fill-opacity="0.72" stroke="#94a3b8" stroke-width="1.1"/><path d="M12.2 16.5 L12.2 32" stroke="#ffffff" stroke-width="1.3" stroke-opacity="0.85" stroke-linecap="round"/><rect x="11.6" y="17.8" width="12.8" height="12.2" rx="1" fill="#fffbeb" stroke="#dc2626" stroke-width="0.9"/><rect x="12.6" y="18.8" width="10.8" height="1.2" fill="#f59e0b"/><text x="18" y="27" text-anchor="middle" font-size="9.5" font-weight="900" fill="#dc2626" font-family="sans-serif">51</text><rect x="13" y="28.2" width="10" height="0.9" fill="#991b1b" opacity="0.75"/></svg>',
+      color: 0xe0f2fe,
+      accentColor: 0xdc2626,
+      isCachaca51: true,
+      desc: "Vendida pelo PDF (R$ 500). Aumenta +10 segundos na forma Super Machista Opressor! Segure e aperte E ou use na mochila.",
+    },
   ];
   merendaDefs.forEach((m) => {
     ITEM_CATALOG[m.id] = {
@@ -692,6 +703,9 @@ function useHeldConsumable() {
   if (held.id === "vaselina") {
     drinkVaselina();
     return true;
+  }
+  if (held.id === "cachaca_51" && typeof drinkCachaca51 === "function") {
+    return drinkCachaca51(true);
   }
   if (held.foodEffect) {
     if (!removeItemFromInventory(held.id, 1, true)) return false;
@@ -1162,7 +1176,7 @@ function renderMcInventoryGrid() {
           : inspectDef.stackable
             ? `Quantidade: <strong>${inspectData.qty}x</strong>`
             : "Item único";
-    const canQuickUse = !invCursorItem && (inspectDef.id === "vaselina" || !!inspectDef.foodEffect);
+    const canQuickUse = !invCursorItem && (inspectDef.id === "vaselina" || inspectDef.id === "cachaca_51" || !!inspectDef.foodEffect);
     const canQuickEquipArmor = !invCursorItem && !!inspectDef.armorSlot && invSelectedInspectSlot >= 0 && !!state.slots[invSelectedInspectSlot];
     const canQuickMove = !invCursorItem && invSelectedInspectSlot >= 0 && !!state.slots[invSelectedInspectSlot];
     inspector.innerHTML = `
@@ -1173,7 +1187,7 @@ function renderMcInventoryGrid() {
       </div>
       <div class="inv-insp-actions">
         ${canQuickEquipArmor ? `<button type="button" class="mini-btn green" id="invQuickArmorBtn">🛡️ Equipar</button>` : ""}
-        ${canQuickUse ? `<button type="button" class="mini-btn green" id="invQuickUseBtn">${inspectDef.id === "vaselina" ? "🧴 Usar" : "🍽️ Comer"}</button>` : ""}
+        ${canQuickUse ? `<button type="button" class="mini-btn green" id="invQuickUseBtn">${inspectDef.id === "vaselina" ? "🧴 Usar" : inspectDef.id === "cachaca_51" ? "🍾 Beber 51 (+10s)" : "🍽️ Comer"}</button>` : ""}
         ${canQuickMove ? `<button type="button" class="mini-btn" id="invQuickMoveBtn">${invSelectedInspectSlot < HOTBAR_SIZE ? "↓ p/ Mochila" : "↑ p/ Hotbar"}</button>` : ""}
       </div>
     `;
@@ -1182,6 +1196,8 @@ function renderMcInventoryGrid() {
       useBtn.addEventListener("click", () => {
         if (inspectDef.id === "vaselina") {
           drinkVaselina();
+        } else if (inspectDef.id === "cachaca_51" && typeof drinkCachaca51 === "function") {
+          drinkCachaca51(false);
         } else if (inspectDef.foodEffect && removeItemFromInventory(inspectDef.id, 1, false)) {
           const eff = inspectDef.foodEffect;
           if (eff.hp) state.playerHp = Math.min(state.maxHp, state.playerHp + eff.hp);

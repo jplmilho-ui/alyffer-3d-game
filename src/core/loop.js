@@ -5,6 +5,7 @@ const morningColor = new THREE.Color(0x9bd6ee);
 const noonColor = new THREE.Color(0x7cc6f2);
 const duskColor = new THREE.Color(0xe68a5c);
 const nightColor = new THREE.Color(0x16213e);
+const darkForestBgColor = new THREE.Color(0x040208);
 
 
 // Calcula folga vertical exata p/ que NENHUM mob/NPC afunde no chão durante ragdoll ou explosão!
@@ -89,6 +90,28 @@ function updateSkyAndTime(dt) {
   sunLight.target.position.set(snapX, 0, snapZ);
   sunLight.position.set(snapX + Math.cos(tDay * Math.PI) * 38, 12 + sunArc * 36, snapZ + 20);
   hemiLight.intensity = 0.35 + sunArc * 0.55;
+
+  // Escuridão sombria dinâmica ao atravessar o desfiladeiro das montanhas e entrar na Floresta Negra!
+  if (state.location === "yard") {
+    const inZ = THREE.MathUtils.clamp(1.0 - Math.max(0, -8 - player.pos.z, player.pos.z - 102) / 12.0, 0, 1);
+    const inX = THREE.MathUtils.clamp((-124.0 - player.pos.x) / 20.0, 0, 1);
+    const darkT = inX * inZ;
+    if (darkT > 0.005) {
+      skyColor.lerp(darkForestBgColor, darkT * 0.97);
+      scene.background = skyColor;
+      scene.fog.color.copy(skyColor);
+      scene.fog.near = THREE.MathUtils.lerp(55, 3.8, darkT);
+      scene.fog.far = THREE.MathUtils.lerp(185, 32, darkT);
+      sunLight.intensity *= (1.0 - darkT * 0.90);
+      hemiLight.intensity *= (1.0 - darkT * 0.80);
+    } else {
+      scene.fog.near = 55;
+      scene.fog.far = 185;
+    }
+  } else {
+    scene.fog.near = 55;
+    scene.fog.far = 185;
+  }
 
   const nightFactor =
     hour < 5 ? 1 : hour < 6 ? 1 - (hour - 5) : THREE.MathUtils.clamp((hour - 17) / 2.5, 0, 1);
@@ -249,16 +272,18 @@ function updateGame(dt) {
     const vaselinaBoost = state.vaselinaTimer > 0 ? 1.65 : 1.0;
     const activeHorseEnt = state.ridingHorse && state.activeHorseId && typeof horseEntities !== "undefined" ? horseEntities[state.activeHorseId] : null;
     const rideBoost = state.ridingJaguar ? 1.58 : state.ridingAlligator ? 1.48 : activeHorseEnt ? activeHorseEnt.def.speedBoost : 1.0;
-    const boostMult = (state.isCrazy ? 1.25 : 1.0) * (state.energyTimer > 0 ? 1.32 : 1.0) * vaselinaBoost * hoeSpeed;
+    const machoSlow = state.activeTitle === "Macho" ? ((state.superMachistaTimer || 0) > 0 ? 0.84 : 0.72) : 1.0;
+    const ssjSpeed = (state.superMachistaTimer || 0) > 0 ? 1.26 : 1.0;
+    const boostMult = (state.isCrazy ? 1.25 : 1.0) * (state.energyTimer > 0 ? 1.32 : 1.0) * vaselinaBoost * hoeSpeed * ssjSpeed * machoSlow;
     const waterSlow = inLakeWater && !state.flyMode && !state.ridingAlligator ? 0.68 : 1.0;
     const flyBoost = state.flyMode ? 1.55 : 1.0;
     const walkSpeed = baseSpeed * boostMult * rideBoost * waterSlow * flyBoost * analogScale;
 
     // Sem paredes invisíveis no sítio! Limites amplos no vale; as cercas reais têm colisor pulável com Espaço!
-    let minX = -66.0;
-    let maxX = 76.0;
-    let minZ = -36.0;
-    let maxZ = 64.0;
+    let minX = -330.0;
+    let maxX = 82.0;
+    let minZ = player.pos.x < -135 ? -8.0 : -36.0;
+    let maxZ = player.pos.x < -135 ? 100.0 : 83.0;
     let activeObstacles = obstacles;
 
     if (state.location === "room") {
@@ -1159,13 +1184,10 @@ function updateGame(dt) {
         // Física Ragdoll 3D: voa, gira nos 3 eixos, quica no chão e chacoalha patas/orelhas (nunca morre!)
         dogOrelha.ragdollTimer -= dt;
         dogOrelha.vel.y -= 24.0 * dt;
-        dogOrelha.mesh.position.x = THREE.MathUtils.clamp(dogOrelha.mesh.position.x + dogOrelha.vel.x * dt, -63.5, 73.5);
-        dogOrelha.mesh.position.z = THREE.MathUtils.clamp(dogOrelha.mesh.position.z + dogOrelha.vel.z * dt, -34.0, 47.0);
+        // Orelha atravessa paredes/cercas do sítio ao voar longe!
+        dogOrelha.mesh.position.x += dogOrelha.vel.x * dt;
+        dogOrelha.mesh.position.z += dogOrelha.vel.z * dt;
         dogOrelha.mesh.position.y += dogOrelha.vel.y * dt;
-        // Colisão sólida no ragdoll: quica na casa, cercas, árvores e paredes sem atravessar nada!
-        if (resolveEntityObstacles(dogOrelha.mesh.position, 0.52, obstacles, dogOrelha.vel, dogOrelha.mesh.position.y)) {
-          dogOrelha.angVel.multiplyScalar(-0.7);
-        }
 
         dogOrelha.mesh.rotation.x += dogOrelha.angVel.x * dt;
         dogOrelha.mesh.rotation.y += dogOrelha.angVel.y * dt;
@@ -1824,6 +1846,352 @@ function updateGame(dt) {
       }
     }
 
+    // === 2 ONÇAS SELVAGENS DA MATA OESTE (patrulham a mata e têm chance de invadir o sítio!) ===
+    if (typeof wildWestJaguars !== "undefined" && wildWestJaguars.length > 0) {
+      for (let wi = 0; wi < wildWestJaguars.length; wi++) {
+        const wj = wildWestJaguars[wi];
+        if (wj.invading) { wj.mesh.visible = false; continue; }
+        if (!wj.alive) {
+          wj.respawnTimer -= dt;
+          if (wj.respawnTimer <= 0) {
+            wj.alive = true;
+            wj.hp = wj.maxHp;
+            wj.mesh.position.copy(wj.home);
+            wj.mesh.visible = true;
+          }
+          continue;
+        }
+        wj.mesh.visible = true;
+        if (wj.tag && camera) {
+          const dTag = distXZ(player.pos, wj.mesh.position);
+          wj.tag.visible = dTag < 22.0;
+          if (wj.tag.visible) wj.tag.lookAt(camera.position);
+        }
+        if (wj.attackCd > 0) wj.attackCd = Math.max(0, wj.attackCd - dt);
+        if (wj.hitFlash > 0) {
+          wj.hitFlash = Math.max(0, wj.hitFlash - dt);
+          if (wj.bodyMat) { wj.bodyMat.emissive.setHex(0xffffff); wj.bodyMat.emissiveIntensity = 0.8; }
+        } else if (wj.bodyMat) {
+          wj.bodyMat.emissive.setHex(0x000000); wj.bodyMat.emissiveIntensity = 0;
+        }
+        const wp = wj.mesh.position;
+        const dP = distXZ(player.pos, wp);
+        const chasing = state.mode === "playing" && !state.isSleeping && dP < 17.5 && player.pos.x < -58 && player.pos.x > -108;
+        let tx = wj.home.x + Math.cos(state.animTime * 0.45 + wj.phase) * 7.5;
+        let tz = wj.home.z + Math.sin(state.animTime * 0.38 + wj.phase) * 7.5;
+        if (chasing) { tx = player.pos.x; tz = player.pos.z; }
+        const wdx = tx - wp.x, wdz = tz - wp.z;
+        const wd = Math.hypot(wdx, wdz) || 0.01;
+        if (wd > (chasing ? 1.8 : 0.4)) {
+          const spd = chasing ? 6.2 : 2.1;
+          wp.x = THREE.MathUtils.clamp(wp.x + (wdx / wd) * spd * dt, -98, -62);
+          wp.z = THREE.MathUtils.clamp(wp.z + (wdz / wd) * spd * dt, -34, 40);
+          wj.mesh.rotation.y = Math.atan2(wdx, wdz);
+          const str = Math.sin(state.animTime * (chasing ? 13 : 5) + wj.phase);
+          if (wj.legs && wj.legs.length >= 4) {
+            wj.legs[0].rotation.x = str * 0.7; wj.legs[1].rotation.x = -str * 0.7;
+            wj.legs[2].rotation.x = -str * 0.7; wj.legs[3].rotation.x = str * 0.7;
+          }
+        }
+        if (chasing && dP < 2.2 && wj.attackCd <= 0) {
+          wj.attackCd = 1.25;
+          const isSSJ = (state.superMachistaTimer || 0) > 0;
+          const dmg = isSSJ ? 8 : 22;
+          state.playerHp = Math.max(0, state.playerHp - dmg);
+          if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(0.45);
+          sfx.play("roar");
+          spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xef4444, 12);
+          spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.0, 0)), `🐆 -${dmg} HP!`, "#ef4444");
+          updateHUD();
+          if (state.playerHp <= 0) { triggerPlayerDeath("jaguar"); return; }
+        }
+      }
+    }
+
+    // === FLORESTA DE SATA E NÁS: CULLING DE PERFORMANCE + BRASAS + IA DOS DEMÔNIOS ===
+    const nearDarkForest = player.pos.x < -82.0;
+    if (window.darkForestInnerGroup) {
+      window.darkForestInnerGroup.visible = nearDarkForest;
+    }
+    if (nearDarkForest && typeof darkForestEmbers !== "undefined" && darkForestEmbers.length > 0) {
+      for (let ei = 0; ei < darkForestEmbers.length; ei++) {
+        const em = darkForestEmbers[ei];
+        em.mesh.position.y = em.base.y + Math.sin(state.animTime * 2.2 + em.phase) * 0.55;
+        em.mesh.position.x = em.base.x + Math.cos(state.animTime * 1.1 + em.phase) * 0.45;
+        em.mesh.rotation.y += dt * 2.4;
+      }
+    }
+    if (typeof darkForestMobs !== "undefined" && darkForestMobs.length > 0) {
+      for (let mi = 0; mi < darkForestMobs.length; mi++) {
+        const mob = darkForestMobs[mi];
+        if (!mob.alive) {
+          mob.respawnTimer -= dt;
+          if (mob.respawnTimer <= 0) {
+            mob.alive = true;
+            mob.hp = mob.maxHp;
+            mob.mesh.position.copy(mob.home);
+            mob.mesh.visible = true;
+            mob.blastTimer = 0;
+            mob.lungePrep = 0;
+            mob.lungeTimer = 0;
+            if (typeof drawDarkForestMobTagCanvas === "function") drawDarkForestMobTagCanvas(mob);
+          }
+          continue;
+        }
+        const dCull = distXZ(player.pos, mob.mesh.position);
+        if (!nearDarkForest || dCull > 68.0) {
+          mob.mesh.visible = false;
+          continue;
+        }
+        mob.mesh.visible = true;
+        if (mob.tag && camera) {
+          const dTag = distXZ(player.pos, mob.mesh.position);
+          mob.tag.visible = dTag < 26.0 && player.pos.x < -128.0;
+          if (mob.tag.visible) mob.tag.lookAt(camera.position);
+        }
+        if (mob.attackCd > 0) mob.attackCd = Math.max(0, mob.attackCd - dt);
+        if (mob.specialCd > 0) mob.specialCd = Math.max(0, mob.specialCd - dt);
+        if (mob.hitFlash > 0) {
+          mob.hitFlash = Math.max(0, mob.hitFlash - dt);
+          if (mob.bodyMat) {
+            mob.bodyMat.emissive.setHex(0xffffff);
+            mob.bodyMat.emissiveIntensity = 1.6;
+          }
+        } else if (mob.bodyMat) {
+          mob.bodyMat.emissive.setHex(mob.kind === "abelha_rainha" ? 0xdc2626 : 0xdc2626);
+          mob.bodyMat.emissiveIntensity = mob.kind === "abelha_rainha" ? 0.95 : (1.5 + Math.sin(state.animTime * 6 + mob.phase) * 0.35);
+        }
+
+        if (mob.blastTimer > 0 && mob.blastVel) {
+          mob.blastTimer -= dt;
+          mob.mesh.position.x = THREE.MathUtils.clamp(mob.mesh.position.x + mob.blastVel.x * dt, -328, -142);
+          mob.mesh.position.z = THREE.MathUtils.clamp(mob.mesh.position.z + mob.blastVel.z * dt, -6, 100);
+          mob.blastVel.multiplyScalar(Math.pow(0.08, dt));
+          continue;
+        }
+
+        const mp = mob.mesh.position;
+        const dToP = distXZ(player.pos, mp);
+        const aggroR = mob.kind === "abelha_rainha" ? 24.0 : 21.0;
+        const isChasing = state.mode === "playing" && !state.isSleeping && dToP < aggroR && player.pos.x < -130;
+
+        // Especial da Cleide: Investida Sombria (telegraph + dash ultrarrápido!)
+        if (mob.kind === "cleide") {
+          if (mob.lungePrep > 0) {
+            mob.lungePrep -= dt;
+            mob.mesh.rotation.y = Math.atan2(player.pos.x - mp.x, player.pos.z - mp.z);
+            if (mob.lArm && mob.rArm) {
+              mob.lArm.rotation.x = -2.2;
+              mob.rArm.rotation.x = -2.2;
+            }
+            if (mob.lungePrep <= 0) {
+              mob.lungeTimer = 0.42;
+              mob.lungeHitDone = false;
+              const ldx = player.pos.x - mp.x;
+              const ldz = player.pos.z - mp.z;
+              const ld = Math.hypot(ldx, ldz) || 1;
+              mob.lungeDir.set(ldx / ld, 0, ldz / ld);
+              sfx.play("hit");
+              spawnParticles(mp.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xdc2626, 16);
+            }
+            continue;
+          }
+          if (mob.lungeTimer > 0) {
+            mob.lungeTimer -= dt;
+            mp.x = THREE.MathUtils.clamp(mp.x + mob.lungeDir.x * 15.8 * dt, -328, -142);
+            mp.z = THREE.MathUtils.clamp(mp.z + mob.lungeDir.z * 15.8 * dt, -6, 100);
+            if (typeof resolveEntityObstacles === "function") resolveEntityObstacles(mp, 0.58, obstacles, null, mp.y);
+            if (!mob.lungeHitDone && distXZ(player.pos, mp) < 2.35) {
+              mob.lungeHitDone = true;
+              const isSSJ = (state.superMachistaTimer || 0) > 0;
+              const dmg = isSSJ ? Math.max(5, Math.round(38 * 0.35)) : 38;
+              const ins = isSSJ ? 2 : 7;
+              state.playerHp = Math.max(0, state.playerHp - dmg);
+              state.insanity = THREE.MathUtils.clamp(state.insanity + ins, 0, 100);
+              if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(isSSJ ? 0.25 : 0.6);
+              sfx.play("hit");
+              spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), isSSJ ? 0xfacc15 : 0xff1e42, 20);
+              spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), isSSJ ? `⚡ RESISTIDO! -${dmg} HP` : `😈 INVESTIDA! -${dmg} HP`, isSSJ ? "#facc15" : "#ef4444");
+              updateHUD();
+              if (state.playerHp <= 0) {
+                triggerPlayerDeath("dark_forest");
+                return;
+              }
+            }
+            continue;
+          }
+          // Falas da Cleide chamando o Alyffer pelos nomes errados e cobrando atividades de Física!
+          if (typeof mob.tauntCd !== "number") mob.tauntCd = 1.6 + mi * 0.8;
+          mob.tauntCd = Math.max(0, mob.tauntCd - dt);
+          if (isChasing && mob.tauntCd <= 0 && dToP < 22.0) {
+            mob.tauntCd = 3.8 + Math.random() * 2.2;
+            const cNames = ["Alefe", "Afrer", "Alaifi", "Aloifi", "Alaifo", "Alife", "Alefre"];
+            const cName = cNames[Math.floor(Math.random() * cNames.length)];
+            const cLines = [
+              `${cName}!! Cadê as atividades de Física?!`,
+              `${cName}, entrega logo as atividades de Física!!`,
+              `${cName}!! Você não entregou as atividades de Física!`,
+              `Ô ${cName}! Entrega as atividades de Física AGORA!`,
+              `${cName}, sem as atividades de Física você não passa!`,
+            ];
+            const cMsg = cLines[Math.floor(Math.random() * cLines.length)];
+            spawnFloatingText(mp.clone().add(new THREE.Vector3(0, 3.45, 0)), `😈 "${cMsg}"`, "#fda4af");
+          }
+          if (isChasing && mob.specialCd <= 0 && dToP > 4.5 && dToP < 13.5) {
+            mob.specialCd = 4.6;
+            mob.lungePrep = 0.45;
+            const cNames = ["Alefe", "Afrer", "Alaifi", "Aloifi", "Alaifo", "Alife", "Alefre"];
+            const cn = cNames[Math.floor(Math.random() * cNames.length)];
+            spawnFloatingText(mp.clone().add(new THREE.Vector3(0, 3.3, 0)), `😈 ${cn.toUpperCase()}, ENTREGA A DE FÍSICA!!`, "#f43f5e");
+            continue;
+          }
+        }
+
+        // Especial da Abelha Rainha: Disparo de Ferrão Amaldiçoado à distância!
+        if (mob.kind === "abelha_rainha" && isChasing && mob.specialCd <= 0 && dToP > 5.2 && dToP < 21.0) {
+          mob.specialCd = 3.5;
+          const bMesh = new THREE.Mesh(
+            new THREE.ConeGeometry(0.14, 0.72, 6),
+            new THREE.MeshBasicMaterial({ color: 0xe879f9 })
+          );
+          const origin = mp.clone().add(new THREE.Vector3(0, -0.1, 0));
+          const targetP = player.pos.clone().add(new THREE.Vector3(0, 1.15, 0));
+          const vel = targetP.sub(origin).normalize().multiplyScalar(17.5);
+          bMesh.position.copy(origin);
+          bMesh.lookAt(origin.clone().add(vel));
+          bMesh.rotateX(Math.PI / 2);
+          exteriorGroup.add(bMesh);
+          darkForestProjectiles.push({ mesh: bMesh, vel, life: 2.2, dmg: 28 });
+          spawnParticles(origin, 0xc026d3, 10);
+          spawnFloatingText(mp.clone().add(new THREE.Vector3(0, 1.4, 0)), "👑🐝 FERRÃO MALDITO!", "#e879f9");
+        }
+
+        let tx = mob.home.x + Math.cos(state.animTime * 0.55 + mob.phase) * 4.2;
+        let tz = mob.home.z + Math.sin(state.animTime * 0.45 + mob.phase) * 4.2;
+        if (isChasing) {
+          tx = player.pos.x;
+          tz = player.pos.z;
+        }
+        const mdx = tx - mp.x;
+        const mdz = tz - mp.z;
+        const md = Math.hypot(mdx, mdz) || 0.01;
+        const stopD = isChasing ? (mob.kind === "abelha_rainha" ? 2.0 : 1.85) : 0.3;
+        if (md > stopD) {
+          const spd = isChasing ? (mob.kind === "abelha_rainha" ? 7.0 : 6.4) : 1.9;
+          mp.x = THREE.MathUtils.clamp(mp.x + (mdx / md) * spd * dt, -328, -142);
+          mp.z = THREE.MathUtils.clamp(mp.z + (mdz / md) * spd * dt, -6, 100);
+          if (mob.kind === "cleide" && typeof resolveEntityObstacles === "function") {
+            resolveEntityObstacles(mp, 0.58, obstacles, null, mp.y);
+          }
+          mob.mesh.rotation.y = Math.atan2(mdx, mdz);
+        }
+
+        if (mob.kind === "abelha_rainha") {
+          const hoverBase = isChasing && dToP < 3.8 ? 1.45 : 2.35;
+          mp.y = THREE.MathUtils.lerp(mp.y, hoverBase + Math.sin(state.animTime * 8.0 + mob.phase) * 0.30, Math.min(1, 6 * dt));
+          if (mob.wings) {
+            const flap = Math.sin(state.animTime * 38 + mob.phase) * 0.68;
+            mob.wings.forEach((w) => { w.group.rotation.z = w.side * (0.22 + flap); });
+          }
+          if (mob.legs) {
+            mob.legs.forEach((lg) => {
+              lg.group.rotation.x = Math.sin(state.animTime * 9 + lg.idx * 1.4 + mob.phase) * 0.22;
+            });
+          }
+          if (mob.mandibles) {
+            const snap = Math.abs(Math.sin(state.animTime * (isChasing ? 12 : 4) + mob.phase)) * 0.35;
+            mob.mandibles.forEach((mn) => { mn.group.rotation.y = mn.side * snap; });
+          }
+          if (mob.venomOrb) {
+            const vs = 0.85 + Math.sin(state.animTime * 8 + mob.phase) * 0.25;
+            mob.venomOrb.scale.setScalar(vs);
+          }
+        } else {
+          mp.y = 0.08 + Math.sin(state.animTime * (isChasing ? 9 : 3.5) + mob.phase) * 0.14;
+          if (mob.lArm && mob.rArm) {
+            const sw = Math.sin(state.animTime * (isChasing ? 13 : 4.2) + mob.phase);
+            mob.lArm.rotation.x = isChasing ? -1.15 + sw * 0.62 : sw * 0.22;
+            mob.rArm.rotation.x = isChasing ? -1.15 - sw * 0.62 : -sw * 0.22;
+          }
+          if (mob.halo) mob.halo.rotation.z += dt * (isChasing ? 3.2 : 1.1);
+          if (mob.auraRing) mob.auraRing.rotation.z -= dt * 1.6;
+          if (mob.heart) {
+            const hs = 0.9 + Math.abs(Math.sin(state.animTime * 6.5 + mob.phase)) * 0.32;
+            mob.heart.scale.setScalar(hs);
+          }
+          if (mob.jawG) {
+            mob.jawG.rotation.x = isChasing ? 0.18 + Math.abs(Math.sin(state.animTime * 9 + mob.phase)) * 0.34 : 0.06;
+          }
+          if (mob.cloakStrips) {
+            mob.cloakStrips.forEach((cs) => {
+              cs.pivot.rotation.x = Math.sin(state.animTime * (isChasing ? 8 : 3.2) + cs.idx * 0.9 + mob.phase) * 0.16;
+            });
+          }
+          if (mob.backTendrils) {
+            mob.backTendrils.forEach((bt) => {
+              bt.group.rotation.y = bt.side * (0.12 + Math.sin(state.animTime * 5 + bt.idx + mob.phase) * 0.14);
+            });
+          }
+        }
+
+        if (isChasing && dToP < 2.45 && mob.attackCd <= 0) {
+          mob.attackCd = mob.kind === "abelha_rainha" ? 1.15 : 1.05;
+          const isSSJ = (state.superMachistaTimer || 0) > 0;
+          const baseDmg = mob.kind === "abelha_rainha" ? 36 : 32;
+          const baseIns = mob.kind === "abelha_rainha" ? 8 : 5;
+          const dmg = isSSJ ? Math.max(5, Math.round(baseDmg * 0.35)) : baseDmg;
+          const ins = isSSJ ? Math.max(1, Math.round(baseIns * 0.25)) : baseIns;
+          state.playerHp = Math.max(0, state.playerHp - dmg);
+          state.insanity = THREE.MathUtils.clamp(state.insanity + ins, 0, 100);
+          if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(isSSJ ? 0.22 : 0.55);
+          sfx.play("hit");
+          spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), isSSJ ? 0xfacc15 : 0xef4444, 16);
+          spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.1, 0)), isSSJ ? `⚡ RESISTIDO! -${dmg} HP` : `${mob.emoji} -${dmg} HP!`, isSSJ ? "#facc15" : "#ef4444");
+          updateHUD();
+          if (state.playerHp <= 0) {
+            triggerPlayerDeath("dark_forest");
+            return;
+          }
+        }
+      }
+    }
+
+    // Projéteis de Ferrão Maldito das Abelhas Rainhas
+    if (typeof darkForestProjectiles !== "undefined" && darkForestProjectiles.length > 0) {
+      for (let pi = darkForestProjectiles.length - 1; pi >= 0; pi--) {
+        const pr = darkForestProjectiles[pi];
+        pr.life -= dt;
+        pr.mesh.position.addScaledVector(pr.vel, dt);
+        let remove = pr.life <= 0 || pr.mesh.position.y < 0.05;
+        if (!remove && state.location === "yard" && state.mode === "playing" && !state.isSleeping) {
+          const hitD = distXZ(pr.mesh.position, player.pos);
+          if (hitD < 0.95 && Math.abs(pr.mesh.position.y - (player.pos.y + 1.05)) < 1.2) {
+            remove = true;
+            const isSSJ = (state.superMachistaTimer || 0) > 0;
+            const dmg = isSSJ ? Math.max(4, Math.round(pr.dmg * 0.35)) : pr.dmg;
+            const ins = isSSJ ? 1 : 6;
+            state.playerHp = Math.max(0, state.playerHp - dmg);
+            state.insanity = THREE.MathUtils.clamp(state.insanity + ins, 0, 100);
+            if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(isSSJ ? 0.2 : 0.5);
+            sfx.play("hit");
+            spawnParticles(pr.mesh.position.clone(), isSSJ ? 0xfacc15 : 0xd946ef, 16);
+            spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.1, 0)), isSSJ ? `⚡ VENENO RESISTIDO! -${dmg} HP` : `🐝 VENENO -${dmg} HP!`, isSSJ ? "#facc15" : "#e879f9");
+            updateHUD();
+            if (state.playerHp <= 0) {
+              exteriorGroup.remove(pr.mesh);
+              darkForestProjectiles.splice(pi, 1);
+              triggerPlayerDeath("dark_forest");
+              return;
+            }
+          }
+        }
+        if (remove) {
+          exteriorGroup.remove(pr.mesh);
+          darkForestProjectiles.splice(pi, 1);
+        }
+      }
+    }
+
     // Onça Domada: descansa no Estábulo OU segue o Alyffer e defende a fazenda!
     if (tamedJaguarEntity && state.hasTamedJaguar) {
       const tj = tamedJaguarEntity;
@@ -1861,6 +2229,14 @@ function updateGame(dt) {
         } else if (alligatorEntity && alligatorEntity.alive && distXZ(player.pos, alligatorEntity.mesh.position) < 26.0) {
           tgt = alligatorEntity.mesh.position;
           huntType = "alligator";
+        } else if (typeof darkForestMobs !== "undefined" && darkForestMobs.length > 0 && darkForestMobs.some((m) => m.alive && distXZ(player.pos, m.mesh.position) < 22.0)) {
+          let bestM = null, bestD = 22.0;
+          for (const m of darkForestMobs) {
+            if (!m.alive) continue;
+            const d = distXZ(player.pos, m.mesh.position);
+            if (d < bestD) { bestD = d; bestM = m; }
+          }
+          if (bestM) { tgt = bestM.mesh.position; huntType = "dark_mob"; tj._huntMob = bestM; }
         } else if (dogOrelha && dogOrelha.angry && !dogOrelha.ragdoll) {
           tgt = dogOrelha.mesh.position;
           huntType = "orelha";
@@ -1904,6 +2280,8 @@ function updateGame(dt) {
           } else if (huntType === "alligator" && alligatorEntity && alligatorEntity.alive) {
             damageAlligator(24, tj.mesh.position, 2.2);
             spawnFloatingText(alligatorEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0)), "🐆 -24 HP 🐊!", "#f59e0b");
+          } else if (huntType === "dark_mob" && tj._huntMob && tj._huntMob.alive) {
+            damageDarkForestMob(tj._huntMob, 28, tj.mesh.position, 9.0);
           } else if (huntType === "orelha" && dogOrelha && dogOrelha.angry) {
             const odx = dogOrelha.mesh.position.x - tj.mesh.position.x;
             const odz = dogOrelha.mesh.position.z - tj.mesh.position.z;
@@ -2216,13 +2594,10 @@ function updateGame(dt) {
       // Ragdoll após levar chute (com colisão sólida nos obstáculos do Terminal!)
       maluquinhoEntity.ragdollTimer -= dt;
       maluquinhoEntity.vel.y -= 23.0 * dt;
-      maluquinhoEntity.mesh.position.x = THREE.MathUtils.clamp(mx + maluquinhoEntity.vel.x * dt, -36.5, 20.4);
-      maluquinhoEntity.mesh.position.z = THREE.MathUtils.clamp(mz + maluquinhoEntity.vel.z * dt, -25.5, 22.5);
+      // Menino Maluquinho atravessa as paredes do Terminal ao ser lançado!
+      maluquinhoEntity.mesh.position.x = mx + maluquinhoEntity.vel.x * dt;
+      maluquinhoEntity.mesh.position.z = mz + maluquinhoEntity.vel.z * dt;
       maluquinhoEntity.mesh.position.y += maluquinhoEntity.vel.y * dt;
-
-      if (resolveEntityObstacles(maluquinhoEntity.mesh.position, 0.52, terminalObstacles, maluquinhoEntity.vel, 0)) {
-        maluquinhoEntity.angVel.multiplyScalar(-0.65);
-      }
 
       const mRx = maluquinhoEntity.bodyGroup ? maluquinhoEntity.bodyGroup.rotation.x : 0;
       const mRz = maluquinhoEntity.bodyGroup ? maluquinhoEntity.bodyGroup.rotation.z : 0;
@@ -2355,7 +2730,389 @@ function updateGame(dt) {
     if (maluquinhoBubble) maluquinhoBubble.classList.add("hidden");
   }
 
-  // Cooldown e botão HUD da habilidade PDF Ultimate (Tecla U)
+  // Cooldown/animação do Esmagão do Macho (3ª pessoa: inclina p/ frente tipo HULK socando o chão!)
+  if (state.machoSlamCd > 0) state.machoSlamCd = Math.max(0, state.machoSlamCd - dt);
+  if (state.machoSlamTimer > 0) {
+    state.machoSlamTimer = Math.max(0, state.machoSlamTimer - dt);
+    if (typeof playerMachoModel !== "undefined" && playerMachoModel && playerMachoModel.userData && state.activeTitle === "Macho") {
+      const mRig = playerMachoModel.userData;
+      const prog = 1.0 - (state.machoSlamTimer / 0.68); // 0 -> 1
+      let bodyPitch = 0;
+      let bodyDrop = 0;
+      let armX = 0;
+      let armZ = 0;
+      if (prog < 0.34) {
+        // Fase 1: prepara erguendo os braços lá no alto e jogando o tronco ligeiramente para trás
+        const k = prog / 0.34;
+        bodyPitch = -0.22 * k;
+        bodyDrop = 0.10 * k;
+        armX = -2.85 * k;
+        armZ = 0.25 * k;
+      } else if (prog < 0.70) {
+        // Fase 2: ESMAGÃO TIPO HULK — inclina fortemente para frente e crava os dois punhos no chão!
+        const k = Math.min(1, (prog - 0.34) / 0.16);
+        bodyPitch = THREE.MathUtils.lerp(-0.22, 0.64, k);
+        bodyDrop = THREE.MathUtils.lerp(0.10, -0.26, k);
+        armX = THREE.MathUtils.lerp(-2.85, -0.95, k);
+        armZ = THREE.MathUtils.lerp(0.25, -0.18, k);
+      } else {
+        // Fase 3: recuperação suave para postura normal
+        const k = (prog - 0.70) / 0.30;
+        bodyPitch = THREE.MathUtils.lerp(0.64, 0, k);
+        bodyDrop = THREE.MathUtils.lerp(-0.26, 0, k);
+        armX = THREE.MathUtils.lerp(-0.95, 0, k);
+        armZ = THREE.MathUtils.lerp(-0.18, 0, k);
+      }
+      playerMachoModel.rotation.x = bodyPitch;
+      playerMachoModel.position.y = bodyDrop;
+      if (mRig.leftArm) {
+        mRig.leftArm.rotation.x = armX;
+        mRig.leftArm.rotation.z = -armZ;
+      }
+      if (mRig.rightArm) {
+        mRig.rightArm.rotation.x = armX;
+        mRig.rightArm.rotation.z = armZ;
+      }
+    }
+  } else if (typeof playerMachoModel !== "undefined" && playerMachoModel) {
+    playerMachoModel.rotation.x = THREE.MathUtils.lerp(playerMachoModel.rotation.x, 0, Math.min(1, 14 * dt));
+    playerMachoModel.position.y = THREE.MathUtils.lerp(playerMachoModel.position.y, 0, Math.min(1, 14 * dt));
+  }
+
+  // Cooldown e animação da Bundada Aérea do Homem Guloso!
+  if (state.gulosoSlamCd > 0) state.gulosoSlamCd = Math.max(0, state.gulosoSlamCd - dt);
+  if (state.gulosoSlamTimer > 0) {
+    state.gulosoSlamTimer = Math.max(0, state.gulosoSlamTimer - dt);
+    const totalT = 1.28;
+    const prog = 1.0 - (state.gulosoSlamTimer / totalT); // 0 -> 1
+    const gModel = typeof playerGulosoModel !== "undefined" ? playerGulosoModel : null;
+    if (prog < 0.48) {
+      // Fase 1: Pulo alto em arco (até +5.8m) já abrindo as pernas para frente na pose de sentar!
+      const u = prog / 0.48;
+      player.jumpOffset = Math.sin(u * Math.PI * 0.5) * 5.8;
+      player.vy = 0;
+      if (gModel) {
+        gModel.position.y = 0;
+        gModel.rotation.x = -0.22 * u;
+        gModel.scale.set(1.10, 1.10 * (1 + u * 0.08), 1.10);
+        const gd = gModel.userData || {};
+        if (gd.leftLeg) gd.leftLeg.rotation.x = -1.55 * u;
+        if (gd.rightLeg) gd.rightLeg.rotation.x = -1.55 * u;
+        if (gd.leftArm) { gd.leftArm.rotation.x = -2.35 * u; gd.leftArm.rotation.z = -0.45 * u; }
+        if (gd.rightArm) { gd.rightArm.rotation.x = -2.35 * u; gd.rightArm.rotation.z = 0.45 * u; }
+      }
+    } else if (prog < 0.72) {
+      // Fase 2: Queda meteórica SENTADO DE BUNDA no chão!
+      const u = (prog - 0.48) / 0.24;
+      player.jumpOffset = (1.0 - u * u) * 5.8;
+      player.vy = 0;
+      if (gModel) {
+        gModel.position.y = -0.42 * u;
+        gModel.rotation.x = -0.26;
+        gModel.scale.set(1.10 * (1 + u * 0.16), 1.10 * (1 - u * 0.14), 1.10 * (1 + u * 0.16));
+        const gd = gModel.userData || {};
+        if (gd.leftLeg) gd.leftLeg.rotation.x = -1.62;
+        if (gd.rightLeg) gd.rightLeg.rotation.x = -1.62;
+        if (gd.leftArm) { gd.leftArm.rotation.x = -2.45; gd.leftArm.rotation.z = -0.52; }
+        if (gd.rightArm) { gd.rightArm.rotation.x = -2.45; gd.rightArm.rotation.z = 0.52; }
+      }
+    } else {
+      // Fase 3: Aterrissagem sentada de bunda no chão + squash & stretch + levantar suave!
+      player.jumpOffset = 0;
+      player.vy = 0;
+      if (!state.gulosoSlamHitDone) {
+        state.gulosoSlamHitDone = true;
+        if (typeof resolveGulosoButtSlamImpact === "function") resolveGulosoButtSlamImpact();
+      }
+      const u = (prog - 0.72) / 0.28;
+      const sitHold = u < 0.45 ? 1.0 : Math.max(0, 1.0 - (u - 0.45) / 0.55);
+      if (gModel) {
+        gModel.position.y = -0.52 * sitHold;
+        gModel.rotation.x = -0.24 * sitHold;
+        gModel.scale.set(1.10 * (1 + sitHold * 0.28), 1.10 * (1 - sitHold * 0.26), 1.10 * (1 + sitHold * 0.28));
+        const gd = gModel.userData || {};
+        if (gd.leftLeg) gd.leftLeg.rotation.x = -1.62 * sitHold;
+        if (gd.rightLeg) gd.rightLeg.rotation.x = -1.62 * sitHold;
+        if (gd.leftArm) { gd.leftArm.rotation.x = -1.2 * sitHold; gd.leftArm.rotation.z = -0.45 * sitHold; }
+        if (gd.rightArm) { gd.rightArm.rotation.x = -1.2 * sitHold; gd.rightArm.rotation.z = 0.45 * sitHold; }
+      }
+    }
+    if (state.gulosoSlamTimer === 0 && gModel) {
+      gModel.position.y = 0;
+      gModel.rotation.x = 0;
+      gModel.scale.setScalar(1.10);
+    }
+  } else if (typeof playerGulosoModel !== "undefined" && playerGulosoModel) {
+    playerGulosoModel.rotation.x = THREE.MathUtils.lerp(playerGulosoModel.rotation.x, 0, Math.min(1, 14 * dt));
+    playerGulosoModel.position.y = THREE.MathUtils.lerp(playerGulosoModel.position.y, 0, Math.min(1, 14 * dt));
+    playerGulosoModel.scale.lerp(new THREE.Vector3(1.10, 1.10, 1.10), Math.min(1, 12 * dt));
+  }
+
+  // Transformação: Super Machista Opressor — CADA FORMA TEM AURA DIFERENTE!
+  const AURA_THEMES = {
+    "Estudante ETEC": {
+      outer: 0xfacc15, mid: 0xf59e0b, inner: 0xfffbeb, ring1: 0xfacc15, ring2: 0xfef08a, bolt: 0xe0f2fe,
+      light: 0xfacc15, glow: "inset 0 0 85px rgba(250,204,21,0.44),inset 0 0 28px rgba(245,158,11,0.36)",
+      btnShadow: "0 0 16px rgba(250, 204, 21, 0.85)", btnBorder: "#facc15", scale: 1.05,
+      tagBg: "rgba(24,14,4,0.88)", tagBorder: "#facc15", tagFg: "#fef08a", tagText: "⚡ SUPER MACHISTA OPRESSOR ⚡",
+    },
+    "Macho": {
+      outer: 0x22c55e, mid: 0x4ade80, inner: 0xdcfce7, ring1: 0x22c55e, ring2: 0x86efac, bolt: 0xecfccb,
+      light: 0x22c55e, glow: "inset 0 0 95px rgba(34,197,94,0.48),inset 0 0 32px rgba(74,222,128,0.40)",
+      btnShadow: "0 0 18px rgba(34, 197, 94, 0.92)", btnBorder: "#22c55e", scale: 1.35,
+      tagBg: "rgba(4,24,12,0.90)", tagBorder: "#22c55e", tagFg: "#bbf7d0", tagText: "💚⚡ SUPER MACHISTA OPRESSOR ⚡💚",
+    },
+    "PAC": {
+      outer: 0x0ea5e9, mid: 0x38bdf8, inner: 0xe0f2fe, ring1: 0x0ea5e9, ring2: 0x7dd3fc, bolt: 0xffffff,
+      light: 0x38bdf8, glow: "inset 0 0 88px rgba(14,165,233,0.46),inset 0 0 30px rgba(56,189,248,0.38)",
+      btnShadow: "0 0 16px rgba(56, 189, 248, 0.90)", btnBorder: "#38bdf8", scale: 1.02,
+      tagBg: "rgba(4,16,28,0.90)", tagBorder: "#38bdf8", tagFg: "#bae6fd", tagText: "💎⚡ SUPER MACHISTA OPRESSOR ⚡💎",
+    },
+    "Homem Guloso": {
+      outer: 0xa855f7, mid: 0xd946ef, inner: 0xfae8ff, ring1: 0xc026d3, ring2: 0xf0abfc, bolt: 0xf5d0fe,
+      light: 0xd946ef, glow: "inset 0 0 92px rgba(168,85,247,0.48),inset 0 0 30px rgba(217,70,239,0.40)",
+      btnShadow: "0 0 18px rgba(217, 70, 239, 0.90)", btnBorder: "#d946ef", scale: 1.22,
+      tagBg: "rgba(22,6,32,0.90)", tagBorder: "#d946ef", tagFg: "#f5d0fe", tagText: "🟣⚡ SUPER MACHISTA OPRESSOR ⚡🟣",
+    },
+    "Airfryer": {
+      outer: 0xf97316, mid: 0xef4444, inner: 0xfef08a, ring1: 0xf97316, ring2: 0xfdba74, bolt: 0xfef08a,
+      light: 0xf97316, glow: "inset 0 0 92px rgba(249,115,22,0.50),inset 0 0 32px rgba(239,68,68,0.40)",
+      btnShadow: "0 0 18px rgba(249, 115, 22, 0.92)", btnBorder: "#f97316", scale: 0.92,
+      tagBg: "rgba(32,10,4,0.90)", tagBorder: "#f97316", tagFg: "#fed7aa", tagText: "🔥🍟 SUPER AIRFRYER 200°C 🍟🔥",
+    },
+  };
+  const activeAuraKey = AURA_THEMES[state.activeTitle] ? state.activeTitle : "Estudante ETEC";
+  const auraTheme = AURA_THEMES[activeAuraKey];
+  const isBrolyActive = state.activeTitle === "Macho";
+
+  if (state.superMachistaTimer > 0) {
+    state.superMachistaTimer = Math.max(0, state.superMachistaTimer - dt);
+    if (state.playerHp > 0 && state.playerHp < state.maxHp) {
+      state.playerHp = Math.min(state.maxHp, state.playerHp + 2.4 * dt);
+    }
+    // SUPER AIRFRYER: solta batatas explosivas equilibradas em volta a cada 1.35s!
+    if (state.activeTitle === "Airfryer" && state.mode === "playing" && !state.isSleeping) {
+      if (typeof window._airfryerFryCd !== "number") window._airfryerFryCd = 0.5;
+      window._airfryerFryCd -= dt;
+      if (window._airfryerFryCd <= 0) {
+        window._airfryerFryCd = 1.50;
+        if (!window._airfryerBombs) window._airfryerBombs = [];
+        const baseA = state.animTime * 2.1;
+        for (let k = 0; k < 3; k++) {
+          const ang = baseA + (k / 3) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+          const fg = new THREE.Group();
+          const fMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xea580c, emissiveIntensity: 0.75, roughness: 0.45 });
+          const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.16), fMat);
+          const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 0.14), fMat);
+          p2.position.set(0.08, 0.04, 0.05); p2.rotation.z = -0.35;
+          const p3 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.14), fMat);
+          p3.position.set(-0.08, -0.02, -0.04); p3.rotation.z = 0.32;
+          fg.add(p1, p2, p3);
+          fg.position.set(player.pos.x, player.pos.y + 1.35, player.pos.z);
+          scene.add(fg);
+          const hSpd = 7.2 + Math.random() * 4.4;
+          window._airfryerBombs.push({
+            mesh: fg,
+            vel: new THREE.Vector3(Math.cos(ang) * hSpd, 8.2 + Math.random() * 2.2, Math.sin(ang) * hSpd),
+            life: 2.5,
+            location: state.location,
+            dmg: 48,
+          });
+        }
+        spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0xf97316, 10);
+      }
+    }
+    if (state.superMachistaTimer === 0) {
+      spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.4, 0)), "⚡ Modo Super Machista encerrou", auraTheme.tagFg);
+    }
+  }
+
+  // Atualiza batatas explosivas da Super Airfryer!
+  if (window._airfryerBombs && window._airfryerBombs.length > 0) {
+    for (let fi = window._airfryerBombs.length - 1; fi >= 0; fi--) {
+      const fb = window._airfryerBombs[fi];
+      fb.life -= dt;
+      fb.vel.y -= 20.0 * dt;
+      fb.mesh.position.addScaledVector(fb.vel, dt);
+      fb.mesh.rotation.x += dt * 9.0;
+      fb.mesh.rotation.z += dt * 7.5;
+      const fFloor = getFloorYAt(fb.mesh.position.x, fb.mesh.position.z, fb.mesh.position.y);
+      let boom = fb.life <= 0 || fb.location !== state.location || fb.mesh.position.y <= fFloor + 0.14;
+      if (boom && fb.location === state.location) {
+        const bp = fb.mesh.position.clone();
+        bp.y = Math.max(bp.y, fFloor + 0.15);
+        const blastR = 6.4;
+        const dmg = fb.dmg;
+        spawnShockwaveRing(bp, 0xf97316, blastR, 0.42);
+        spawnParticles(bp, 0xfacc15, 14);
+        spawnParticles(bp, 0xef4444, 12);
+        sfx.play("hit");
+        if (state.location === "yard") {
+          if (dogOrelha && distXZ(bp, dogOrelha.mesh.position) <= blastR) {
+            const odx = dogOrelha.mesh.position.x - bp.x;
+            const odz = dogOrelha.mesh.position.z - bp.z;
+            const od = Math.hypot(odx, odz) || 1;
+            dogOrelha.vel.set((odx / od) * 34.0, 15.5, (odz / od) * 34.0);
+            dogOrelha.angVel.set(16, 14, -14);
+            dogOrelha.ragdoll = true;
+            dogOrelha.ragdollTimer = 3.4;
+            sfx.play("bark");
+          }
+          if (typeof wildWestJaguars !== "undefined" && Array.isArray(wildWestJaguars)) {
+            wildWestJaguars.forEach((wj) => {
+              if (wj && wj.alive && !wj.invading && distXZ(bp, wj.mesh.position) <= blastR) {
+                damageWildWestJaguar(wj, dmg);
+              }
+            });
+          }
+          if (typeof darkForestMobs !== "undefined" && Array.isArray(darkForestMobs)) {
+            darkForestMobs.forEach((mob) => {
+              if (mob && mob.alive && distXZ(bp, mob.mesh.position) <= blastR) {
+                damageDarkForestMob(mob, Math.round(dmg * 0.45), bp, 8.0);
+              }
+            });
+          }
+          if (state.jaguar.active && jaguarEntity && distXZ(bp, jaguarEntity.mesh.position) <= blastR) {
+            damageJaguar(dmg, bp, 7.0);
+            if (state.jaguar.hp <= 0) defeatJaguar("player");
+          }
+          if (alligatorEntity && alligatorEntity.alive && distXZ(bp, alligatorEntity.mesh.position) <= blastR) {
+            damageAlligator(dmg, bp, 7.0);
+          }
+        } else if (state.location === "etec") {
+          if (pdfFightEntity && pdfFightEntity.active && distXZ(bp, pdfFightEntity.mesh.position) <= blastR) {
+            damagePdfFight(dmg, pdfFightEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0)));
+          }
+          if (filipeEntity && distXZ(bp, filipeEntity.mesh.position) <= blastR) {
+            if (filipeEntity.bossMode) damageFilipeBoss(dmg, filipeEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)), false);
+            else if (!filipeEntity.ragdoll) kickFilipe(2.1);
+          }
+          if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.bossMode && distXZ(bp, gordaoEntity.mesh.position) <= blastR + 0.8) {
+            damageGordaoBoss(dmg, gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), false);
+          }
+        } else if (state.location === "terminal") {
+          if (state.maluquinho.active && maluquinhoEntity && distXZ(bp, maluquinhoEntity.mesh.position) <= blastR) {
+            kickMaluquinho(2.1, true);
+          }
+        }
+      }
+      if (boom) {
+        scene.remove(fb.mesh);
+        window._airfryerBombs.splice(fi, 1);
+      }
+    }
+  }
+
+  if (!window._ssjWorldLight && typeof scene !== "undefined" && scene) {
+    window._ssjWorldLight = new THREE.PointLight(0xfacc15, 0, 22);
+    scene.add(window._ssjWorldLight);
+  }
+  if (window._ssjWorldLight) {
+    const activeSSJLight = (state.superMachistaTimer || 0) > 0;
+    window._ssjWorldLight.color.setHex(auraTheme.light);
+    window._ssjWorldLight.position.set(player.pos.x, player.pos.y + 2.0, player.pos.z);
+    window._ssjWorldLight.intensity = activeSSJLight ? (2.6 + Math.sin(state.animTime * 16) * 0.55) : 0;
+  }
+  if (!window._ssjScreenGlow && typeof document !== "undefined" && document.body) {
+    const gDiv = document.createElement("div");
+    gDiv.id = "ssjScreenGlow";
+    gDiv.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:12;transition:opacity 0.25s ease;opacity:0;";
+    document.body.appendChild(gDiv);
+    window._ssjScreenGlow = gDiv;
+  }
+  if (window._ssjScreenGlow) {
+    window._ssjScreenGlow.style.boxShadow = auraTheme.glow;
+    window._ssjScreenGlow.style.opacity = (state.superMachistaTimer || 0) > 0 && state.mode === "playing" ? "1" : "0";
+  }
+  if (typeof playerMesh !== "undefined" && playerMesh && playerMesh.userData && playerMesh.userData.superMachistaGroup) {
+    const smg = playerMesh.userData.superMachistaGroup;
+    const activeSSJ = (state.superMachistaTimer || 0) > 0;
+    smg.visible = activeSSJ;
+    if (activeSSJ && smg.userData) {
+      const sd = smg.userData;
+      const t = state.animTime;
+      if (sd.lastThemeKey !== activeAuraKey && sd.mats) {
+        sd.lastThemeKey = activeAuraKey;
+        sd.mats.auraOuterMat.color.setHex(auraTheme.outer);
+        sd.mats.auraMidMat.color.setHex(auraTheme.mid);
+        sd.mats.auraInnerMat.color.setHex(auraTheme.inner);
+        sd.mats.ringMat1.color.setHex(auraTheme.ring1);
+        sd.mats.ringMat2.color.setHex(auraTheme.ring2);
+        sd.mats.boltMat.color.setHex(auraTheme.bolt);
+        if (sd.ssjTagCanvas && sd.ssjTagTex) {
+          const sctx = sd.ssjTagCanvas.getContext("2d");
+          sctx.clearRect(0, 0, 420, 56);
+          sctx.fillStyle = auraTheme.tagBg;
+          sctx.fillRect(6, 6, 408, 44);
+          sctx.strokeStyle = auraTheme.tagBorder;
+          sctx.lineWidth = 4;
+          sctx.strokeRect(6, 6, 408, 44);
+          sctx.fillStyle = auraTheme.tagFg;
+          sctx.font = "900 20px sans-serif";
+          sctx.textAlign = "center";
+          sctx.fillText(auraTheme.tagText, 210, 35);
+          sd.ssjTagTex.needsUpdate = true;
+        }
+      }
+      if (sd.flameTexOuter) sd.flameTexOuter.offset.y -= dt * 2.4;
+      if (sd.flameTexMid) sd.flameTexMid.offset.y -= dt * 3.3;
+      if (sd.flameTexInner) sd.flameTexInner.offset.y -= dt * 4.2;
+      smg.scale.set(auraTheme.scale, auraTheme.scale, auraTheme.scale);
+      if (sd.auraOuter) {
+        sd.auraOuter.rotation.y += dt * 5.4;
+        const sc = 0.94 + Math.sin(t * 20) * 0.12;
+        sd.auraOuter.scale.set(sc, 0.96 + Math.cos(t * 16) * 0.10, sc);
+      }
+      if (sd.auraMid) sd.auraMid.rotation.y -= dt * 4.2;
+      if (sd.auraInner) {
+        sd.auraInner.rotation.y -= dt * 7.2;
+        const sc2 = 0.92 + Math.cos(t * 24) * 0.14;
+        sd.auraInner.scale.set(sc2, 1.02 + Math.sin(t * 18) * 0.12, sc2);
+      }
+      if (sd.flameBlades) {
+        sd.flameBlades.forEach((fb) => {
+          const a = fb.baseAng + t * 3.8;
+          fb.mesh.position.x = Math.cos(a) * 0.92;
+          fb.mesh.position.z = Math.sin(a) * 0.92;
+          fb.mesh.position.y = 1.22 + Math.sin(t * 16 + fb.idx) * 0.25;
+          fb.mesh.scale.y = 0.85 + Math.abs(Math.sin(t * 14 + fb.idx)) * 0.45;
+        });
+      }
+      if (sd.groundRing) {
+        sd.groundRing.rotation.z += dt * 4.2;
+        const rs = 0.95 + Math.sin(t * 14) * 0.14;
+        sd.groundRing.scale.set(rs, rs, 1);
+      }
+      if (sd.groundRing2) sd.groundRing2.rotation.z -= dt * 3.0;
+      if (sd.lightningBolts) {
+        sd.lightningBolts.forEach((b) => {
+          const ang = b.baseAng + t * 6.0;
+          b.group.position.x = Math.cos(ang) * (0.95 + Math.sin(t * 18 + b.idx) * 0.18);
+          b.group.position.z = Math.sin(ang) * (0.95 + Math.cos(t * 18 + b.idx) * 0.18);
+          b.group.position.y = 0.75 + ((t * 3.8 + b.idx * 0.38) % 2.25);
+          b.group.visible = Math.sin(t * 32 + b.idx * 2.1) > -0.15;
+        });
+      }
+      if (sd.floatPebbles) {
+        sd.floatPebbles.forEach((p) => {
+          const pa = p.ang + t * 2.8;
+          p.mesh.position.x = Math.cos(pa) * 1.32;
+          p.mesh.position.z = Math.sin(pa) * 1.32;
+          p.mesh.position.y = 0.28 + Math.sin(t * 6.0 + p.idx * 1.2) * 0.26;
+          p.mesh.rotation.x += dt * 2.8;
+          p.mesh.rotation.y += dt * 3.4;
+        });
+      }
+      if (sd.ssjTagSprite) sd.ssjTagSprite.visible = false;
+      if (Math.random() < dt * 16) {
+        spawnParticles(
+          player.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.3, 0.3 + Math.random() * 1.9, (Math.random() - 0.5) * 1.3)),
+          auraTheme.outer,
+          1
+        );
+      }
+    }
+  }
   if (state.pdfUltimateCd > 0) {
     state.pdfUltimateCd = Math.max(0, state.pdfUltimateCd - dt);
   }
@@ -2363,10 +3120,18 @@ function updateGame(dt) {
     const showPdfBtn = !!state.hasPdfUltimate && state.mode === "playing";
     pdfUltimateBtn.classList.toggle("hidden", !showPdfBtn);
     if (showPdfBtn && typeof pdfUltimateLabel !== "undefined" && pdfUltimateLabel) {
-      pdfUltimateLabel.textContent =
-        state.pdfUltimateCd > 0
-          ? `💥 PDF Ultimate (${Math.ceil(state.pdfUltimateCd)}s)`
-          : "💥 PDF Ultimate";
+      if ((state.superMachistaTimer || 0) > 0) {
+        pdfUltimateLabel.textContent = `⚡ SUPER MACHISTA (${Math.ceil(state.superMachistaTimer)}s)`;
+        pdfUltimateBtn.style.boxShadow = auraTheme.btnShadow;
+        pdfUltimateBtn.style.borderColor = auraTheme.btnBorder;
+      } else {
+        pdfUltimateLabel.textContent =
+          state.pdfUltimateCd > 0
+            ? `⚡ Super Machista (${Math.ceil(state.pdfUltimateCd)}s)`
+            : "⚡ Super Machista (PDF Ult)";
+        pdfUltimateBtn.style.boxShadow = "";
+        pdfUltimateBtn.style.borderColor = "";
+      }
       pdfUltimateBtn.disabled = state.pdfUltimateCd > 0;
     }
   }
@@ -2732,6 +3497,83 @@ function updateAmbient(dt) {
       etecAutoRoofGroup.visible = !insideAuto;
     }
     // NPC Filipe no Parquinho: fica mais vermelho e bravo a cada chute e no chute 50 vira BOSS VOADOR DE 500 HP!
+    // Atualiza garrafas de Cachaça 51 jogadas pelo PDF durante o x1
+    if (window._pdf51Bottles && window._pdf51Bottles.length > 0) {
+      for (let bi = window._pdf51Bottles.length - 1; bi >= 0; bi--) {
+        const bt = window._pdf51Bottles[bi];
+        bt.life -= dt;
+        bt.vel.y -= 18.0 * dt;
+        bt.mesh.position.addScaledVector(bt.vel, dt);
+        bt.mesh.rotation.x += dt * 11.0;
+        bt.mesh.rotation.z += dt * 6.5;
+        const floorY = getFloorYAt(bt.mesh.position.x, bt.mesh.position.z, bt.mesh.position.y);
+        let remove = bt.life <= 0 || state.location !== "etec" || bt.mesh.position.y <= floorY + 0.12;
+        if (!remove && state.mode === "playing" && !state.isSleeping) {
+          const hd = distXZ(bt.mesh.position, player.pos);
+          if (hd < 0.95 && Math.abs(bt.mesh.position.y - (player.pos.y + 1.05)) < 1.25) {
+            remove = true;
+            const isSSJ = (state.superMachistaTimer || 0) > 0;
+            const dmg = isSSJ ? Math.max(4, Math.round(bt.dmg * 0.35)) : bt.dmg;
+            state.playerHp = Math.max(0, state.playerHp - dmg);
+            state.insanity = THREE.MathUtils.clamp(state.insanity + (isSSJ ? 2 : 8), 0, 100);
+            if (typeof triggerDamageFeedback === "function") triggerDamageFeedback(0.45);
+            sfx.play("hit");
+            spawnParticles(bt.mesh.position.clone(), 0x22c55e, 16);
+            spawnParticles(bt.mesh.position.clone(), 0xfef08a, 10);
+            spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), `🍾 TOMOU UMA 51! -${dmg} HP`, "#4ade80");
+            updateHUD();
+            if (state.playerHp <= 0) {
+              etecGroup.remove(bt.mesh);
+              window._pdf51Bottles.splice(bi, 1);
+              if (typeof endPdfFight === "function") endPdfFight();
+              triggerPlayerDeath("pdf");
+              return;
+            }
+          }
+        }
+        if (remove) {
+          if (state.location === "etec") {
+            spawnParticles(bt.mesh.position.clone(), 0x22c55e, 10);
+          }
+          etecGroup.remove(bt.mesh);
+          window._pdf51Bottles.splice(bi, 1);
+        }
+      }
+    }
+
+    // Animação do Murilo tocando guitarra e cantando atrás da ETEC!
+    if (typeof muriloEntity !== "undefined" && muriloEntity) {
+      const m = muriloEntity;
+      if (m.tag) m.tag.visible = false;
+      if (m.rArm) {
+        m.rArm.rotation.x = Math.sin(state.animTime * 11.5) * 0.24;
+      }
+      if (m.headGroup) {
+        m.headGroup.rotation.x = Math.sin(state.animTime * 4.8) * 0.10;
+        m.headGroup.rotation.y = Math.sin(state.animTime * 2.1) * 0.14;
+      }
+      if (m.mouth) {
+        m.mouth.scale.y = 0.65 + Math.abs(Math.sin(state.animTime * 9.5)) * 0.75;
+      }
+      m.singCd = Math.max(0, (m.singCd || 0) - dt);
+      if (m.singCd <= 0 && distXZ(player.pos, m.pos) < 16.0 && state.mode === "playing") {
+        m.singCd = 4.6 + Math.random() * 2.8;
+        const singLines = [
+          "🎸 Testando esse riff novo pro Vybe... 🎶",
+          "🎤 Compondo letra nova nos fundos da escola... 🎸",
+          "🎶 Som autoral no talo, porra!! 🎸🔥",
+          "🎤 Esse refrão ficou brabo demais, caralho! 🎶",
+          "🎸 Solo novo inspirado em Queen & Foo Fighters! 🎶",
+          "🎤 Gravando demo nova pro Vybe do Filipe! 🎸",
+        ];
+        spawnFloatingText(
+          m.pos.clone().add(new THREE.Vector3(0, 2.75, 0)),
+          singLines[Math.floor(Math.random() * singLines.length)],
+          "#fda4af"
+        );
+      }
+    }
+
     if (filipeEntity) {
       const f = filipeEntity;
       const fPos = f.mesh.position;
@@ -2996,12 +3838,24 @@ function updateAmbient(dt) {
       } else if (f.ragdoll) {
         f.ragdollTimer -= dt;
         f.vel.y -= 23.0 * dt;
-        fPos.x = THREE.MathUtils.clamp(fPos.x + f.vel.x * dt, -45.5, 93.2);
-        fPos.z = THREE.MathUtils.clamp(fPos.z + f.vel.z * dt, -27.2, 75.5);
+        // Filipe atravessa as paredes de Botujuru ao voar longe!
+        fPos.x += f.vel.x * dt;
+        fPos.z += f.vel.z * dt;
         fPos.y += f.vel.y * dt;
 
-        if (resolveEntityObstacles(fPos, 0.36, etecObstacles, f.vel, fPos.y)) {
-          f.angVel.multiplyScalar(-0.65);
+        // Se o Filipe voar longe demais, ele fica PUTASSO NA HORA!
+        const filFlyDist = f.home ? distXZ(fPos, f.home) : distXZ(fPos, player.pos);
+        if (!f.bossMode && (filFlyDist > 26.0 || distXZ(fPos, player.pos) > 28.0)) {
+          f.kickCount = 50;
+          f.ragdoll = false;
+          f.vel.set(0, 0, 0);
+          fPos.set(
+            THREE.MathUtils.clamp(player.pos.x + 7.5, -36, 80),
+            6.5,
+            THREE.MathUtils.clamp(player.pos.z + 7.5, -22, 65)
+          );
+          if (typeof activateFilipeBoss === "function") activateFilipeBoss();
+          showDayBanner("🔥😡 FILIPE VOOU LONGE DEMAIS E FICOU PUTASSO NA HORA!!");
         }
 
         const fRx = f.bodyGroup ? f.bodyGroup.rotation.x : 0;
@@ -3530,6 +4384,32 @@ function updateAmbient(dt) {
         while (pdiff > Math.PI) pdiff -= Math.PI * 2;
         while (pdiff < -Math.PI) pdiff += Math.PI * 2;
         p.mesh.rotation.y += pdiff * Math.min(1, 12 * dt);
+
+        // PDF arremessa garrafas de Cachaça 51 durante o x1!
+        if (typeof p.bottle51Cd !== "number") p.bottle51Cd = 2.4;
+        p.bottle51Cd = Math.max(0, p.bottle51Cd - dt);
+        if (p.bottle51Cd <= 0 && distP > 3.0 && distP < 22.0 && state.mode === "playing" && !state.isSleeping) {
+          p.bottle51Cd = Math.max(1.8, 3.5 - p.round * 0.28);
+          if (!window._pdf51Bottles) window._pdf51Bottles = [];
+          const bg = typeof window.createCachaca51BottleMesh === "function"
+            ? window.createCachaca51BottleMesh(1.25)
+            : new THREE.Group();
+          const startPos = pPos.clone().add(new THREE.Vector3(0, 1.55, 0));
+          bg.position.copy(startPos);
+          etecGroup.add(bg);
+          const flightT = THREE.MathUtils.clamp(distP / 14.5, 0.45, 1.35);
+          const vx = (player.pos.x - startPos.x) / flightT;
+          const vz = (player.pos.z - startPos.z) / flightT;
+          const vy = ((player.pos.y + 1.1 - startPos.y) + 0.5 * 18.0 * flightT * flightT) / flightT;
+          window._pdf51Bottles.push({
+            mesh: bg,
+            vel: new THREE.Vector3(vx, vy, vz),
+            life: 3.0,
+            dmg: 15 + p.round * 3,
+          });
+          if (p.rArm) p.rArm.rotation.x = -2.0;
+          spawnFloatingText(pPos.clone().add(new THREE.Vector3(0, 2.35, 0)), "🍾 TOMA UMA 51!!", "#4ade80");
+        }
 
         const moveSpd = tier.speed * spdMult;
         if (distP > 1.75) {
@@ -4433,6 +5313,9 @@ function updateAmbient(dt) {
         continue;
       }
 
+      if (pel.trailColor && Math.random() < 0.7) {
+        spawnParticles(pel.mesh.position.clone(), pel.trailColor, 1);
+      }
       // Sub-stepping (2 passos) para projétil rápido nunca atravessar alvos/paredes finas!
       let hit = false;
       const subDt = dt * 0.5;
@@ -4561,6 +5444,35 @@ function updateAmbient(dt) {
           }
           spawnParticles(pp.clone(), 0xfacc15, 8);
           break;
+        }
+
+        // 4.72) Acertou Onças Selvagens da Mata Oeste!
+        if (state.location === "yard" && typeof wildWestJaguars !== "undefined" && wildWestJaguars.length > 0) {
+          for (let wi = 0; wi < wildWestJaguars.length; wi++) {
+            const wj = wildWestJaguars[wi];
+            if (wj && wj.alive && !wj.invading && distXZ(pp, wj.mesh.position) < 1.35 && Math.abs(pp.y - (wj.mesh.position.y + 0.9)) < 1.3) {
+              hit = true;
+              if (typeof damageWildWestJaguar === "function") damageWildWestJaguar(wj, pel.damage || 20);
+              break;
+            }
+          }
+          if (hit) break;
+        }
+
+        // 4.75) Acertou Demônios da Floresta de Sata e Nás (Cleides & Abelhas Rainhas)!
+        if (state.location === "yard" && typeof darkForestMobs !== "undefined" && darkForestMobs.length > 0) {
+          for (let mi = 0; mi < darkForestMobs.length; mi++) {
+            const mob = darkForestMobs[mi];
+            const yOff = mob.kind === "abelha_rainha" ? 0.15 : 1.65;
+            if (mob && mob.alive && distXZ(pp, mob.mesh.position) < 1.55 && Math.abs(pp.y - (mob.mesh.position.y + yOff)) < 1.85) {
+              hit = true;
+              if (typeof damageDarkForestMob === "function") {
+                damageDarkForestMob(mob, pel.damage || 32, pp.clone(), 9.0);
+              }
+              break;
+            }
+          }
+          if (hit) break;
         }
 
         // 4.8) Acertou Boi de Corte no pasto (abate para dropar Carne de Boi!)
@@ -4791,7 +5703,7 @@ function updateAmbient(dt) {
                     ? { minX: -39.0, maxX: 42.5, minZ: -27.5, maxZ: 25.0, ceilY: 99 }
                     : state.location === "etec"
                       ? { minX: -48.0, maxX: 95.5, minZ: -29.5, maxZ: 77.5, ceilY: 99 }
-                      : { minX: -67.0, maxX: 77.0, minZ: -37.0, maxZ: 65.0, ceilY: 99 };
+                      : { minX: -148.0, maxX: 83.0, minZ: -37.0, maxZ: 84.0, ceilY: 99 };
 
     for (let i = thrownBombs.length - 1; i >= 0; i--) {
       const bm = thrownBombs[i];
@@ -5387,7 +6299,11 @@ function updateCamera(dt, immediate = false) {
 
   if (state.firstPerson && state.mode !== "start") {
     playerMesh.visible = false;
-    const baseEyeH = (state.activeTitle === "Airfryer" ? 1.25 : 2.25) + (state.ridingHorse ? 0.92 : state.ridingJaguar ? 0.37 : 0);
+    const skinEyeMap = { "Airfryer": 1.12, "PAC": 1.92, "Estudante ETEC": 2.25, "Homem Guloso": 2.68, "Macho": 3.18 };
+    const wantEyeH = (skinEyeMap[state.activeTitle] || 2.25) + (state.ridingHorse ? 0.92 : state.ridingJaguar ? 0.37 : 0);
+    if (typeof window._smoothEyeH !== "number") window._smoothEyeH = wantEyeH;
+    window._smoothEyeH = THREE.MathUtils.lerp(window._smoothEyeH, wantEyeH, Math.min(1, 7.5 * dt));
+    const baseEyeH = window._smoothEyeH;
     const isMovingNow =
       state.mode === "playing" &&
       (keys["KeyW"] || keys["KeyS"] || keys["KeyA"] || keys["KeyD"] ||
@@ -5498,6 +6414,89 @@ function updateCamera(dt, immediate = false) {
         fpToolGroup.rotation.z = 0;
       }
     }
+    if (typeof fpMachoHandsGroup !== "undefined" && fpMachoHandsGroup) {
+      const showBareHands = !state.isCrazy && state.activeTitle !== "Airfryer" && state.mode === "playing" && !fpHeld;
+      fpMachoHandsGroup.visible = showBareHands;
+      if (showBareHands && fpMachoHandsGroup.userData) {
+        const { fpMachoL, fpMachoR, fpPacArm, fpDefaultArm, fpDefaultSleeveMat, mGlowMat } = fpMachoHandsGroup.userData;
+        const isMachoFp = state.activeTitle === "Macho";
+        const isPacFp = state.activeTitle === "PAC";
+        const isGulosoFp = state.activeTitle === "Homem Guloso";
+        const isSSJFp = (state.superMachistaTimer || 0) > 0;
+
+        fpMachoL.visible = isMachoFp;
+        fpMachoR.visible = isMachoFp;
+        if (fpPacArm) fpPacArm.visible = isPacFp;
+        if (fpDefaultArm) fpDefaultArm.visible = !isMachoFp && !isPacFp;
+        if (fpDefaultSleeveMat) {
+          fpDefaultSleeveMat.color.setHex(isGulosoFp ? 0xf8fafc : 0x3f7d58);
+        }
+        if (mGlowMat) {
+          const glowCol = isMachoFp ? 0x4ade80 : isPacFp ? 0x38bdf8 : isGulosoFp ? 0xd946ef : 0xfacc15;
+          mGlowMat.color.setHex(glowCol);
+          mGlowMat.opacity = isSSJFp ? (0.28 + Math.sin(state.animTime * 16) * 0.08) : 0;
+        }
+
+        const bobX = isMovingNow ? Math.cos(state.animTime * 6.5) * 0.024 : Math.sin(state.animTime * 2.0) * 0.007;
+        const bobY = isMovingNow ? Math.abs(Math.sin(state.animTime * 6.5)) * 0.024 : Math.cos(state.animTime * 2.0) * 0.007;
+
+        if (isMachoFp) {
+          if (state.machoSlamTimer > 0) {
+            const prog = 1.0 - (state.machoSlamTimer / 0.68);
+            let dy = 0, dz = 0, rx = 0.18, inward = 0;
+            if (prog < 0.34) {
+              const k = prog / 0.34;
+              dy = 0.42 * k;
+              dz = 0.08 * k;
+              rx = 0.18 + 0.85 * k;
+              inward = 0.06 * k;
+            } else if (prog < 0.72) {
+              const k = Math.min(1, (prog - 0.34) / 0.16);
+              dy = THREE.MathUtils.lerp(0.42, -0.32, k);
+              dz = THREE.MathUtils.lerp(0.08, -0.22, k);
+              rx = THREE.MathUtils.lerp(1.03, -0.78, k);
+              inward = THREE.MathUtils.lerp(0.06, 0.14, k);
+            } else {
+              const k = (prog - 0.72) / 0.28;
+              dy = THREE.MathUtils.lerp(-0.32, 0, k);
+              dz = THREE.MathUtils.lerp(-0.22, 0, k);
+              rx = THREE.MathUtils.lerp(-0.78, 0.18, k);
+              inward = THREE.MathUtils.lerp(0.14, 0, k);
+            }
+            fpMachoL.position.set(-0.44 + inward, -0.36 + dy, -0.58 + dz);
+            fpMachoR.position.set(0.44 - inward, -0.36 + dy, -0.58 + dz);
+            fpMachoL.rotation.set(rx, 0.18, -0.14);
+            fpMachoR.rotation.set(rx, -0.18, 0.14);
+          } else {
+            fpMachoL.position.set(-0.44 + bobX, -0.36 + bobY, -0.58);
+            fpMachoR.position.set(0.44 - bobX, -0.36 + bobY, -0.58);
+            fpMachoL.rotation.set(0.18, 0.18, -0.14);
+            fpMachoR.rotation.set(0.18, -0.18, 0.14);
+          }
+        } else {
+          // Mão do PAC (Minecraft) ou Skin Padrão/Guloso — soco limpo para frente sem cortar o braço!
+          const activeArm = isPacFp ? fpPacArm : fpDefaultArm;
+          if (activeArm) {
+            if (state.swingTimer > 0) {
+              const pPunch = Math.sin(THREE.MathUtils.clamp(state.swingTimer / 0.28, 0, 1) * Math.PI);
+              activeArm.position.set(
+                0.38 - pPunch * 0.16,
+                -0.33 + pPunch * 0.08,
+                -0.50 - pPunch * 0.26
+              );
+              activeArm.rotation.set(
+                0.22 - pPunch * 0.34,
+                -0.22 + pPunch * 0.28,
+                0.10 + pPunch * 0.18
+              );
+            } else {
+              activeArm.position.set(0.38 - bobX, -0.33 + bobY, -0.50);
+              activeArm.rotation.set(0.22, -0.22, 0.10);
+            }
+          }
+        }
+      }
+    }
     if (fpCrazyArmsGroup.visible) {
       const p67 = Math.sin(state.animTime * 9.5);
       fpCrazyArmsGroup.userData.fpLeftHand.position.y = -0.3 + p67 * 0.12;
@@ -5511,11 +6510,16 @@ function updateCamera(dt, immediate = false) {
   playerMesh.visible = true;
   fpCrazyArmsGroup.visible = false;
   fpToolGroup.visible = false;
+  if (typeof fpMachoHandsGroup !== "undefined" && fpMachoHandsGroup) fpMachoHandsGroup.visible = false;
 
+  const skinCamYMap = { "Airfryer": 1.0, "PAC": 1.45, "Estudante ETEC": 1.6, "Homem Guloso": 1.92, "Macho": 2.28 };
+  const wantCamY = skinCamYMap[state.activeTitle] || 1.6;
+  if (typeof window._smoothTpCamY !== "number") window._smoothTpCamY = wantCamY;
+  window._smoothTpCamY = THREE.MathUtils.lerp(window._smoothTpCamY, wantCamY, Math.min(1, 7.5 * dt));
   const target =
     state.mode === "start"
       ? _camTarget.set(-1, 1.5, -1)
-      : _camTarget.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
+      : _camTarget.set(player.pos.x, player.pos.y + window._smoothTpCamY, player.pos.z);
 
   let dist = state.mode === "start" ? 26 : state.camDist;
   const pitch = state.mode === "start" ? 0.36 : state.camPitch;

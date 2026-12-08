@@ -425,6 +425,11 @@ function triggerPlayerDeath(reason) {
     deathTitle.textContent = "NOCAUTEADO PELO PDF!";
     deathMsg.textContent =
       "O PDF te derrubou na mão! Se cure, equipe Escopeta, Bombas Caseiras ou Enxada e desafie ele de novo na Sala 3AI!";
+  } else if (reason === "dark_forest") {
+    deathIcon.textContent = "😈🐝💀";
+    deathTitle.textContent = "DEVORADO NA FLORESTA NEGRA!";
+    deathMsg.textContent =
+      "Os demônios da Floresta de Sata e Nás (Cleides e Abelhas Rainhas) te derrubaram! Leve Escopeta, Bombas Caseiras, Enxada forte ou seus pets domados!";
   } else if (reason === "gordao") {
     deathIcon.textContent = "🌀🍔💀";
     deathTitle.textContent = "ESMAGADO PELO BOSS GORDÃO!";
@@ -492,9 +497,18 @@ function resetDogOrelha() {
   }
 }
 
-function kickOrelha() {
+function getSuperMachistaKnockMult() {
+  const isSSJ = (state.superMachistaTimer || 0) > 0;
+  const isMacho = state.activeTitle === "Macho";
+  if (isSSJ && isMacho) return 3.6;
+  if (isSSJ) return 2.45;
+  if (isMacho) return 1.45;
+  return 1.0;
+}
+
+function kickOrelha(forceMult = 1.0, skipRangeCheck = false) {
   if (state.location !== "yard" || !dogOrelha) return;
-  if (distXZ(player.pos, dogOrelha.mesh.position) > 3.5) {
+  if (!skipRangeCheck && distXZ(player.pos, dogOrelha.mesh.position) > 3.8) {
     showToast("🐕", "ORELHA", "O Orelha está longe demais!");
     return;
   }
@@ -504,9 +518,11 @@ function kickOrelha() {
   const dirX = d > 0.1 ? dx / d : Math.sin(player.facingYaw);
   const dirZ = d > 0.1 ? dz / d : Math.cos(player.facingYaw);
 
-  // Lança o Orelha voando com ragdoll (ele nunca morre!)
-  const power = 14.5 + Math.random() * 3.5;
-  dogOrelha.vel.set(dirX * power, 9.2 + Math.random() * 2.4, dirZ * power);
+  // Lança o Orelha voando MUITO longe no modo Super Machista Opressor (principalmente com o Macho!)
+  const kbMult = getSuperMachistaKnockMult() * forceMult;
+  const power = (14.5 + Math.random() * 3.5) * kbMult;
+  const lift = (9.2 + Math.random() * 2.4) * Math.min(2.2, 0.75 + kbMult * 0.45);
+  dogOrelha.vel.set(dirX * power, lift, dirZ * power);
   dogOrelha.angVel.set(
     (Math.random() > 0.5 ? 1 : -1) * (10 + Math.random() * 7),
     (Math.random() - 0.5) * 14,
@@ -533,10 +549,10 @@ function kickOrelha() {
   // Sem spam de notificação ao chutar — só alerta quando ele realmente fica furioso!
 }
 
-function kickMaluquinho() {
+function kickMaluquinho(forceMult = 1.0, skipRangeCheck = false) {
   if (state.location !== "terminal" || !state.maluquinho.active || !maluquinhoEntity) return false;
   const dist = distXZ(player.pos, maluquinhoEntity.mesh.position);
-  if (dist > 3.6) {
+  if (!skipRangeCheck && dist > 4.0) {
     showToast("🍲", "MENINO MALUQUINHO", "Ele está longe demais para chutar!");
     return false;
   }
@@ -546,8 +562,10 @@ function kickMaluquinho() {
   const dirX = d > 0.1 ? dx / d : Math.sin(player.facingYaw);
   const dirZ = d > 0.1 ? dz / d : Math.cos(player.facingYaw);
 
-  const power = 15.0 + Math.random() * 3.0;
-  maluquinhoEntity.vel.set(dirX * power, 8.2 + Math.random() * 2.0, dirZ * power);
+  const kbMult = getSuperMachistaKnockMult() * forceMult;
+  const power = (15.0 + Math.random() * 3.0) * kbMult;
+  const lift = (8.2 + Math.random() * 2.0) * Math.min(2.2, 0.75 + kbMult * 0.45);
+  maluquinhoEntity.vel.set(dirX * power, lift, dirZ * power);
   maluquinhoEntity.angVel.set(
     (Math.random() > 0.5 ? 1 : -1) * 9.5,
     (Math.random() - 0.5) * 12,
@@ -977,8 +995,9 @@ function kickFilipe(powerMult = 1.0) {
   const dirX = d > 0.1 ? dx / d : Math.sin(player.facingYaw);
   const dirZ = d > 0.1 ? dz / d : Math.cos(player.facingYaw);
 
-  const power = (15.5 + Math.random() * 3.5) * powerMult;
-  f.vel.set(dirX * power, (8.6 + Math.random() * 2.2) * Math.min(1.25, powerMult), dirZ * power);
+  const kbMult = getSuperMachistaKnockMult() * powerMult;
+  const power = (15.5 + Math.random() * 3.5) * kbMult;
+  f.vel.set(dirX * power, (8.6 + Math.random() * 2.2) * Math.min(2.25, 0.75 + kbMult * 0.45), dirZ * power);
   f.angVel.set(
     (Math.random() > 0.5 ? 1 : -1) * 11.0,
     (Math.random() - 0.5) * 14.0,
@@ -1008,24 +1027,42 @@ function kickFilipe(powerMult = 1.0) {
   return true;
 }
 
+function damageWildWestJaguar(wj, dmg) {
+  if (!wj || !wj.alive) return false;
+  wj.hp = Math.max(0, wj.hp - dmg);
+  wj.hitFlash = 0.18;
+  sfx.play("hit");
+  spawnParticles(wj.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xf59e0b, 12);
+  if (wj.hp > 0) {
+    spawnFloatingText(wj.mesh.position.clone().add(new THREE.Vector3(0, 1.9, 0)), `🐆 -${Math.round(dmg)} HP (${Math.round(wj.hp)}/${wj.maxHp})`, "#fde68a");
+    return true;
+  }
+  wj.alive = false;
+  wj.respawnTimer = 65.0;
+  wj.mesh.visible = false;
+  state.money = Math.round((state.money + wj.reward) * 100) / 100;
+  state.totalEarned = Math.round(((state.totalEarned || 0) + wj.reward) * 100) / 100;
+  sfx.play("sell");
+  spawnParticles(wj.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xfacc15, 22);
+  spawnFloatingText(wj.mesh.position.clone().add(new THREE.Vector3(0, 2.1, 0)), `🐆 ONÇA DERROTADA! +${formatBRL(wj.reward)}`, "#4ade80");
+  updateHUD();
+  saveGame();
+  return true;
+}
+
 function spawnJaguar() {
   if (!jaguarEntity || state.jaguar.active || state.jaguarDefeated || state.location !== "yard") return;
+  let invPos = null;
+  if (typeof wildWestJaguars !== "undefined" && wildWestJaguars.length > 0) {
+    const aliveWild = wildWestJaguars.filter((w) => w.alive && !w.invading);
+    if (aliveWild.length === 0) return; // Sem onças vivas na Mata Oeste para invadir agora!
+    const chosen = aliveWild[Math.floor(Math.random() * aliveWild.length)];
+    chosen.invading = true;
+    chosen.mesh.visible = false;
+    invPos = chosen.mesh.position.clone();
+  }
   const b = getFarmBounds();
-  const spawns = [
-    new THREE.Vector3(12.5, 0, 27.5),
-    new THREE.Vector3(b.maxX - 2.5, 0, -24.0),
-    new THREE.Vector3(-14.0, 0, -24.0),
-    new THREE.Vector3(b.maxX - 2.5, 0, 22.0),
-  ];
-  let best = spawns[0];
-  let bestD = -1;
-  spawns.forEach((sp) => {
-    const d = distXZ(player.pos, sp);
-    if (d > bestD) {
-      bestD = d;
-      best = sp;
-    }
-  });
+  const best = invPos || new THREE.Vector3(b.minX + 2.0, 0, -14.0);
   jaguarEntity.mesh.position.copy(best);
   jaguarEntity.mesh.rotation.set(0, 0, 0);
   jaguarEntity.mesh.visible = true;
@@ -1045,6 +1082,16 @@ function spawnJaguar() {
 function defeatJaguar(byWho = "player") {
   if (!jaguarEntity) return;
   state.jaguar.active = false;
+  if (typeof wildWestJaguars !== "undefined") {
+    wildWestJaguars.forEach((w) => {
+      if (w.invading) {
+        w.invading = false;
+        w.alive = false;
+        w.respawnTimer = 80.0;
+        w.mesh.visible = false;
+      }
+    });
+  }
   state.jaguar.spawnCooldown = 210;
   state.jaguar.burnTimer = 0;
   state.jaguar.slowTimer = 0;
@@ -2827,6 +2874,9 @@ function findCurrentContext() {
         return { type: "fight_gordao", key: "E", text: `⛏️ Golpear Boss Gordão (${Math.round(gordaoEntity.hp)}/1250 HP)!` };
       }
     }
+    if (typeof muriloEntity !== "undefined" && muriloEntity && distXZ(player.pos, muriloEntity.pos) < 4.2 && player.pos.y < 3.6) {
+      return { type: "talk_murilo", key: "E", text: "🎸 Conversar com Murola (Fundos da ETEC)" };
+    }
     if (typeof gordaoEntity !== "undefined" && gordaoEntity && !gordaoEntity.bossMode && gordaoEntity.mesh && distXZ(player.pos, gordaoEntity.mesh.position) < 4.5 && player.pos.y < 3.6) {
       const heldG = typeof getHeldItem === "function" ? getHeldItem() : null;
       const gCalm = (gordaoEntity.calmTimer || 0) > 0;
@@ -3083,6 +3133,24 @@ function findCurrentContext() {
     }
   }
 
+  if (typeof darkForestMobs !== "undefined" && darkForestMobs.length > 0) {
+    let nearMob = null;
+    let nearD = 4.6;
+    for (const m of darkForestMobs) {
+      if (!m.alive) continue;
+      const d = distXZ(player.pos, m.mesh.position);
+      if (d < nearD) { nearD = d; nearMob = m; }
+    }
+    if (nearMob) {
+      const hDf = typeof getHeldItem === "function" ? getHeldItem() : null;
+      return {
+        type: "fight_dark_mob",
+        mob: nearMob,
+        key: hDf && (hDf.id === "escopeta" || hDf.id === "bomba_caseira") ? "E / Clique" : "E",
+        text: `${nearMob.emoji} Atacar ${nearMob.name} (${Math.round(nearMob.hp)}/${nearMob.maxHp} HP)!`,
+      };
+    }
+  }
   if (state.jaguar.active && jaguarEntity && distXZ(player.pos, jaguarEntity.mesh.position) < 4.3) {
     return {
       type: "fight_jaguar",
@@ -3242,7 +3310,7 @@ function findCurrentContext() {
   }
 
   // Placas "COMPRAR TERRENO" na borda da cerca (Pasto Oeste x=-33.15 e Fazenda Leste x=33.15)
-  if (state.landLevel < 1 && Math.hypot(player.pos.x - -33.15, player.pos.z - 0) < 3.6) {
+  if (state.landLevel < 1 && Math.hypot(player.pos.x - -33.15, player.pos.z - 0) < 2.2) {
     return {
       type: "locked_land",
       landId: 1,
@@ -3250,7 +3318,7 @@ function findCurrentContext() {
       text: `🌾 Placa: Comprar Pasto Oeste (${formatBRL(3500)})`,
     };
   }
-  if (state.landLevel < 2 && Math.hypot(player.pos.x - 33.15, player.pos.z - 12.1) < 3.6) {
+  if (state.landLevel < 2 && Math.hypot(player.pos.x - 33.15, player.pos.z - 12.1) < 2.2) {
     return {
       type: "locked_land",
       landId: 2,
@@ -3262,27 +3330,7 @@ function findCurrentContext() {
     };
   }
 
-  // Verifica se o jogador está dentro de um terreno bloqueado (Pasto Oeste ou Fazenda Leste)!
-  const lockedLandId = getLockedLandAt(player.pos.x, player.pos.z);
-  if (lockedLandId === 1) {
-    return {
-      type: "locked_land",
-      landId: 1,
-      key: "E",
-      text: `🌾 Terreno Bloqueado: Pasto Oeste — Comprar (${formatBRL(3500)})`,
-    };
-  }
-  if (lockedLandId === 2) {
-    return {
-      type: "locked_land",
-      landId: 2,
-      key: "E",
-      text:
-        state.landLevel < 1
-          ? "🔒 Terreno Bloqueado: Fazenda Leste (Compre Pasto Oeste primeiro)"
-          : `🚜 Terreno Bloqueado: Fazenda Leste — Comprar (${formatBRL(8500)})`,
-    };
-  }
+  // Removido bloqueio automático de popup perto do lago/terrenos (só abre na placa de compra!)
 
   let bestPlot = null;
   let bestDist = 2.45;
@@ -3886,8 +3934,20 @@ function fireShotgun(aimWorldPoint = null) {
     player.pos.z + baseDirZ * 1.08
   );
 
-  // Dispara 6 chumbos em cone de dispersão realista!
-  const pelletSpeed = 48.0;
+  // Dispara 6 chumbos em cone! No Super Machista Opressor, o tiro ganha a COR DA TRANSFORMAÇÃO + efeitos pesados de poder!
+  const isSSJShot = (state.superMachistaTimer || 0) > 0;
+  const isMachoShot = isSSJShot && state.activeTitle === "Macho";
+  const shotColorMap = {
+    "Estudante ETEC": [0xfacc15, 0xfef08a],
+    "Macho": [0x22c55e, 0x86efac],
+    "PAC": [0x0ea5e9, 0x7dd3fc],
+    "Homem Guloso": [0xd946ef, 0xf5d0fe],
+    "Airfryer": [0xf97316, 0xfef08a],
+  };
+  const [shotCol1, shotCol2] = shotColorMap[state.activeTitle] || [0xfacc15, 0xfef08a];
+  const pelletSpeed = isSSJShot ? 60.0 : 48.0;
+  const pelletDmg = isMachoShot ? 23 : isSSJShot ? 20 : 11;
+  const pelletMatUse = isSSJShot ? new THREE.MeshBasicMaterial({ color: shotCol1 }) : _pelletMatShared;
   for (let p = 0; p < 6; p++) {
     const spreadH = (Math.random() - 0.5) * 0.16;
     const spreadV = (Math.random() - 0.5) * 0.11;
@@ -3901,26 +3961,39 @@ function fireShotgun(aimWorldPoint = null) {
     dy /= dl;
     dz /= dl;
 
-    const mesh = new THREE.Mesh(_pelletGeoShared, _pelletMatShared);
+    const mesh = new THREE.Mesh(_pelletGeoShared, pelletMatUse);
+    if (isSSJShot) mesh.scale.set(1.85, 1.85, 2.6);
     mesh.position.copy(muzzlePos);
     scene.add(mesh);
 
     shotgunPellets.push({
       mesh,
       vel: new THREE.Vector3(dx * pelletSpeed, dy * pelletSpeed, dz * pelletSpeed),
-      life: 0.55,
+      life: isSSJShot ? 0.65 : 0.55,
       location: state.location,
-      damage: 11,
+      damage: pelletDmg,
+      trailColor: isSSJShot ? shotCol1 : null,
     });
   }
 
-  // Flash de boca + fumaça + recuo leve na câmera!
-  spawnParticles(muzzlePos, 0xfacc15, 10);
-  spawnParticles(muzzlePos, 0xf97316, 8);
-  spawnParticles(muzzlePos, 0xcbd5e1, 8);
-  if (typeof camShakeTimer === "number") {
-    camShakeTimer = Math.max(camShakeTimer, 0.2);
-    camShakeIntensity = Math.max(camShakeIntensity || 0, 0.32);
+  // Flash de boca + onda de energia + fumaça + recuo pesado quando transformado!
+  if (isSSJShot) {
+    spawnShockwaveRing(muzzlePos, shotCol1, 3.0, 0.24);
+    spawnParticles(muzzlePos, shotCol1, 22);
+    spawnParticles(muzzlePos, shotCol2, 16);
+    spawnParticles(muzzlePos, 0xffffff, 8);
+    if (typeof camShakeTimer === "number") {
+      camShakeTimer = Math.max(camShakeTimer, 0.28);
+      camShakeIntensity = Math.max(camShakeIntensity || 0, 0.48);
+    }
+  } else {
+    spawnParticles(muzzlePos, 0xfacc15, 10);
+    spawnParticles(muzzlePos, 0xf97316, 8);
+    spawnParticles(muzzlePos, 0xcbd5e1, 8);
+    if (typeof camShakeTimer === "number") {
+      camShakeTimer = Math.max(camShakeTimer, 0.2);
+      camShakeIntensity = Math.max(camShakeIntensity || 0, 0.32);
+    }
   }
   sfx.play("shotgun");
   if (typeof broadcastOnlineAction === "function") {
@@ -4366,6 +4439,61 @@ function feedGordao(itemId) {
   return true;
 }
 
+function damageDarkForestMob(mob, dmg, hitPos = null, knockPower = 11.0) {
+  if (!mob || !mob.alive) return false;
+  const isSuperMachista = (state.superMachistaTimer || 0) > 0;
+  const isBroly = isSuperMachista && state.activeTitle === "Macho";
+  const finalDmg = isBroly ? Math.round(dmg * 3.15) : isSuperMachista ? Math.round(dmg * 2.7) : dmg;
+  mob.hp = Math.max(0, mob.hp - finalDmg);
+  mob.hitFlash = 0.18;
+  sfx.play("hit");
+  const p = hitPos || mob.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0));
+  spawnParticles(p, isSuperMachista ? 0xfacc15 : (mob.kind === "abelha_rainha" ? 0xf59e0b : 0xef4444), isSuperMachista ? 18 : 12);
+  if (typeof drawDarkForestMobTagCanvas === "function") {
+    drawDarkForestMobTagCanvas(mob);
+  }
+  if (mob.hp > 0) {
+    if (hitPos && typeof launchMobFromBlast === "function") {
+      const resist = mob.kind === "abelha_rainha" ? 0.38 : 0.44;
+      const ssjKb = typeof getSuperMachistaKnockMult === "function" ? getSuperMachistaKnockMult() : 1.0;
+      launchMobFromBlast(mob, mob.mesh.position, hitPos, knockPower * resist * ssjKb, 3.0 * Math.min(2.0, ssjKb), 0.34);
+    }
+    spawnFloatingText(mob.mesh.position.clone().add(new THREE.Vector3(0, 2.5, 0)), `${isSuperMachista ? "⚡ " : ""}${mob.emoji} -${Math.round(finalDmg)} HP (${Math.round(mob.hp)}/${mob.maxHp})`, isSuperMachista ? "#facc15" : "#fca5a5");
+    return true;
+  }
+  mob.alive = false;
+  mob.respawnTimer = 35.0;
+  mob.mesh.visible = false;
+  state.money = Math.round((state.money + mob.reward) * 100) / 100;
+  state.totalEarned = Math.round(((state.totalEarned || 0) + mob.reward) * 100) / 100;
+  sfx.play("sell");
+  spawnParticles(mob.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xa855f7, 26);
+  spawnFloatingText(mob.mesh.position.clone().add(new THREE.Vector3(0, 2.2, 0)), `☠️ ${mob.name} DERROTADO! +${formatBRL(mob.reward)}`, "#4ade80");
+  showToast(mob.emoji, `${mob.name.toUpperCase()} DERROTADO!`, `Você ganhou ${formatBRL(mob.reward)} na Floresta de Sata e Nás!`);
+  updateHUD();
+  saveGame();
+  return true;
+}
+
+function attackDarkForestMobWithHoe(targetMob = null) {
+  if (state.location !== "yard" || state.equippedTool !== "hoe") return false;
+  if (typeof darkForestMobs === "undefined" || !darkForestMobs.length) return false;
+  let best = targetMob && targetMob.alive ? targetMob : null;
+  if (best && distXZ(player.pos, best.mesh.position) > 4.6) best = null;
+  if (!best) {
+    let bestD = 4.5;
+    for (const m of darkForestMobs) {
+      if (!m.alive) continue;
+      const d = distXZ(player.pos, m.mesh.position);
+      if (d < bestD) { bestD = d; best = m; }
+    }
+  }
+  if (!best) return false;
+  const hoe = (typeof HOES !== "undefined" && HOES[state.equippedHoe]) || { damage: 25 };
+  state.swingTimer = 0.28;
+  return damageDarkForestMob(best, Math.max(28, hoe.damage || 28), player.pos, 11.5);
+}
+
 function detonateHomemadeBomb(pos, loc) {
   sfx.play("explosion");
   spawnShockwaveRing(pos, 0xf97316, 9.8, 0.52);
@@ -4451,6 +4579,13 @@ function detonateHomemadeBomb(pos, loc) {
       sfx.play("bark");
     }
     // Joga animais da fazenda e galinhas longe no ar (sem machucar seus bichos!)
+    if (typeof wildWestJaguars !== "undefined" && Array.isArray(wildWestJaguars)) {
+      wildWestJaguars.forEach((wj) => {
+        if (wj && wj.alive && !wj.invading && distXZ(player.pos, wj.mesh.position) <= slamR) {
+          damageWildWestJaguar(wj, slamDmg);
+        }
+      });
+    }
     if (typeof livestockEntities !== "undefined" && Array.isArray(livestockEntities)) {
       const liveCopy = livestockEntities.slice();
       liveCopy.forEach((ent) => {
@@ -4484,6 +4619,13 @@ function detonateHomemadeBomb(pos, loc) {
     }
     if (typeof tamedAlligatorEntity !== "undefined" && tamedAlligatorEntity && tamedAlligatorEntity.mesh && tamedAlligatorEntity.mesh.visible && !state.ridingAlligator && distXZ(pos, tamedAlligatorEntity.mesh.position) <= blastR) {
       launchMobFromBlast(tamedAlligatorEntity, tamedAlligatorEntity.mesh.position, pos, 16.5, 8.5, 1.45);
+    }
+    if (typeof darkForestMobs !== "undefined" && Array.isArray(darkForestMobs)) {
+      darkForestMobs.forEach((mob) => {
+        if (mob && mob.alive && distXZ(pos, mob.mesh.position) <= blastR + 0.8) {
+          damageDarkForestMob(mob, blastDmg, pos, 18.0);
+        }
+      });
     }
   } else if (loc === "terminal") {
     if (state.maluquinho.active && maluquinhoEntity && distXZ(pos, maluquinhoEntity.mesh.position) <= blastR) {
@@ -4753,19 +4895,43 @@ function triggerPdfUltimate() {
     return false;
   }
 
-  state.pdfUltimateCd = 7.0;
+  state.superMachistaTimer = 20.0; // Transformação Super Machista Opressor (20s)
+  state.pdfUltimateCd = 25.0;
   state.swingTimer = 0.42;
   sfx.play("pdf_ultimate");
+  if (typeof camShakeTimer === "number") {
+    camShakeTimer = Math.max(camShakeTimer, 0.48);
+    camShakeIntensity = Math.max(camShakeIntensity || 0, 0.52);
+  }
 
+  const isBrolyMode = state.activeTitle === "Macho";
+  const skinColMap = {
+    "Macho": [0x22c55e, 0x86efac, "#4ade80"],
+    "PAC": [0x0ea5e9, 0x7dd3fc, "#38bdf8"],
+    "Homem Guloso": [0xa855f7, 0xf0abfc, "#e879f9"],
+    "Airfryer": [0xf97316, 0xfef08a, "#fb923c"],
+  };
+  const [auraHex1, auraHex2, auraCss] = skinColMap[state.activeTitle] || [0xfacc15, 0xfef08a, "#facc15"];
   const origin = player.pos.clone().add(new THREE.Vector3(0, 1.0, 0));
-  spawnShockwaveRing(origin, 0xef4444, 7.0, 0.6);
-  spawnShockwaveRing(origin, 0xfacc15, 5.2, 0.48);
-  spawnParticles(origin, 0xfacc15, 34);
-  spawnParticles(origin, 0xef4444, 28);
-  spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.3, 0)), "💥 PDF ULTIMATE!!", "#facc15");
+  spawnShockwaveRing(origin, auraHex1, isBrolyMode ? 9.8 : 8.5, 0.68);
+  spawnShockwaveRing(origin, auraHex2, 6.2, 0.52);
+  spawnParticles(origin, auraHex1, 52);
+  spawnParticles(origin, auraHex2, 34);
+  spawnFloatingText(
+    player.pos.clone().add(new THREE.Vector3(0, 2.7, 0)),
+    isBrolyMode ? "💚⚡ SUPER MACHISTA OPRESSOR!! ⚡💚" : "⚡ SUPER MACHISTA OPRESSOR!! ⚡",
+    auraCss
+  );
+  showToast(
+    isBrolyMode ? "💚" : "⚡",
+    "SUPER MACHISTA OPRESSOR!",
+    isBrolyMode
+      ? "Aura Verde Lendária ativada por 22s! Força 3.5x, tiros e esmagão turbinados + 75% de resistência! Beba 51 p/ +10s!"
+      : "Aura ativada por 22s! Força 3x, dano de bala dobrado e 75% de resistência na Floresta de Sata e Nás! Beba 51 p/ +10s!"
+  );
 
-  const ultR = 7.0;
-  const ultDmg = 85; // Dano balanceado (NÃO é hitkill!)
+  const ultR = isBrolyMode ? 9.0 : 8.0;
+  const ultDmg = isBrolyMode ? 130 : 103; // Explosão inicial equilibrada
 
   window.lastPdfUltimateEvent = {
     time: performance.now(),
@@ -4791,6 +4957,13 @@ function triggerPdfUltimate() {
     if (alligatorEntity && alligatorEntity.alive && distXZ(player.pos, alligatorEntity.mesh.position) <= ultR) {
       damageAlligator(ultDmg, player.pos, 5.5);
     }
+    if (typeof darkForestMobs !== "undefined" && Array.isArray(darkForestMobs)) {
+      darkForestMobs.forEach((mob) => {
+        if (mob && mob.alive && distXZ(player.pos, mob.mesh.position) <= ultR) {
+          damageDarkForestMob(mob, ultDmg, player.pos, 16.0);
+        }
+      });
+    }
   } else if (state.location === "etec") {
     if (filipeEntity && distXZ(player.pos, filipeEntity.mesh.position) <= ultR) {
       if (filipeEntity.bossMode) {
@@ -4798,6 +4971,9 @@ function triggerPdfUltimate() {
       } else if (!filipeEntity.ragdoll) {
         kickFilipe(1.5);
       }
+    }
+    if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.bossMode && distXZ(player.pos, gordaoEntity.mesh.position) <= ultR + 1.2) {
+      damageGordaoBoss(ultDmg, gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), false);
     }
   } else if (state.location === "terminal") {
     if (state.maluquinho.active && maluquinhoEntity && distXZ(player.pos, maluquinhoEntity.mesh.position) <= ultR) {
@@ -4807,6 +4983,265 @@ function triggerPdfUltimate() {
     triggerPvpPdfUltimate(origin, ultR, ultDmg);
   }
 
+  updateHUD();
+  return true;
+}
+
+function drinkCachaca51(preferHotbar = true) {
+  if (state.isSleeping || state.mode !== "playing") return false;
+  if (!state.hasPdfUltimate) {
+    sfx.play("error");
+    showToast("🍾", "PRECISA DA PDF ULTIMATE!", "Vença o PDF 5 vezes na Sala 3AI para desbloquear a forma Super Machista Opressor antes de beber a 51!");
+    return false;
+  }
+  if (!removeItemFromInventory("cachaca_51", 1, preferHotbar)) {
+    sfx.play("error");
+    showToast("🍾", "SEM CACHAÇA 51", "Compre Cachaça 51 com o PDF na Sala 3AI por R$ 500,00!");
+    return false;
+  }
+  const wasActive = (state.superMachistaTimer || 0) > 0;
+  state.superMachistaTimer = (state.superMachistaTimer || 0) + 10.0;
+  const isBroly = state.activeTitle === "Macho";
+  const colHex = isBroly ? 0x22c55e : 0xfacc15;
+  state.swingTimer = 0.28;
+  sfx.play("pdf_ultimate");
+  spawnShockwaveRing(player.pos.clone().add(new THREE.Vector3(0, 0.9, 0)), colHex, 5.4, 0.45);
+  spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), colHex, 26);
+  spawnFloatingText(
+    player.pos.clone().add(new THREE.Vector3(0, 2.6, 0)),
+    wasActive ? `🍾 +10s FORMA! (${Math.ceil(state.superMachistaTimer)}s)` : "🍾 51 NA VEIA! FORMA ATIVADA (+10s)!",
+    isBroly ? "#4ade80" : "#facc15"
+  );
+  showToast("🍾", "CACHAÇA 51!", `Forma Super Machista Opressor agora dura ${Math.ceil(state.superMachistaTimer)}s!`);
+  updateHUD();
+  saveGame();
+  return true;
+}
+
+function performMachoGroundSlam() {
+  if (state.isSleeping || state.mode !== "playing") return false;
+  if (state.activeTitle !== "Macho") return false;
+  if ((state.machoSlamCd || 0) > 0) return false;
+
+  const isBroly = (state.superMachistaTimer || 0) > 0;
+  state.machoSlamCd = isBroly ? 1.50 : 1.85;
+  state.machoSlamTimer = 0.68;
+  state.swingTimer = 0.42;
+  sfx.play("explosion");
+  if (typeof camShakeTimer === "number") {
+    camShakeTimer = Math.max(camShakeTimer, isBroly ? 0.36 : 0.24);
+    camShakeIntensity = Math.max(camShakeIntensity || 0, isBroly ? 0.48 : 0.30);
+  }
+
+  const origin = player.pos.clone().add(new THREE.Vector3(0, 0.25, 0));
+  const slamR = isBroly ? 9.5 : 7.6;
+  const slamDmg = isBroly ? 148 : 70;
+  const ringCol = isBroly ? 0x22c55e : 0xd97706;
+  spawnShockwaveRing(origin, ringCol, slamR, 0.48);
+  if (isBroly) spawnShockwaveRing(origin, 0x86efac, slamR * 0.65, 0.38);
+  spawnParticles(origin.clone().add(new THREE.Vector3(0, 0.3, 0)), ringCol, isBroly ? 34 : 22);
+  spawnParticles(origin.clone().add(new THREE.Vector3(0, 0.2, 0)), 0x78716c, 16);
+  spawnFloatingText(
+    player.pos.clone().add(new THREE.Vector3(0, 2.6, 0)),
+    isBroly ? "💚💥 ESMAGÃO SUPER MACHISTA!!" : "💪💥 ESMAGÃO DO MACHO!!",
+    isBroly ? "#4ade80" : "#fb923c"
+  );
+
+  // Dano em área em TODOS os inimigos próximos no mapa atual!
+  if (state.location === "yard") {
+    if (dogOrelha && distXZ(player.pos, dogOrelha.mesh.position) <= slamR) {
+      kickOrelha(1.25, true);
+    }
+    if (state.jaguar.active && jaguarEntity && distXZ(player.pos, jaguarEntity.mesh.position) <= slamR) {
+      damageJaguar(slamDmg, player.pos, 10.0);
+      if (state.jaguar.hp <= 0) defeatJaguar("player");
+    }
+    if (alligatorEntity && alligatorEntity.alive && distXZ(player.pos, alligatorEntity.mesh.position) <= slamR) {
+      damageAlligator(slamDmg, player.pos, 9.5);
+    }
+    if (typeof darkForestMobs !== "undefined" && Array.isArray(darkForestMobs)) {
+      darkForestMobs.forEach((mob) => {
+        if (mob && mob.alive && distXZ(player.pos, mob.mesh.position) <= slamR) {
+          damageDarkForestMob(mob, isBroly ? 55 : slamDmg, player.pos, 14.0);
+        }
+      });
+    }
+    if (typeof wildWestJaguars !== "undefined" && Array.isArray(wildWestJaguars)) {
+      wildWestJaguars.forEach((wj) => {
+        if (wj && wj.alive && !wj.invading && distXZ(player.pos, wj.mesh.position) <= slamR) {
+          damageWildWestJaguar(wj, slamDmg);
+        }
+      });
+    }
+    if (typeof livestockEntities !== "undefined" && Array.isArray(livestockEntities)) {
+      livestockEntities.forEach((ent) => {
+        if (ent && ent.animal && ent.animal.alive && ent.animal.type === "bull" && distXZ(player.pos, ent.mesh.position) <= slamR) {
+          damageLivestockBull(ent, slamDmg, player.pos, 10.0);
+        }
+      });
+    }
+  } else if (state.location === "etec") {
+    if (pdfFightEntity && pdfFightEntity.active && distXZ(player.pos, pdfFightEntity.mesh.position) <= slamR) {
+      damagePdfFight(slamDmg, pdfFightEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0)));
+    }
+    if (filipeEntity && distXZ(player.pos, filipeEntity.mesh.position) <= slamR) {
+      if (filipeEntity.bossMode) damageFilipeBoss(slamDmg, filipeEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)), false);
+      else if (!filipeEntity.ragdoll) kickFilipe(1.3);
+    }
+    if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.bossMode && distXZ(player.pos, gordaoEntity.mesh.position) <= slamR + 1.0) {
+      damageGordaoBoss(slamDmg, gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), false);
+    }
+  } else if (state.location === "terminal") {
+    if (state.maluquinho.active && maluquinhoEntity && distXZ(player.pos, maluquinhoEntity.mesh.position) <= slamR) {
+      kickMaluquinho(1.25, true);
+    }
+  }
+  updateHUD();
+  return true;
+}
+
+let _lastBarePunchMs = 0;
+function performGulosoButtSlam() {
+  if (state.isSleeping || state.mode !== "playing") return false;
+  if (state.activeTitle !== "Homem Guloso") return false;
+  if ((state.gulosoSlamCd || 0) > 0 || (state.gulosoSlamTimer || 0) > 0) return false;
+
+  const isSuper = (state.superMachistaTimer || 0) > 0;
+  state.gulosoSlamCd = isSuper ? 2.10 : 2.65;
+  state.gulosoSlamTimer = 1.28; // 0..0.50 sobe alto, 0.50..0.74 cai sentado de bunda, 0.74..1.00 impacto + recuperação!
+  state.gulosoSlamHitDone = false;
+  sfx.play("jump");
+  spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), isSuper ? 0xd946ef : 0xf59e0b, 16);
+  spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.8, 0)), "🍑⬆️ PULO DO GULOSO!!", isSuper ? "#e879f9" : "#facc15");
+  return true;
+}
+
+function resolveGulosoButtSlamImpact() {
+  const isSuper = (state.superMachistaTimer || 0) > 0;
+  const slamR = isSuper ? 9.2 : 7.2;
+  const slamDmg = isSuper ? 166 : 82;
+  const kbMult = typeof getSuperMachistaKnockMult === "function" ? getSuperMachistaKnockMult() : 1.0;
+  const ringCol = isSuper ? 0xd946ef : 0xf59e0b;
+  const origin = player.pos.clone().add(new THREE.Vector3(0, 0.25, 0));
+
+  sfx.play("explosion");
+  if (typeof camShakeTimer === "number") {
+    camShakeTimer = Math.max(camShakeTimer, isSuper ? 0.44 : 0.32);
+    camShakeIntensity = Math.max(camShakeIntensity || 0, isSuper ? 0.55 : 0.38);
+  }
+  spawnShockwaveRing(origin, ringCol, slamR, 0.52);
+  if (isSuper) spawnShockwaveRing(origin, 0xf0abfc, slamR * 0.65, 0.40);
+  spawnParticles(origin.clone().add(new THREE.Vector3(0, 0.35, 0)), ringCol, isSuper ? 38 : 26);
+  spawnParticles(origin.clone().add(new THREE.Vector3(0, 0.2, 0)), 0x78716c, 18);
+  spawnFloatingText(player.pos.clone().add(new THREE.Vector3(0, 2.7, 0)), "🍑💥 BUNDADA DO GULOSO!!", isSuper ? "#e879f9" : "#fbbf24");
+
+  if (state.location === "yard") {
+    if (dogOrelha && distXZ(player.pos, dogOrelha.mesh.position) <= slamR) {
+      kickOrelha(1.3, true);
+    }
+    if (state.jaguar.active && jaguarEntity && distXZ(player.pos, jaguarEntity.mesh.position) <= slamR) {
+      damageJaguar(slamDmg, player.pos, 11.0 * kbMult);
+      if (state.jaguar.hp <= 0) defeatJaguar("player");
+    }
+    if (alligatorEntity && alligatorEntity.alive && distXZ(player.pos, alligatorEntity.mesh.position) <= slamR) {
+      damageAlligator(slamDmg, player.pos, 10.5 * kbMult);
+    }
+    if (typeof darkForestMobs !== "undefined" && Array.isArray(darkForestMobs)) {
+      darkForestMobs.forEach((mob) => {
+        if (mob && mob.alive && distXZ(player.pos, mob.mesh.position) <= slamR) {
+          damageDarkForestMob(mob, isSuper ? 60 : slamDmg, player.pos, 14.5);
+        }
+      });
+    }
+    if (typeof livestockEntities !== "undefined" && Array.isArray(livestockEntities)) {
+      livestockEntities.forEach((ent) => {
+        if (ent && ent.animal && ent.animal.alive && ent.animal.type === "bull" && distXZ(player.pos, ent.mesh.position) <= slamR) {
+          damageLivestockBull(ent, slamDmg, player.pos, 11.0 * kbMult);
+        }
+      });
+    }
+  } else if (state.location === "etec") {
+    if (pdfFightEntity && pdfFightEntity.active && distXZ(player.pos, pdfFightEntity.mesh.position) <= slamR) {
+      damagePdfFight(slamDmg, pdfFightEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0)));
+    }
+    if (filipeEntity && distXZ(player.pos, filipeEntity.mesh.position) <= slamR) {
+      if (filipeEntity.bossMode) damageFilipeBoss(slamDmg, filipeEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)), false);
+      else if (!filipeEntity.ragdoll) kickFilipe(1.35);
+    }
+    if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.bossMode && distXZ(player.pos, gordaoEntity.mesh.position) <= slamR + 1.0) {
+      damageGordaoBoss(slamDmg, gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), false);
+    }
+  } else if (state.location === "terminal") {
+    if (state.maluquinho.active && maluquinhoEntity && distXZ(player.pos, maluquinhoEntity.mesh.position) <= slamR) {
+      kickMaluquinho(1.3, true);
+    }
+  }
+  updateHUD();
+}
+
+function performBareHandAttack() {
+  if (state.isSleeping || state.mode !== "playing") return false;
+  if (state.activeTitle === "Macho") {
+    return performMachoGroundSlam();
+  }
+  if (state.activeTitle === "Homem Guloso") {
+    return performGulosoButtSlam();
+  }
+  const now = performance.now();
+  if (now - _lastBarePunchMs < 360) return false;
+  _lastBarePunchMs = now;
+
+  const isSSJ = (state.superMachistaTimer || 0) > 0;
+  const punchR = isSSJ ? 4.8 : 4.0;
+  const punchDmg = isSSJ ? 60 : 22;
+  const kbMult = getSuperMachistaKnockMult();
+  state.swingTimer = 0.28;
+  sfx.play("hit");
+
+  const hitFxPos = player.pos.clone().add(new THREE.Vector3(Math.sin(player.facingYaw) * 1.1, 1.35, Math.cos(player.facingYaw) * 1.1));
+  spawnParticles(hitFxPos, isSSJ ? 0xfacc15 : 0xf8fafc, isSSJ ? 14 : 6);
+
+  if (state.location === "yard") {
+    if (dogOrelha && distXZ(player.pos, dogOrelha.mesh.position) <= punchR) {
+      kickOrelha(1.0, true);
+    }
+    if (state.jaguar.active && jaguarEntity && distXZ(player.pos, jaguarEntity.mesh.position) <= punchR) {
+      damageJaguar(punchDmg, player.pos, 6.0 * kbMult);
+      if (state.jaguar.hp <= 0) defeatJaguar("player");
+    }
+    if (alligatorEntity && alligatorEntity.alive && distXZ(player.pos, alligatorEntity.mesh.position) <= punchR) {
+      damageAlligator(punchDmg, player.pos, 6.0 * kbMult);
+    }
+    if (typeof darkForestMobs !== "undefined" && Array.isArray(darkForestMobs)) {
+      darkForestMobs.forEach((mob) => {
+        if (mob && mob.alive && distXZ(player.pos, mob.mesh.position) <= punchR) {
+          damageDarkForestMob(mob, punchDmg, player.pos, 10.5);
+        }
+      });
+    }
+    if (typeof livestockEntities !== "undefined" && Array.isArray(livestockEntities)) {
+      livestockEntities.forEach((ent) => {
+        if (ent && ent.animal && ent.animal.alive && ent.animal.type === "bull" && distXZ(player.pos, ent.mesh.position) <= punchR) {
+          damageLivestockBull(ent, punchDmg, player.pos, 7.0 * kbMult);
+        }
+      });
+    }
+  } else if (state.location === "etec") {
+    if (pdfFightEntity && pdfFightEntity.active && distXZ(player.pos, pdfFightEntity.mesh.position) <= punchR) {
+      damagePdfFight(punchDmg, pdfFightEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0)));
+    }
+    if (filipeEntity && distXZ(player.pos, filipeEntity.mesh.position) <= punchR) {
+      if (filipeEntity.bossMode) damageFilipeBoss(punchDmg, filipeEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0)), false);
+      else if (!filipeEntity.ragdoll) kickFilipe(1.1);
+    }
+    if (typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.bossMode && distXZ(player.pos, gordaoEntity.mesh.position) <= punchR + 0.8) {
+      damageGordaoBoss(punchDmg, gordaoEntity.mesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)), false);
+    }
+  } else if (state.location === "terminal") {
+    if (state.maluquinho.active && maluquinhoEntity && distXZ(player.pos, maluquinhoEntity.mesh.position) <= punchR) {
+      kickMaluquinho(1.0, true);
+    }
+  }
   updateHUD();
   return true;
 }
@@ -4831,6 +5266,8 @@ function triggerContextAction() {
       attackJaguarWithHoe();
     } else if (state.location === "yard" && alligatorEntity && alligatorEntity.alive && distXZ(player.pos, alligatorEntity.mesh.position) < 4.4) {
       attackAlligatorWithHoe();
+    } else if (state.location === "yard" && state.equippedTool === "hoe" && attackDarkForestMobWithHoe()) {
+      return;
     } else if (state.location === "yard" && state.equippedTool === "hoe" && attackBullWithHoe()) {
       return;
     } else if (state.location === "etec" && pdfFightEntity && pdfFightEntity.active) {
@@ -4843,6 +5280,8 @@ function triggerContextAction() {
       return;
     } else if (useHeldConsumable()) {
       return;
+    } else if (!heldCtx) {
+      performBareHandAttack();
     } else if (state.equippedTool === "hoe") {
       state.swingTimer = 0.28;
       sfx.play("dig");
@@ -4855,7 +5294,7 @@ function triggerContextAction() {
     ctx.plot &&
     ctx.plot.stage !== "ready" &&
     heldCtx &&
-    (heldCtx.id === "escopeta" || heldCtx.id === "bomba_caseira" || heldCtx.id === "celular" || heldCtx.id === "ovo_caipira" || heldCtx.id === "vaselina" || heldCtx.foodEffect)
+    (heldCtx.id === "escopeta" || heldCtx.id === "bomba_caseira" || heldCtx.id === "celular" || heldCtx.id === "ovo_caipira" || heldCtx.id === "vaselina" || heldCtx.id === "cachaca_51" || heldCtx.foodEffect)
   ) {
     if (useHeldConsumable()) return;
   }
@@ -4867,13 +5306,23 @@ function triggerContextAction() {
     const hPvp = typeof getHeldItem === "function" ? getHeldItem() : null;
     if (hPvp && hPvp.id === "escopeta") fireShotgun();
     else if (hPvp && hPvp.id === "bomba_caseira") throwHomemadeBomb();
+    else if (!hPvp) performBareHandAttack();
     else if (typeof attackPvpWithHoe === "function") attackPvpWithHoe();
+    return;
+  }
+  if (ctx.type === "fight_dark_mob") {
+    const hDf = typeof getHeldItem === "function" ? getHeldItem() : null;
+    if (hDf && hDf.id === "escopeta") fireShotgun();
+    else if (hDf && hDf.id === "bomba_caseira") throwHomemadeBomb();
+    else if (!hDf) performBareHandAttack();
+    else attackDarkForestMobWithHoe(ctx.mob);
     return;
   }
   if (ctx.type === "fight_jaguar") {
     const hJag = typeof getHeldItem === "function" ? getHeldItem() : null;
     if (hJag && hJag.id === "escopeta") fireShotgun();
     else if (hJag && hJag.id === "bomba_caseira") throwHomemadeBomb();
+    else if (!hJag) performBareHandAttack();
     else attackJaguarWithHoe();
     return;
   }
@@ -4881,6 +5330,7 @@ function triggerContextAction() {
     const hGat = typeof getHeldItem === "function" ? getHeldItem() : null;
     if (hGat && hGat.id === "escopeta") fireShotgun();
     else if (hGat && hGat.id === "bomba_caseira") throwHomemadeBomb();
+    else if (!hGat) performBareHandAttack();
     else attackAlligatorWithHoe();
     return;
   }
@@ -4888,6 +5338,7 @@ function triggerContextAction() {
     const hPdf = typeof getHeldItem === "function" ? getHeldItem() : null;
     if (hPdf && hPdf.id === "escopeta") fireShotgun();
     else if (hPdf && hPdf.id === "bomba_caseira") throwHomemadeBomb();
+    else if (!hPdf) performBareHandAttack();
     else attackPdfWithHoe();
     return;
   }
@@ -4895,6 +5346,7 @@ function triggerContextAction() {
     const hFil = typeof getHeldItem === "function" ? getHeldItem() : null;
     if (hFil && hFil.id === "escopeta") fireShotgun();
     else if (hFil && hFil.id === "bomba_caseira") throwHomemadeBomb();
+    else if (!hFil) performBareHandAttack();
     else attackFilipeBossWithHoe();
     return;
   }
@@ -4902,6 +5354,7 @@ function triggerContextAction() {
     const hGd = typeof getHeldItem === "function" ? getHeldItem() : null;
     if (hGd && hGd.id === "escopeta") fireShotgun();
     else if (hGd && hGd.id === "bomba_caseira") throwHomemadeBomb();
+    else if (!hGd) performBareHandAttack();
     else attackGordaoBossWithHoe();
     return;
   }
@@ -4909,6 +5362,7 @@ function triggerContextAction() {
     const hMal = typeof getHeldItem === "function" ? getHeldItem() : null;
     if (hMal && hMal.id === "escopeta") fireShotgun();
     else if (hMal && hMal.id === "bomba_caseira") throwHomemadeBomb();
+    else if (!hMal) performBareHandAttack();
     else attackMaluquinhoWithHoe();
     return;
   }
@@ -5086,7 +5540,11 @@ function triggerContextAction() {
     takeTrainToTerminal();
   } else if (ctx.type === "talk_filipe") {
     openNpcModal("filipe");
-  } else if (ctx.type === "talk_gordao") {
+  } else if (ctx.type === "talk_murilo") {
+    openNpcModal("murilo");
+    return;
+  }
+  if (ctx.type === "talk_gordao") {
     if (ctx.feedId && typeof feedGordao === "function") {
       feedGordao(ctx.feedId);
     } else {

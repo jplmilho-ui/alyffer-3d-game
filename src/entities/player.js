@@ -50,6 +50,84 @@ function createCrazyRedEyeTexture() {
   return tex;
 }
 
+// Modelo 3D fiel da garrafa de Cachaça 51 da vida real (vidro transparente, tampa vermelha, rótulo clássico "51 - Uma Boa Ideia")
+let _cachaca51LabelTex = null;
+function getCachaca51LabelTexture() {
+  if (_cachaca51LabelTex) return _cachaca51LabelTex;
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 192;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#fffdf5";
+  ctx.fillRect(0, 0, 256, 192);
+  ctx.strokeStyle = "#dc2626";
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 240, 176);
+  ctx.strokeStyle = "#d97706";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(16, 16, 224, 160);
+  ctx.fillStyle = "#991b1b";
+  ctx.font = "900 18px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("CACHAÇA", 128, 42);
+  ctx.fillStyle = "#dc2626";
+  ctx.beginPath();
+  ctx.ellipse(128, 96, 74, 42, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#f59e0b";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "900 66px sans-serif";
+  ctx.fillText("51", 128, 118);
+  ctx.fillStyle = "#b91c1c";
+  ctx.font = "italic 800 16px sans-serif";
+  ctx.fillText("Uma Boa Ideia", 128, 154);
+  ctx.fillStyle = "#78350f";
+  ctx.font = "700 11px sans-serif";
+  ctx.fillText("PIRASSUNUNGA • 965ml", 128, 170);
+  _cachaca51LabelTex = new THREE.CanvasTexture(c);
+  return _cachaca51LabelTex;
+}
+
+window.createCachaca51BottleMesh = function createCachaca51BottleMesh(scale = 1.0) {
+  const g = new THREE.Group();
+  const s = scale;
+  const clearGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.44,
+    roughness: 0.08,
+    metalness: 0.14,
+  });
+  const liquidMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    transparent: true,
+    opacity: 0.24,
+    roughness: 0.05,
+  });
+  const capRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.28, metalness: 0.35 });
+  const neckGoldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3, metalness: 0.65 });
+  const labelMat = new THREE.MeshStandardMaterial({ map: getCachaca51LabelTexture(), roughness: 0.42 });
+
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.088 * s, 0.092 * s, 0.30 * s, 14), clearGlassMat);
+  const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.078 * s, 0.080 * s, 0.27 * s, 12), liquidMat);
+  liquid.position.y = -0.01 * s;
+  const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.088 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), clearGlassMat);
+  shoulder.position.y = 0.15 * s;
+  shoulder.scale.set(1, 0.82, 1);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.028 * s, 0.036 * s, 0.16 * s, 12), clearGlassMat);
+  neck.position.y = 0.27 * s;
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.033 * s, 0.036 * s, 0.035 * s, 12), neckGoldMat);
+  collar.position.y = 0.315 * s;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.032 * s, 0.033 * s, 0.052 * s, 12), capRedMat);
+  cap.position.y = 0.36 * s;
+  const label = new THREE.Mesh(new THREE.CylinderGeometry(0.091 * s, 0.093 * s, 0.18 * s, 16, 1, true), labelMat);
+  label.position.y = -0.005 * s;
+
+  g.add(body, liquid, shoulder, neck, collar, cap, label);
+  return g;
+};
+
 function createGenericHeldItemRig(isFirstPerson = false) {
   const root = new THREE.Group();
   root.visible = false;
@@ -122,6 +200,10 @@ function createGenericHeldItemRig(isFirstPerson = false) {
   jLid.position.y = 0.13 * s;
   jarGroup.add(jBody, jLabel, jLid);
   jarGroup.visible = false;
+
+  // 4B. Garrafa de Cachaça 51 (modelo fiel da vida real na mão!)
+  const cachaca51Group = window.createCachaca51BottleMesh(0.95 * s);
+  cachaca51Group.visible = false;
 
   // 5. Pacote de Sementes
   const pouchGroup = new THREE.Group();
@@ -745,7 +827,7 @@ function createGenericHeldItemRig(isFirstPerson = false) {
   pdfBrigadeiroGroup.visible = false;
 
   root.add(
-    bucketGroup, shearsGroup, flaskGroup, jarGroup, pouchGroup, extinguisherGroup, fatecCardGroup,
+    bucketGroup, shearsGroup, flaskGroup, jarGroup, cachaca51Group, pouchGroup, extinguisherGroup, fatecCardGroup,
     pdfBoloPoteGroup, pdfPaoMelGroup, pdfBrigadeiroGroup,
     leafyGroup, tomatoGroup, strawberryGroup, carrotGroup, cornGroup, wheatGroup,
     eggGroup, dishGroup, cheeseGroup, fishGroup, skewerGroup, churrascoGroup,
@@ -754,7 +836,7 @@ function createGenericHeldItemRig(isFirstPerson = false) {
     shotgunGroup, shellGroup, breadGroup, bombGroup
   );
   root.userData = {
-    bucketGroup, bMilk, shearsGroup, flaskGroup, flaskLiquidMat, jarGroup, pouchGroup, pouchTagMat, extinguisherGroup, fatecCardGroup,
+    bucketGroup, bMilk, shearsGroup, flaskGroup, flaskLiquidMat, jarGroup, cachaca51Group, pouchGroup, pouchTagMat, extinguisherGroup, fatecCardGroup,
     pdfBoloPoteGroup, pdfPaoMelGroup, pdfBrigadeiroGroup,
     leafyGroup, tomatoGroup, strawberryGroup, roundGroup, carrotGroup, cornGroup, wheatGroup,
     eggGroup, dishGroup, cheeseGroup, fishGroup, skewerGroup, churrascoGroup,
@@ -770,7 +852,7 @@ function updateGenericHeldItemRig(rig, itemDef) {
   if (!rig || !rig.userData) return false;
   const u = rig.userData;
   [
-    u.bucketGroup, u.shearsGroup, u.flaskGroup, u.jarGroup, u.pouchGroup, u.extinguisherGroup, u.fatecCardGroup,
+    u.bucketGroup, u.shearsGroup, u.flaskGroup, u.jarGroup, u.cachaca51Group, u.pouchGroup, u.extinguisherGroup, u.fatecCardGroup,
     u.pdfBoloPoteGroup, u.pdfPaoMelGroup, u.pdfBrigadeiroGroup,
     u.leafyGroup, u.tomatoGroup, u.strawberryGroup, u.carrotGroup, u.cornGroup, u.wheatGroup,
     u.eggGroup, u.dishGroup, u.cheeseGroup, u.fishGroup, u.skewerGroup, u.churrascoGroup,
@@ -797,6 +879,8 @@ function updateGenericHeldItemRig(rig, itemDef) {
     u.flaskLiquidMat.emissive.setHex(isSuper ? 0xeab308 : 0x16a34a);
   } else if (itemDef.id === "vaselina") {
     u.jarGroup.visible = true;
+  } else if (itemDef.id === "cachaca_51") {
+    if (u.cachaca51Group) u.cachaca51Group.visible = true;
   } else if (itemDef.id === "pdf_bolo_pote") {
     if (u.pdfBoloPoteGroup) u.pdfBoloPoteGroup.visible = true;
   } else if (itemDef.id === "pdf_pao_mel") {
@@ -1851,7 +1935,9 @@ function createMachoHairyBuffModel() {
 const playerPacModel = createPacMinecraftModel();
 const playerAirfryerModel = createAirfryerModel();
 const playerGulosoModel = createHomemGulosoModel();
+playerGulosoModel.scale.setScalar(1.10);
 const playerMachoModel = createMachoHairyBuffModel();
+playerMachoModel.scale.setScalar(1.22);
 
 const playerMesh = new THREE.Group();
 playerMesh.add(playerBaseModel, playerPacModel, playerAirfryerModel, playerGulosoModel, playerMachoModel);
@@ -1927,6 +2013,221 @@ tpShotgunGroup.position.set(0.01, 1.48, 0.48);
 }
 playerMesh.add(tpShotgunGroup);
 playerMesh.userData.tpShotgunGroup = tpShotgunGroup;
+
+// ============================================================================
+// TRANSFORMAÇÃO: ⚡ SUPER MACHISTA OPRESSOR ⚡ — AURA VOLUMÉTRICA DE KI BRABA!
+// Textura procedural de chamas aditivas subindo + raios ramificados + ondas no chão
+// Dourado intenso nos modos normais | Verde Neon Lendário na forma Macho!
+// ============================================================================
+const superMachistaGroup = new THREE.Group();
+superMachistaGroup.visible = false;
+{
+  function createKiFlameTexture() {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, 256, 256);
+    for (let i = 0; i < 12; i++) {
+      const cx = (i / 12) * 256 + 10;
+      const w = 22 + (i % 3) * 10;
+      const h = 155 + (i % 4) * 24;
+      const g = ctx.createLinearGradient(cx, 256, cx, 256 - h);
+      g.addColorStop(0.0, "rgba(255,255,255,0.95)");
+      g.addColorStop(0.32, "rgba(255,255,255,0.72)");
+      g.addColorStop(0.72, "rgba(255,255,255,0.28)");
+      g.addColorStop(1.0, "rgba(255,255,255,0.0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(cx - w, 256);
+      ctx.quadraticCurveTo(cx - w * 0.65, 256 - h * 0.55, cx + ((i % 2) * 14 - 7), 256 - h);
+      ctx.quadraticCurveTo(cx + w * 0.65, 256 - h * 0.55, cx + w, 256);
+      ctx.closePath();
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  function createKiGroundTexture() {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext("2d");
+    const rad = ctx.createRadialGradient(128, 128, 22, 128, 128, 124);
+    rad.addColorStop(0.0, "rgba(255,255,255,0.0)");
+    rad.addColorStop(0.32, "rgba(255,255,255,0.85)");
+    rad.addColorStop(0.55, "rgba(255,255,255,0.35)");
+    rad.addColorStop(0.82, "rgba(255,255,255,0.55)");
+    rad.addColorStop(1.0, "rgba(255,255,255,0.0)");
+    ctx.fillStyle = rad;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = "rgba(255,255,255,0.75)";
+    ctx.lineWidth = 3;
+    for (let r = 0; r < 24; r++) {
+      const a = (r / 24) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(128 + Math.cos(a) * 34, 128 + Math.sin(a) * 34);
+      ctx.lineTo(128 + Math.cos(a) * (102 + (r % 3) * 8), 128 + Math.sin(a) * (102 + (r % 3) * 8));
+      ctx.stroke();
+    }
+    return new THREE.CanvasTexture(c);
+  }
+
+  const flameTexOuter = createKiFlameTexture();
+  flameTexOuter.repeat.set(2, 1);
+  const flameTexMid = createKiFlameTexture();
+  flameTexMid.repeat.set(3, 1);
+  const flameTexInner = createKiFlameTexture();
+  flameTexInner.repeat.set(2, 1);
+  const groundKiTex = createKiGroundTexture();
+
+  const auraOuterMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    map: flameTexOuter,
+    transparent: true,
+    opacity: 0.30,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const auraMidMat = new THREE.MeshBasicMaterial({
+    color: 0xf59e0b,
+    map: flameTexMid,
+    transparent: true,
+    opacity: 0.22,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const auraInnerMat = new THREE.MeshBasicMaterial({
+    color: 0xfffbeb,
+    map: flameTexInner,
+    transparent: true,
+    opacity: 0.16,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ringMat1 = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    map: groundKiTex,
+    transparent: true,
+    opacity: 0.82,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ringMat2 = new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    transparent: true,
+    opacity: 0.55,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const boltMat = new THREE.MeshBasicMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.96,
+    blending: THREE.AdditiveBlending,
+  });
+  const pebbleMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9, flatShading: true });
+
+  const auraOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.74, 3.75, 16, 1, true), auraOuterMat);
+  auraOuter.position.y = 1.9;
+  const auraMid = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.42, 3.45, 14, 1, true), auraMidMat);
+  auraMid.position.y = 1.75;
+  const auraInner = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.12, 3.15, 12, 1, true), auraInnerMat);
+  auraInner.position.y = 1.65;
+  superMachistaGroup.add(auraOuter, auraMid, auraInner);
+
+  const flameBlades = [];
+  for (let f = 0; f < 8; f++) {
+    const ang = (f / 8) * Math.PI * 2;
+    const blade = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 2.55), auraOuterMat);
+    blade.position.set(Math.cos(ang) * 1.22, 1.32, Math.sin(ang) * 1.22);
+    blade.rotation.y = -ang + Math.PI / 2;
+    superMachistaGroup.add(blade);
+    flameBlades.push({ mesh: blade, baseAng: ang, idx: f });
+  }
+
+  const groundRing = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), ringMat1);
+  groundRing.rotation.x = -Math.PI / 2;
+  groundRing.position.y = 0.08;
+  const groundRing2 = new THREE.Mesh(new THREE.RingGeometry(1.55, 1.88, 28), ringMat2);
+  groundRing2.rotation.x = -Math.PI / 2;
+  groundRing2.position.y = 0.10;
+  superMachistaGroup.add(groundRing, groundRing2);
+
+  const lightningBolts = [];
+  for (let b = 0; b < 10; b++) {
+    const ang = (b / 10) * Math.PI * 2;
+    const bg = new THREE.Group();
+    const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.56, 0.042), boltMat);
+    s1.rotation.z = 0.48;
+    const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.48, 0.036), boltMat);
+    s2.position.set(0.13, -0.34, 0);
+    s2.rotation.z = -0.58;
+    const s3 = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.34, 0.028), boltMat);
+    s3.position.set(0.03, -0.62, 0);
+    s3.rotation.z = 0.44;
+    bg.add(s1, s2, s3);
+    bg.position.set(Math.cos(ang) * 1.12, 0.8 + (b % 4) * 0.55, Math.sin(ang) * 1.12);
+    superMachistaGroup.add(bg);
+    lightningBolts.push({ group: bg, baseAng: ang, idx: b });
+  }
+
+  const floatPebbles = [];
+  for (let p = 0; p < 8; p++) {
+    const ang = (p / 8) * Math.PI * 2;
+    const peb = new THREE.Mesh(new THREE.DodecahedronGeometry(0.10 + (p % 2) * 0.045, 0), pebbleMat);
+    peb.position.set(Math.cos(ang) * 1.38, 0.25 + (p % 3) * 0.24, Math.sin(ang) * 1.38);
+    superMachistaGroup.add(peb);
+    floatPebbles.push({ mesh: peb, ang, idx: p });
+  }
+
+  function makeAuraTagSprite(text, bg, border, fg) {
+    const sc = document.createElement("canvas");
+    sc.width = 420; sc.height = 56;
+    const sctx = sc.getContext("2d");
+    sctx.fillStyle = bg;
+    sctx.fillRect(6, 6, 408, 44);
+    sctx.strokeStyle = border;
+    sctx.lineWidth = 4;
+    sctx.strokeRect(6, 6, 408, 44);
+    sctx.fillStyle = fg;
+    sctx.font = "900 20px sans-serif";
+    sctx.textAlign = "center";
+    sctx.fillText(text, 210, 35);
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthTest: false })
+    );
+    sp.scale.set(3.15, 0.44, 1);
+    sp.position.set(0, 3.65, 0);
+    return sp;
+  }
+  const ssjTagCanvas = document.createElement("canvas");
+  ssjTagCanvas.width = 420; ssjTagCanvas.height = 56;
+  const ssjTagTex = new THREE.CanvasTexture(ssjTagCanvas);
+  const ssjTagSprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: ssjTagTex, transparent: true, depthTest: false })
+  );
+  ssjTagSprite.scale.set(3.15, 0.44, 1);
+  ssjTagSprite.position.set(0, 3.65, 0);
+  ssjTagSprite.visible = false;
+  superMachistaGroup.add(ssjTagSprite);
+
+  superMachistaGroup.userData = {
+    auraOuter, auraMid, auraInner, flameBlades, groundRing, groundRing2,
+    lightningBolts, floatPebbles, ssjTagSprite, ssjTagCanvas, ssjTagTex,
+    flameTexOuter, flameTexMid, flameTexInner,
+    mats: { auraOuterMat, auraMidMat, auraInnerMat, ringMat1, ringMat2, boltMat },
+    lastThemeKey: null,
+  };
+}
+playerMesh.add(superMachistaGroup);
+playerMesh.userData.superMachistaGroup = superMachistaGroup;
 
 scene.add(playerMesh);
 
@@ -2137,6 +2438,88 @@ fpToolGroup.visible = false;
   fpToolGroup.userData = { fpCan, fpHoe, fpHeldItem, fpShotgunGroup };
 }
 camera.add(fpToolGroup);
+
+// Mãos em 1ª Pessoa por Skin (Macho peludo, PAC estilo Minecraft, e Skin Padrão/ETEC/Guloso com antebraço longo sem corte!)
+const fpMachoHandsGroup = new THREE.Group();
+fpMachoHandsGroup.visible = false;
+{
+  const mSkinMat = new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.72 });
+  const mHairMat = new THREE.MeshStandardMaterial({ color: 0x1c1410, roughness: 0.92 });
+  const mKnuckleMat = new THREE.MeshStandardMaterial({ color: 0xd4a385, roughness: 0.78 });
+  const mGlowMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false });
+
+  // 1) Braços do MACHO (antebraços longos para nunca cortar!)
+  function makeMachoFpArm(side) {
+    const ag = new THREE.Group();
+    ag.position.set(side * 0.44, -0.36, -0.58);
+    ag.rotation.set(0.18, side * -0.18, side * 0.14);
+
+    const fore = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.18, 0.92), mSkinMat);
+    fore.position.set(0, -0.04, 0.42);
+    const hair1 = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.055, 0.48), mHairMat);
+    hair1.position.set(0, 0.045, 0.28);
+    const hair2 = new THREE.Mesh(new THREE.BoxGeometry(0.205, 0.048, 0.26), mHairMat);
+    hair2.position.set(0, 0.02, 0.08);
+    const fist = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.21, 0.23), mSkinMat);
+    fist.position.set(0, 0.02, -0.08);
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.13), mKnuckleMat);
+    thumb.position.set(-side * 0.11, 0.04, -0.05);
+    for (let k = 0; k < 4; k++) {
+      const kn = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.052, 0.045), mKnuckleMat);
+      kn.position.set(-0.072 + k * 0.048, 0.065, -0.19);
+      ag.add(kn);
+    }
+    const fistGlow = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), mGlowMat);
+    fistGlow.position.set(0, 0.02, -0.08);
+    ag.add(fore, hair1, hair2, fist, thumb, fistGlow);
+    return ag;
+  }
+
+  // 2) Mão em 1ª Pessoa do PAC (estilo Minecraft quadradinho com manga azul!)
+  const fpPacArm = new THREE.Group();
+  {
+    const pacSkinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.75 });
+    const pacBlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.72 });
+    const pacTrimMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.6 });
+    // Braço/punho Minecraft bem comprido p/ nunca cortar no soco
+    const pHand = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.17, 0.24), pacSkinMat);
+    pHand.position.set(0, 0, -0.08);
+    const pCuff = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.06), pacTrimMat);
+    pCuff.position.set(0, 0, 0.07);
+    const pSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.185, 0.82), pacBlueMat);
+    pSleeve.position.set(0, 0, 0.50);
+    const pGlow = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.21, 0.28), mGlowMat);
+    pGlow.position.set(0, 0, -0.08);
+    fpPacArm.add(pHand, pCuff, pSleeve, pGlow);
+    fpPacArm.visible = false;
+  }
+
+  // 3) Mão em 1ª Pessoa Padrão (Estudante ETEC / Homem Guloso — limpa, sem pelos, com manga comprida p/ nunca cortar no soco!)
+  const fpDefaultArm = new THREE.Group();
+  const fpDefaultSleeveMat = new THREE.MeshStandardMaterial({ color: 0x3f7d58, roughness: 0.78 });
+  {
+    const dSkinMat = new THREE.MeshStandardMaterial({ color: 0xeac09e, roughness: 0.72 });
+    const dKnuckleMat = new THREE.MeshStandardMaterial({ color: 0xd8a986, roughness: 0.78 });
+    const dFist = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.135, 0.17), dSkinMat);
+    dFist.position.set(0, 0.01, -0.06);
+    const dThumb = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.065, 0.10), dKnuckleMat);
+    dThumb.position.set(-0.078, 0.025, -0.04);
+    const dFore = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.125, 0.28), dSkinMat);
+    dFore.position.set(0, -0.005, 0.15);
+    const dSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.15, 0.78), fpDefaultSleeveMat);
+    dSleeve.position.set(0, -0.01, 0.66);
+    const dGlow = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mGlowMat);
+    dGlow.position.set(0, 0.01, -0.06);
+    fpDefaultArm.add(dFist, dThumb, dFore, dSleeve, dGlow);
+    fpDefaultArm.visible = false;
+  }
+
+  const fpMachoL = makeMachoFpArm(-1);
+  const fpMachoR = makeMachoFpArm(1);
+  fpMachoHandsGroup.add(fpMachoL, fpMachoR, fpPacArm, fpDefaultArm);
+  fpMachoHandsGroup.userData = { fpMachoL, fpMachoR, fpPacArm, fpDefaultArm, fpDefaultSleeveMat, mGlowMat };
+}
+camera.add(fpMachoHandsGroup);
 
 function syncPlayerArmorVisual() {
   if (typeof playerMesh === "undefined" || !playerMesh || !playerMesh.userData || !playerMesh.userData.armorVisuals) return;

@@ -578,6 +578,7 @@ function buildEtecCampus() {
     const gTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gNameC), transparent: true, depthTest: false }));
     gTag.scale.set(2.3, 0.5, 1);
     gTag.position.set(0, 3.65, 0);
+    gTag.visible = false;
     gGrp.add(gTag);
 
     etecGroup.add(gGrp);
@@ -702,6 +703,181 @@ function buildEtecCampus() {
   ballGroup.add(seam1, seam2, seam3);
   etecGroup.add(ballGroup);
   etecBall = { mesh: ballGroup, vx: 0, vy: 0, vz: 0, scoredCd: 0 };
+
+  // ===================== NPC MURILO (ATRÁS DA ETEC: SENTADO NO BANCO COM GUITARRA & MICROFONE!) =====================
+  (function buildMuriloBehindEtec() {
+    const mPos = new THREE.Vector3(7.5, 0.12, -24.5);
+    const mg = new THREE.Group();
+    mg.position.copy(mPos);
+    mg.rotation.y = 0; // Sentado exatamente no banco do meio dos fundos da ETEC, virado para o pátio (+Z)!
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.85 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.72 }); // Moreno igual o Pão!
+    const afroMat = new THREE.MeshStandardMaterial({ color: 0x14110f, roughness: 0.95 }); // Black power médio
+    const hoodieMat = new THREE.MeshStandardMaterial({ color: 0x121318, roughness: 0.86 }); // Blusa de frio preta
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.82 }); // Calça cinza
+    const sneakerMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 }); // Tênis branco
+    const soleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
+    const guitarRedMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.25, metalness: 0.35 }); // Red Special / Queen!
+    const guitarPickMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+    const guitarNeckMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 });
+    const micSilverMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.85 });
+
+    // Sentado direto no banco existente dos fundos da ETEC (7.5, -24.5)!
+
+    // Amplificadorzinho de guitarra do lado do banco!
+    const amp = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.48, 0.34), ironMat);
+    amp.position.set(-1.55, 0.24, 0.05);
+    amp.rotation.y = 0.28;
+    amp.castShadow = true;
+    const ampGrill = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.32, 0.02), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 }));
+    ampGrill.position.set(-1.55, 0.20, 0.22);
+    ampGrill.rotation.y = 0.28;
+    const ampLed = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.03), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    ampLed.position.set(-1.38, 0.41, 0.19);
+    mg.add(amp, ampGrill, ampLed);
+
+    // Corpo do Murilo sentado no banco
+    const mBody = new THREE.Group();
+    // Coxas sentadas (calça cinza) + pernas dobradas + tênis branco!
+    [-0.18, 0.18].forEach((sx) => {
+      const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.52), pantsMat);
+      thigh.position.set(sx, 0.66, 0.18);
+      const shin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.52, 0.22), pantsMat);
+      shin.position.set(sx, 0.36, 0.42);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.15, 0.36), sneakerMat);
+      shoe.position.set(sx, 0.09, 0.48);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.04, 0.37), soleMat);
+      sole.position.set(sx, 0.02, 0.48);
+      mBody.add(thigh, shin, shoe, sole);
+    });
+
+    // Tronco com blusa de frio preta (capuz atrás + bolso canguru na frente)
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.78, 0.38), hoodieMat);
+    torso.position.set(0, 1.12, -0.04);
+    torso.castShadow = true;
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.22, 0.20), hoodieMat);
+    hood.position.set(0, 1.44, -0.24);
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.06), hoodieMat);
+    pocket.position.set(0, 0.88, 0.17);
+    mBody.add(torso, hood, pocket);
+
+    // Cabeça do Murilo (moreno igual o Pão + Black Power médio bem modelado!)
+    const headG = new THREE.Group();
+    headG.position.set(0, 1.76, -0.02);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 0.46), skinMat);
+    head.castShadow = true;
+    headG.add(head);
+
+    // Olhos, sobrancelhas e boca cantando
+    const eyeW = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const eyeD = new THREE.MeshBasicMaterial({ color: 0x1a120b });
+    [-0.10, 0.10].forEach((ex) => {
+      const ew = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.02), eyeW);
+      ew.position.set(ex, 0.04, 0.232);
+      const ep = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.042, 0.024), eyeD);
+      ep.position.set(ex, 0.04, 0.236);
+      const br = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.025, 0.02), afroMat);
+      br.position.set(ex, 0.11, 0.234);
+      headG.add(ew, ep, br);
+    });
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.065, 0.02), new THREE.MeshBasicMaterial({ color: 0x3b0f12 }));
+    mouth.position.set(0, -0.11, 0.234);
+    headG.add(mouth);
+
+    // Cabelo Black Power MÉDIO (cúpula cacheada volumosa e equilibrada)
+    const afroMain = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 1), afroMat);
+    afroMain.position.set(0, 0.22, -0.04);
+    afroMain.scale.set(1.18, 0.96, 1.12);
+    afroMain.castShadow = true;
+    const afroL = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 1), afroMat);
+    afroL.position.set(-0.28, 0.14, -0.04);
+    const afroR = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 1), afroMat);
+    afroR.position.set(0.28, 0.14, -0.04);
+    const afroBack = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 1), afroMat);
+    afroBack.position.set(0, 0.10, -0.26);
+    headG.add(afroMain, afroL, afroR, afroBack);
+    mBody.add(headG);
+
+    // Braços (esquerdo segura o braço da guitarra; direito palheta as cordas!)
+    const lArm = new THREE.Group();
+    lArm.position.set(-0.42, 1.38, -0.02);
+    const lSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.56, 0.20), hoodieMat);
+    lSleeve.position.set(0.06, -0.22, 0.22);
+    lSleeve.rotation.set(-0.85, 0, 0.35);
+    const lHand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), skinMat);
+    lHand.position.set(0.18, -0.36, 0.46);
+    lArm.add(lSleeve, lHand);
+
+    const rArm = new THREE.Group();
+    rArm.position.set(0.42, 1.38, -0.02);
+    const rSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.54, 0.20), hoodieMat);
+    rSleeve.position.set(-0.10, -0.24, 0.20);
+    rSleeve.rotation.set(-0.78, 0, -0.45);
+    const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), skinMat);
+    rHand.position.set(-0.24, -0.40, 0.42);
+    rArm.add(rSleeve, rHand);
+    mBody.add(lArm, rArm);
+
+    // GUITARRA ELÉTRICA estilizada apoiada no colo/peito do Murilo!
+    const guitarG = new THREE.Group();
+    guitarG.position.set(0.06, 0.96, 0.28);
+    guitarG.rotation.set(0.12, 0.08, -0.34);
+    const gBody1 = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 0.08), guitarRedMat);
+    gBody1.position.set(0.12, 0, 0);
+    const gBody2 = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.08, 12), guitarRedMat);
+    gBody2.rotation.x = Math.PI / 2;
+    gBody2.position.set(0.24, -0.02, 0);
+    const gPickguard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.20, 0.09), guitarPickMat);
+    gPickguard.position.set(0.10, -0.02, 0.005);
+    const gNeck = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.085, 0.055), guitarNeckMat);
+    gNeck.position.set(-0.46, 0.02, 0.01);
+    const gHeadstock = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.13, 0.055), guitarRedMat);
+    gHeadstock.position.set(-0.96, 0.04, 0.01);
+    guitarG.add(gBody1, gBody2, gPickguard, gNeck, gHeadstock);
+    mBody.add(guitarG);
+
+    // Pedestal com MICROFONE na frente do Murilo!
+    const micStandBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.05, 10), ironMat);
+    micStandBase.position.set(0.12, 0.03, 0.92);
+    const micPole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 1.52, 8), ironMat);
+    micPole.position.set(0.12, 0.78, 0.92);
+    const micBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.62, 6), ironMat);
+    micBoom.position.set(0.06, 1.58, 0.68);
+    micBoom.rotation.x = 1.25;
+    const micHead = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), micSilverMat);
+    micHead.position.set(0.01, 1.66, 0.42);
+    mg.add(micStandBase, micPole, micBoom, micHead);
+
+    // Tag flutuante "🎸🎤 MUROLA"
+    const mc = document.createElement("canvas");
+    mc.width = 256; mc.height = 56;
+    const mctx = mc.getContext("2d");
+    mctx.fillStyle = "rgba(18, 16, 28, 0.88)"; mctx.fillRect(6, 6, 244, 44);
+    mctx.strokeStyle = "#f43f5e"; mctx.lineWidth = 3; mctx.strokeRect(6, 6, 244, 44);
+    mctx.fillStyle = "#fda4af"; mctx.font = "900 20px sans-serif"; mctx.textAlign = "center";
+    mctx.fillText("🎸🎤 MUROLA", 128, 35);
+    const mTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(mc), transparent: true, depthTest: false }));
+    mTag.scale.set(2.2, 0.48, 1);
+    mTag.position.set(0, 2.55, 0);
+    mTag.visible = false;
+    mg.add(mBody, mTag);
+
+    etecGroup.add(mg);
+
+    muriloEntity = {
+      id: "murilo",
+      name: "Murola",
+      mesh: mg,
+      pos: mPos.clone(),
+      headGroup: headG,
+      rArm,
+      mouth,
+      tag: mTag,
+      singCd: 2.2,
+    };
+  })();
 
   // ===================== PRÉDIO PRINCIPAL DA ETECAMP (BLOCOS + CORREDOR CENTRAL) =====================
   // Prédio central x = -11..+11, z = -16..+8 (corredor comprido no meio + blocos de salas nas laterais igual à foto!)

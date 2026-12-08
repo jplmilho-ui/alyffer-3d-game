@@ -61,6 +61,12 @@ const state = {
     cardGiven: false,
   },
   pdfUltimateCd: 0,
+  superMachistaTimer: 0,
+  machoSlamTimer: 0,
+  machoSlamCd: 0,
+  gulosoSlamTimer: 0,
+  gulosoSlamCd: 0,
+  gulosoSlamHitDone: false,
   flyMode: false,
   titles: ["Estudante ETEC"],
   activeTitle: "Estudante ETEC",
@@ -219,7 +225,8 @@ function getArmorHpBonus() {
 
 function recalcPlayerMaxHp(adjustCurrentHp = true) {
   const prevMax = state.maxHp || 100;
-  const newMax = 100 + getArmorHpBonus();
+  const machoHpBonus = state.activeTitle === "Macho" ? 135 : 0;
+  const newMax = 100 + getArmorHpBonus() + machoHpBonus;
   state.maxHp = newMax;
   if (adjustCurrentHp) {
     if (newMax > prevMax) {
@@ -303,6 +310,8 @@ function syncLandExpansion() {
   if (expansionEastGroup) expansionEastGroup.visible = state.landLevel >= 2;
   if (westOriginalFenceGroup) westOriginalFenceGroup.visible = state.landLevel < 1;
   if (eastOriginalFenceGroup) eastOriginalFenceGroup.visible = state.landLevel < 2;
+  if (window.lockedWestWildGroup) window.lockedWestWildGroup.visible = state.landLevel < 1;
+  if (window.lockedEastWildGroup) window.lockedEastWildGroup.visible = state.landLevel < 2;
   if (typeof westLandForSaleSign !== "undefined" && westLandForSaleSign) westLandForSaleSign.visible = state.landLevel < 1;
   if (typeof eastLandForSaleSign !== "undefined" && eastLandForSaleSign) eastLandForSaleSign.visible = state.landLevel < 2;
   if (typeof landStructureMeshes !== "undefined") {
@@ -336,7 +345,8 @@ function getSeedUnlockStatus(cropId) {
 }
 
 function getSellPriceMultiplier() {
-  return 1 + (state.upgrades.standLevel - 1) * 0.16;
+  const pacBonus = state.activeTitle === "PAC" ? 1.10 : 1.0;
+  return (1 + (state.upgrades.standLevel - 1) * 0.16) * pacBonus;
 }
 
 function getTotalBasketCount() {
@@ -889,6 +899,12 @@ function resetToNewFarm(skipStorageRemove = false) {
     cardGiven: false,
   };
   state.pdfUltimateCd = 0;
+  state.superMachistaTimer = 0;
+  state.machoSlamTimer = 0;
+  state.machoSlamCd = 0;
+  state.gulosoSlamTimer = 0;
+  state.gulosoSlamCd = 0;
+  state.gulosoSlamHitDone = false;
   state.flyMode = false;
   state.titles = ["Estudante ETEC"];
   state.activeTitle = "Estudante ETEC";
@@ -1302,6 +1318,7 @@ function cycleEquippedTitle() {
   }
   const idx = state.titles.indexOf(state.activeTitle);
   state.activeTitle = state.titles[(idx + 1) % state.titles.length];
+  recalcPlayerMaxHp(true);
   syncPlayerTitleSkin();
   sfx.play("plant");
   if (state.activeTitle === "Airfryer") {

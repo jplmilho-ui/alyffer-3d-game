@@ -757,6 +757,7 @@ function awardTitle(titleName) {
     state.titles.push(titleName);
   }
   state.activeTitle = titleName;
+  if (typeof recalcPlayerMaxHp === "function") recalcPlayerMaxHp(true);
   syncPlayerTitleSkin();
   if (titleName === "Airfryer") {
     showToast("🍟", "SKIN AIRFRYER ATIVADA!", "Você virou uma Airfryer parada! Clique no título ou aperte G para voltar a andar.");
@@ -1577,6 +1578,7 @@ function renderNpcModal() {
 
     if (kaioShopBox) {
       const pdfSweets = [
+        { id: "cachaca_51", emoji: "🍾", name: "Cachaça 51", price: 500.0, san: "+10s na forma Super Machista Opressor" },
         { id: "pdf_bolo_pote", emoji: "🍰", name: "Bolo de Pote", price: 9.5, san: "-26% Insanidade" },
         { id: "pdf_pao_mel", emoji: "🍯", name: "Pão de Mel", price: 8.0, san: "-20% Insanidade" },
         { id: "pdf_brigadeiro", emoji: "🍫", name: "Brigadeiro", price: 6.0, san: "-14% Insanidade" },
@@ -1622,7 +1624,7 @@ function renderNpcModal() {
           }
           state.money = Math.round((state.money - price) * 100) / 100;
           sfx.play("buy");
-          showToast("🍫", "DOCE DO PDF!", `Comprou ${nm} por ${formatBRL(price)}. Coma na hotbar (E) para aumentar a sanidade!`);
+          showToast(id === "cachaca_51" ? "🍾" : "🍫", id === "cachaca_51" ? "CACHAÇA 51!" : "DOCE DO PDF!", id === "cachaca_51" ? `Comprou ${nm} por ${formatBRL(price)}! Beba (E ou Mochila) para ganhar +10s no Super Machista Opressor!` : `Comprou ${nm} por ${formatBRL(price)}. Coma na hotbar (E) para aumentar a sanidade!`);
           updateHUD();
           saveGame();
           renderNpcModal();
@@ -1650,6 +1652,66 @@ function renderNpcModal() {
         closeNpcModal();
         if (typeof startPdfFight === "function") startPdfFight(targetRound);
       };
+    }
+  } else if (currentNpcId === "murilo") {
+    const MUROLA_LINES = [
+      'Murola: "Fala aí, porra! Só vim pra escola hoje pra não estourar de falta... já matei aula pra caralho esse bimestre, foda-se!"',
+      'Murola: "Caralho mano, acabei de compor um riff novo aqui na guitarra... pegada meio Queen com Foo Fighters, som 100% meu, sem essa porra de cover!"',
+      'Murola: "Ô mano, baixa o Vybe aí, porra! É o app que o Filipe criou pra músicos independentes. Tô subindo todas as minhas músicas autorais lá, ficou foda demais!"',
+      'Murola: "Pô, Freddie Mercury é minha maior inspiração, caralho... nunca fui num show do Queen, mas ouvir os discos dele me deu vontade de escrever minhas próprias músicas!"',
+      'Murola: "A aula tá um saco do caralho hoje, mano. Prefiro mil vezes ficar nesse banco compondo música nova e testando vocal até ficar rouco."',
+      'Murola: "Se me der 10 conto aí eu toco uma música autoral minha na guitarra e no gogó agora mesmo, vai baixar essa tua insanidade na hora, porra!"',
+      'Murola: "Mano, Dave Grohl e Freddie Mercury carregam o rock nas costas, foda-se quem discordar! Faço meus próprios sons nessa pegada e posto tudo no Vybe!"',
+    ];
+    npcTag.textContent = "FUNDOS DA ETEC • MÚSICO AUTORAL (APP VYBE)";
+    npcName.textContent = "Murola";
+    npcDialogue.textContent = MUROLA_LINES[Math.floor(Math.random() * MUROLA_LINES.length)];
+    if (kaioShopBox) {
+      const canPayMurola = state.money >= 10;
+      kaioShopBox.classList.remove("hidden");
+      kaioShopBox.innerHTML = `
+        <div class="kaio-shop-header">🎸 Som Autoral ao Vivo • App Vybe (by Filipe) • Caixa: ${formatBRL(state.money)}</div>
+        <div class="row-card">
+          <div class="row-info">
+            <span class="row-emoji">🎤</span>
+            <div>
+              <div class="row-title">Dar R$ 10,00 pro Murola tocar uma música própria</div>
+              <div class="row-sub">Ele manda um som autoral brabo na guitarra e reduz <strong>-25% Insanidade</strong> • <strong>R$ 10,00</strong></div>
+            </div>
+          </div>
+          <button class="btn small primary" id="muriloJamBtn" ${!canPayMurola ? "disabled" : ""}>🎸 Pagar R$ 10</button>
+        </div>
+      `;
+      const jamBtn = kaioShopBox.querySelector("#muriloJamBtn");
+      if (jamBtn) {
+        jamBtn.addEventListener("click", () => {
+          if (state.money < 10) {
+            sfx.play("error");
+            showToast("🎸", "SEM 10 CONTO!", 'Murola: "Pô mano, tá duro assim? Arruma 10 reais aí que eu mando um som meu brabo!"');
+            return;
+          }
+          state.money = Math.round((state.money - 10) * 100) / 100;
+          state.insanity = THREE.MathUtils.clamp(state.insanity - 25, 0, 100);
+          state.isCrazy = state.insanity >= 100;
+          sfx.play("upgrade");
+          const songs = [
+            "🎸 'Falta na Segunda' (Original do Murola)",
+            "🎤 'Riff dos Fundos' (Original do Murola)",
+            "🎶 'Ecos no Vybe' (Original do Murola)",
+            "🎸 'Grito de Botujuru' (Original do Murola)",
+            "🎤 'Última Corda' (Original do Murola)",
+          ];
+          const song = songs[Math.floor(Math.random() * songs.length)];
+          if (typeof muriloEntity !== "undefined" && muriloEntity) {
+            spawnParticles(muriloEntity.pos.clone().add(new THREE.Vector3(0, 1.8, 0)), 0xf43f5e, 22);
+            spawnFloatingText(muriloEntity.pos.clone().add(new THREE.Vector3(0, 2.7, 0)), `${song} • -25% INSANIDADE!`, "#fda4af");
+          }
+          showToast("🎸", "SOM AUTORAL DO MUROLA!", `Você deu R$ 10,00 e o Murola tocou ${song}! (-25% Insanidade) "Ouve lá no Vybe depois, porra!"`);
+          updateHUD();
+          saveGame();
+          renderNpcModal();
+        });
+      }
     }
   } else if (currentNpcId === "gordao") {
     const gCalm = typeof gordaoEntity !== "undefined" && gordaoEntity && gordaoEntity.calmTimer > 0;
@@ -1777,7 +1839,8 @@ function renderNpcModal() {
         { id: "batata", emoji: "🥔", name: "Batata", price: 56, use: "McFritas na fritadeira" },
         { id: "tomate", emoji: "🍅", name: "Tomate Cereja", price: 88, use: "Molho & salada" },
       ];
-      const mcSupplyRows = mcSupplyDefs.map((it) => ({ ...it, qty: getItemCount(it.id) }));
+      const pacSaleMult = state.activeTitle === "PAC" ? 1.10 : 1.0;
+      const mcSupplyRows = mcSupplyDefs.map((it) => ({ ...it, price: Math.round(it.price * pacSaleMult), qty: getItemCount(it.id) }));
       const totalSupplyQty = mcSupplyRows.reduce((acc, it) => acc + it.qty, 0);
       const totalSupplyVal = mcSupplyRows.reduce((acc, it) => acc + it.qty * it.price, 0);
 
@@ -1832,7 +1895,7 @@ function renderNpcModal() {
         sellAllBtn.addEventListener("click", () => {
           let earned = 0;
           let count = 0;
-          mcSupplyDefs.forEach((it) => {
+          mcSupplyRows.forEach((it) => {
             const q = getItemCount(it.id);
             if (q > 0) {
               removeItemFromInventory(it.id, q, false);
@@ -1854,7 +1917,7 @@ function renderNpcModal() {
       }
       kaioShopBox.querySelectorAll(".mc-sell-one-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const def = mcSupplyDefs.find((x) => x.id === btn.dataset.id);
+          const def = mcSupplyRows.find((x) => x.id === btn.dataset.id);
           if (!def) return;
           const q = getItemCount(def.id);
           if (q <= 0) return;
@@ -2267,6 +2330,7 @@ function renderGuideModal() {
     btn.addEventListener("click", () => {
       if (!unlocked) return;
       state.activeTitle = t;
+      if (typeof recalcPlayerMaxHp === "function") recalcPlayerMaxHp(true);
       syncPlayerTitleSkin();
       sfx.play("plant");
       if (t === "Airfryer") {

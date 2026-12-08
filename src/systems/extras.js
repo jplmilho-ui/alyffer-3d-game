@@ -658,7 +658,23 @@ function executeGameCommand(rawStr) {
     }
 
     const rawArg = normStr(arg1);
+    if (rawArg === "pdf_ultimate" || rawArg === "pdfultimate" || rawArg === "pdf") {
+      state.hasPdfUltimate = true;
+      state.pdfWins = Math.max(state.pdfWins || 0, 5);
+      state.pdfUltimateCd = 0;
+      sfx.play("pdf_ultimate");
+      updateHUD();
+      saveGame();
+      showToast("⚡", "PDF ULTIMATE LIBERADA!", "Aperte U ou clique no botão na tela para ativar o Super Machista Opressor!");
+      return;
+    }
     const ITEM_ALIASES = {
+      "51": "cachaca_51",
+      cachaca: "cachaca_51",
+      cachaca_51: "cachaca_51",
+      batata: "batata",
+      carne: "carne_vaca",
+      carne_vaca: "carne_vaca",
       pao: "pao",
       pao_caseiro: "pao",
       bread: "pao",

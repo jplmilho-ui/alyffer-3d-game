@@ -429,6 +429,14 @@ renderer.domElement.addEventListener("pointerdown", (e) => {
         openPhoneModal("home");
         return;
       }
+      if (heldL && heldL.id === "cachaca_51" && typeof drinkCachaca51 === "function") {
+        drinkCachaca51(true);
+        return;
+      }
+      if (!heldL && typeof performBareHandAttack === "function") {
+        performBareHandAttack();
+        return;
+      }
       if (state.location === "yard" && state.jaguar.active && state.equippedTool === "hoe") {
         attackJaguarWithHoe();
         return;
@@ -592,6 +600,14 @@ function handleCanvasPointerEnd(e, isCancel) {
     if (heldAny && heldAny.id === "ovo_caipira") {
       if (aimPt && typeof spawnTapAimReticle === "function") spawnTapAimReticle(e.clientX, e.clientY);
       throwHeldEgg(aimPt);
+      return;
+    }
+    if (heldAny && heldAny.id === "cachaca_51" && typeof drinkCachaca51 === "function") {
+      drinkCachaca51(true);
+      return;
+    }
+    if (!heldAny && typeof performBareHandAttack === "function") {
+      performBareHandAttack();
       return;
     }
     // Em 1ª pessoa no celular, um toque rápido na tela aciona o contexto/ataque na mira central!
